@@ -579,26 +579,81 @@ fn audit_report_known_gap_reasons_are_plain_and_future_reasons_survive() {
 }
 
 #[test]
+fn audit_report_composer_resolution_outcomes_use_plain_language() {
+    for (code, expected) in [
+        (
+            "composer_assignment_unverified",
+            "a set of Composer package versions satisfying all requirements could not be verified",
+        ),
+        (
+            "composer_declared_platform_unsatisfied",
+            "the declared Composer platform does not satisfy the requirements",
+        ),
+        (
+            "composer_development_metadata_unavailable",
+            "metadata for the Composer development version could not be obtained",
+        ),
+        (
+            "composer_metadata_unavailable",
+            "Composer package metadata could not be obtained",
+        ),
+        (
+            "composer_numbered_pool_unsatisfied",
+            "the Composer versions considered did not satisfy the requirements",
+        ),
+        (
+            "composer_source_pin_unverified",
+            "the pinned Composer source revision could not be verified",
+        ),
+    ] {
+        let mut value = clean();
+        value["unknowns"]["resolution"] = json!([
+            {"path":"composer.json","name":null,"reason":code}
+        ]);
+        let (output, _) = execute(&value, &["--no-color", "-q"]);
+        assert_eq!(output.status.code(), Some(1));
+        let text = stdout(&output);
+        assert!(text.contains(&format!("{expected} [composer.json]")));
+        assert!(!text.contains(code));
+    }
+}
+
+#[test]
 fn audit_report_explains_unverified_composer_platform() {
     let mut value = clean();
     value["unknowns"]["resolution"] = json!([
-        {"path":"composer.lock","name":"php","reason":"composer_platform_unverified"}
+        {"path":"composer.lock","name":"php","reason":"composer_platform_unverified"},
+        {"path":"composer.json","name":null,"reason":"composer_security_policy_unverified"}
     ]);
     let (output, _) = execute(&value, &["--no-color", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
     assert!(text.contains("PHP platform requirements could not be verified [composer.lock]"));
+    assert!(text.contains(
+        "Composer's advisory policy was not applied during dependency resolution [composer.json]"
+    ));
     assert!(!text.contains("composer_platform_unverified"));
+    assert!(!text.contains("composer_security_policy_unverified"));
     let (output, _) = execute(&value, &["--json", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&output.stdout).expect("report");
-    assert_eq!(report["issues"][0]["check"], "resolution");
-    assert_eq!(report["issues"][0]["files"], json!(["composer.lock"]));
-    assert_eq!(report["issues"][0]["packages"], json!(["php"]));
+    let issues = report["issues"].as_array().expect("issues");
+    assert_eq!(issues.len(), 2);
+    let platform = issues
+        .iter()
+        .find(|issue| issue["files"] == json!(["composer.lock"]))
+        .expect("platform issue attributed to the lockfile");
+    assert_eq!(platform["check"], "resolution");
+    assert_eq!(platform["packages"], json!(["php"]));
     assert_eq!(
-        report["issues"][0]["reason"],
+        platform["reason"],
         "PHP platform requirements could not be verified"
     );
+    assert!(issues.iter().any(|issue| {
+        issue["files"] == json!(["composer.json"])
+            && issue["reason"]
+                == "Composer's advisory policy was not applied during dependency resolution"
+    }));
 }
 
 #[test]

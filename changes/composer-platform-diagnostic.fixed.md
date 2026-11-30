@@ -2,4 +2,4 @@
 "githits-scan": patch
 ---
 
-- **Composer platform requirements** - Audit explains when it could not verify PHP platform requirements.
+- **Composer audit diagnostics** - Audit explains unverified PHP platform requirements, resolver policy limits, and other Composer dependency resolution outcomes.

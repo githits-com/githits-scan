@@ -14,7 +14,26 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "invalid_range" => "advisory range could not be evaluated",
         "metadata_unavailable" => "package metadata missing",
         "comparison_unknown" => "version comparison could not be determined",
+        "composer_assignment_unverified" => {
+            "a set of Composer package versions satisfying all requirements could not be verified"
+        }
+        "composer_declared_platform_unsatisfied" => {
+            "the declared Composer platform does not satisfy the requirements"
+        }
+        "composer_development_metadata_unavailable" => {
+            "metadata for the Composer development version could not be obtained"
+        }
+        "composer_metadata_unavailable" => "Composer package metadata could not be obtained",
+        "composer_numbered_pool_unsatisfied" => {
+            "the Composer versions considered did not satisfy the requirements"
+        }
         "composer_platform_unverified" => "PHP platform requirements could not be verified",
+        "composer_security_policy_unverified" => {
+            "Composer's advisory policy was not applied during dependency resolution"
+        }
+        "composer_source_pin_unverified" => {
+            "the pinned Composer source revision could not be verified"
+        }
         "skipped_requirement" => "dependency requirement skipped",
         "not_expanded" => "transitive dependencies were not included",
         "untargeted_requirement" => "dependency requirement without a recorded link",
