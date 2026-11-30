@@ -579,6 +579,29 @@ fn audit_report_known_gap_reasons_are_plain_and_future_reasons_survive() {
 }
 
 #[test]
+fn audit_report_explains_unverified_composer_platform() {
+    let mut value = clean();
+    value["unknowns"]["resolution"] = json!([
+        {"path":"composer.lock","name":"php","reason":"composer_platform_unverified"}
+    ]);
+    let (output, _) = execute(&value, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(text.contains("PHP platform requirements could not be verified [composer.lock]"));
+    assert!(!text.contains("composer_platform_unverified"));
+    let (output, _) = execute(&value, &["--json", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["issues"][0]["check"], "resolution");
+    assert_eq!(report["issues"][0]["files"], json!(["composer.lock"]));
+    assert_eq!(report["issues"][0]["packages"], json!(["php"]));
+    assert_eq!(
+        report["issues"][0]["reason"],
+        "PHP platform requirements could not be verified"
+    );
+}
+
+#[test]
 fn audit_report_missing_advisory_ranges_keep_context() {
     let mut value = findings();
     value["unknowns"]["vulnerabilities"][0]["reasons"] = json!(["missing_ranges"]);

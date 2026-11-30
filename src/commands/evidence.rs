@@ -14,6 +14,7 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "invalid_range" => "advisory range could not be evaluated",
         "metadata_unavailable" => "package metadata missing",
         "comparison_unknown" => "version comparison could not be determined",
+        "composer_platform_unverified" => "PHP platform requirements could not be verified",
         "skipped_requirement" => "dependency requirement skipped",
         "not_expanded" => "transitive dependencies were not included",
         "untargeted_requirement" => "dependency requirement without a recorded link",
