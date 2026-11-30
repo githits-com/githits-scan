@@ -1308,6 +1308,14 @@
             "expression": "MIT"
           },
           {
+            "name": "golang.org/x/net",
+            "version": "66aacef3dd8a676686c7ae3716979581e8b03c47",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "expression": "BSD-3-Clause"
+          },
+          {
             "name": "golang.org/x/sync",
             "version": "f52d1811a62927559de87708c8913c1650ce4f26",
             "paths": [

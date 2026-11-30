@@ -197,6 +197,21 @@
           "url": "https://pkg.go.dev/github.com/sdboyer/constext"
         },
         {
+          "name": "golang.org/x/net",
+          "type": "license",
+          "url": "https://go.googlesource.com/net/+/66aacef3dd8a676686c7ae3716979581e8b03c47/LICENSE"
+        },
+        {
+          "name": "golang.org/x/net",
+          "type": "vcs",
+          "url": "https://go.googlesource.com/net"
+        },
+        {
+          "name": "golang.org/x/net",
+          "type": "website",
+          "url": "https://pkg.go.dev/golang.org/x/net"
+        },
+        {
           "name": "golang.org/x/sync",
           "type": "license",
           "url": "https://go.googlesource.com/sync/+/f52d1811a62927559de87708c8913c1650ce4f26/LICENSE"
@@ -232,26 +247,7 @@
           "url": "https://pkg.go.dev/gopkg.in/yaml.v2"
         }
       ],
-      "resolved": [],
-      "revision_only_license_metadata": [
-        {
-          "metadata_reason": "missing_coordinate",
-          "metadata_status": "not_eligible",
-          "subject": {
-            "name": "golang.org/x/net",
-            "paths": [
-              "Gopkg.lock"
-            ],
-            "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
-            "type": "library",
-            "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
-          }
-        }
-      ]
+      "resolved": []
     },
     "stable": {
       "completeness": "recorded_lockfile_inventory",
@@ -616,6 +612,44 @@
           ],
           "manifest_paths": [],
           "metadata_status": "available",
+          "name": "golang.org/x/net",
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "BSD-3-Clause"
+              }
+            }
+          ],
+          "paths": [
+            "Gopkg.lock"
+          ],
+          "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+          "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
+          "type": "library",
+          "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "BSD-3-Clause"
+            }
+          ],
+          "lockfile_paths": [
+            "Gopkg.lock"
+          ],
+          "manifest_paths": [],
+          "metadata_status": "available",
           "name": "golang.org/x/sync",
           "observed_licenses": [
             {
@@ -787,26 +821,6 @@
           "source_revision": "e83dc5e7bba095e8d32fb2124714bf41f2a30cb5",
           "type": "library",
           "version": "e83dc5e7bba095e8d32fb2124714bf41f2a30cb5"
-        },
-        {
-          "licenses": [],
-          "lockfile_paths": [
-            "Gopkg.lock"
-          ],
-          "manifest_paths": [],
-          "name": "golang.org/x/net",
-          "observed_licenses": [],
-          "paths": [
-            "Gopkg.lock"
-          ],
-          "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-          "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
-          "type": "library",
-          "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
         }
       ],
       "coverage": [
