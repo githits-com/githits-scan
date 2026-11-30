@@ -111,8 +111,9 @@ def validate_expectations(checks):
                     not isinstance(gap, dict)
                     or not all(isinstance(gap.get(key), str) and gap[key] for key in ("check", "status"))
                     or ("files" in gap and not fixture_strings(gap["files"]))
+                    or ("actionable" in gap and not isinstance(gap["actionable"], bool))
                 ):
-                    raise ValueError("an unassessed audit needs a named coverage check and status")
+                    raise ValueError("an unassessed audit needs a valid coverage gap")
             if "remediation" in expected:
                 fixed = expected["remediation"]
                 if (
@@ -542,14 +543,15 @@ def audit(document, code, expected):
     actionable = typed(document, "actionable_incomplete", bool)
     if "unassessed_gap" in expected:
         gap = expected["unassessed_gap"]
+        gap_actionable = gap.get("actionable", True)
         expect(
-            dependencies == 0 and code == 1 and actionable and any(
-                row.get("actionable") is True
+            dependencies == 0 and incomplete and actionable == gap_actionable and any(
+                row.get("actionable") is gap_actionable
                 and row.get("check") == gap["check"] and row.get("status") == gap["status"]
                 and ("files" not in gap or strings(row, "files", optional=True) == sorted(gap["files"]))
                 for row in issues
             ),
-            f"Expected an unassessed audit with an actionable {gap['check']} gap",
+            f"Expected an unassessed audit with the configured {gap['check']} gap",
         )
     else:
         expect(dependencies > 0, "Audit did not account for any dependencies")

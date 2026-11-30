@@ -23,34 +23,7 @@
       ],
       "recommendations": [
         {
-          "addressed_findings": [],
-          "changes": [
-            {
-              "from_version": "1.19.1",
-              "name": "github.com/apple/swift-nio-http2",
-              "paths": [
-                "Package.resolved"
-              ],
-              "registry": "swift",
-              "strategy": "unknown",
-              "target_version": "1.45.0"
-            }
-          ],
-          "checks": {
-            "advisories": "unknown",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "limited",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "unchecked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "indeterminate",
-          "remaining_findings": [
+          "addressed_findings": [
             {
               "advisory": "GHSA-4px2-pw77-vc85",
               "files": [
@@ -67,6 +40,13 @@
             },
             {
               "advisory": "GHSA-pgfx-g6rc-8cjv",
+              "files": [
+                "Package.resolved"
+              ],
+              "package": "swift:github.com/apple/swift-nio-http2@1.19.1"
+            },
+            {
+              "advisory": "GHSA-q36x-r5x4-h4q6",
               "files": [
                 "Package.resolved"
               ],
@@ -101,6 +81,33 @@
               "package": "swift:github.com/apple/swift-nio-http2@1.19.1"
             }
           ],
+          "changes": [
+            {
+              "from_version": "1.19.1",
+              "name": "github.com/apple/swift-nio-http2",
+              "paths": [
+                "Package.resolved"
+              ],
+              "registry": "swift",
+              "strategy": "unknown",
+              "target_version": "1.45.0"
+            }
+          ],
+          "checks": {
+            "advisories": "non_affecting",
+            "availability_source": "catalog",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "not_assessed",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "observed",
+            "requirements": "unchecked",
+            "withdrawal": "unknown"
+          },
+          "outcome": "proposed",
+          "remaining_findings": [],
           "subject": "swift:github.com/apple/swift-nio-http2@1.19.1"
         },
         {
@@ -245,6 +252,14 @@
           "severity": "CVSS_V3 7.5"
         },
         {
+          "advisory": "GHSA-q36x-r5x4-h4q6",
+          "files": [
+            "Package.resolved"
+          ],
+          "package": "swift:github.com/apple/swift-nio-http2@1.19.1",
+          "severity": "CVSS_V3 7.5"
+        },
+        {
           "advisory": "GHSA-q3g2-m552-3r9c",
           "files": [
             "Package.resolved"
@@ -287,7 +302,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -326,22 +341,6 @@
           "files": [
             "Package.resolved"
           ],
-          "required_files": [],
-          "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Package.resolved"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
           "required_files": [],
           "status": "incomplete"
         }
@@ -402,7 +401,7 @@
           "resolution_basis": "lockfile_record",
           "scope": null,
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-          "source_revision": "d3f67f4c528c942f121c8b860b9410b2bf57825e",
+          "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
           "type": "library",
           "version": "0.6.0"
         },
@@ -429,7 +428,7 @@
           "resolution_basis": "lockfile_record",
           "scope": null,
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-          "source_revision": "9cfed92b026c524674ed869a4ff2dcfdeedf8a2a",
+          "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
           "type": "library",
           "version": "1.19.1"
         }
@@ -447,7 +446,7 @@
               "record_kind": "locked_package",
               "scope": null,
               "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-              "source_revision": "d3f67f4c528c942f121c8b860b9410b2bf57825e",
+              "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
               "type": "library",
               "version": "0.6.0"
             },
@@ -460,7 +459,7 @@
               "record_kind": "locked_package",
               "scope": null,
               "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-              "source_revision": "9cfed92b026c524674ed869a4ff2dcfdeedf8a2a",
+              "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
               "type": "library",
               "version": "1.19.1"
             }
@@ -478,7 +477,7 @@
               "record_kind": "locked_package",
               "scope": null,
               "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-              "source_revision": "d3f67f4c528c942f121c8b860b9410b2bf57825e",
+              "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
               "type": "library",
               "version": "0.6.0"
             },
@@ -491,7 +490,7 @@
               "record_kind": "locked_package",
               "scope": null,
               "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-              "source_revision": "9cfed92b026c524674ed869a4ff2dcfdeedf8a2a",
+              "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
               "type": "library",
               "version": "1.19.1"
             }
@@ -514,7 +513,7 @@
             "record_kind": "locked_package",
             "scope": null,
             "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-            "source_revision": "d3f67f4c528c942f121c8b860b9410b2bf57825e",
+            "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
             "type": "library",
             "version": "0.6.0"
           }
@@ -533,7 +532,7 @@
             "record_kind": "locked_package",
             "scope": null,
             "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-            "source_revision": "9cfed92b026c524674ed869a4ff2dcfdeedf8a2a",
+            "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
             "type": "library",
             "version": "1.19.1"
           }
@@ -566,7 +565,7 @@
           ],
           "record_kind": "locked_package",
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-          "source_revision": "d3f67f4c528c942f121c8b860b9410b2bf57825e",
+          "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
           "type": "library",
           "version": "0.6.0"
         },
@@ -577,7 +576,7 @@
           ],
           "record_kind": "locked_package",
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-          "source_revision": "9cfed92b026c524674ed869a4ff2dcfdeedf8a2a",
+          "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
           "type": "library",
           "version": "1.19.1"
         }

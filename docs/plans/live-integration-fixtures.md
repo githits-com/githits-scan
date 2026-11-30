@@ -10,8 +10,7 @@ complete corpus against its verified commit before tagging.
    private credential handling and offline CI tests.
 2. The corpus covers every cataloged ecosystem and lockfile rule, with
    representative parser revisions and workspace inputs. The Go dep and Conan
-   cases assert the producer's actionable audit coverage limit while checking
-   their recorded inventories. The
+   cases assert their audit coverage limits and recorded inventories. The
    [fixture procedure](../implementation/live-integration-fixtures.md) owns
    source pins, usage and baseline semantics.
 3. The [release procedure](../implementation/release-process.md#rehearsal-and-release-gates)
