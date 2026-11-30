@@ -2,7 +2,7 @@
   "audit": {
     "observations": {
       "duplicates": [],
-      "exit": 1,
+      "exit": 0,
       "lifecycle": [],
       "manifest_lock_mismatches": [],
       "outdated": [],
@@ -11,7 +11,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -44,15 +44,6 @@
           ],
           "required_files": [],
           "status": "excluded"
-        },
-        {
-          "actionable": true,
-          "check": "dependency information",
-          "files": [
-            "conan.lock"
-          ],
-          "required_files": [],
-          "status": "incomplete"
         }
       ],
       "incomplete": true,
@@ -196,8 +187,8 @@
       ],
       "coverage": [
         {
-          "aggregate": "incomplete",
-          "assemblies": [
+          "aggregate": "complete",
+          "dependencies": [
             {
               "name": "boost",
               "paths": [
@@ -273,8 +264,8 @@
           ]
         },
         {
-          "aggregate": "unknown",
-          "dependencies": [
+          "aggregate": "incomplete",
+          "assemblies": [
             {
               "name": "boost",
               "paths": [
@@ -351,116 +342,7 @@
         }
       ],
       "declarations": [],
-      "dependency_coverage": [
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "boost",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "1.75.0"
-          }
-        },
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "bzip2",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "1.0.8"
-          }
-        },
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "libbacktrace",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "cci.20210118"
-          }
-        },
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "mfast",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "1.2.2"
-          }
-        },
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "tinyxml2",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "9.0.0"
-          }
-        },
-        {
-          "reasons": [
-            "inventory_only"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "zlib",
-            "paths": [
-              "conan.lock"
-            ],
-            "purl": null,
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "type": "library",
-            "version": "1.2.12"
-          }
-        }
-      ],
+      "dependency_coverage": [],
       "lockfiles": [
         {
           "association_diagnostics": [],

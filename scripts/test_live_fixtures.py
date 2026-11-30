@@ -146,6 +146,33 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(reports.Regression, "any dependencies"):
             reports.audit(document, 1, {"manifests": []})
 
+    def test_unassessed_audit_can_have_only_a_non_actionable_exclusion(self):
+        gap = {"check": "package checks", "status": "excluded", "files": ["conan.lock"], "actionable": False}
+        expected = {"manifests": [], "unassessed_gap": gap}
+        reports.validate_expectations({"audit": expected})
+        document = audit_document(dependencies=0)
+        del document["manifests"]
+        document["incomplete"] = True
+        document["issues"] = [dict(gap)]
+        result = reports.audit(document, 0, expected)
+        self.assertEqual(result["stable"]["gaps"], [{**gap, "required_files": []}])
+        self.assertEqual(result["observations"]["dependencies"], 0)
+
+        for values in (
+            {"incomplete": False},
+            {"actionable_incomplete": True},
+            {"issues": []},
+            {"issues": [{**gap, "files": ["other/conan.lock"]}]},
+            {"issues": [{**gap, "actionable": True}]},
+            {"summary": {"dependencies": 1}},
+        ):
+            with self.subTest(values=values), self.assertRaisesRegex(reports.Regression, "unassessed audit"):
+                reports.audit({**document, **values}, 0, expected)
+        with self.assertRaisesRegex(reports.Regression, "exit disagrees"):
+            reports.audit(document, 1, expected)
+        with self.assertRaisesRegex(ValueError, "valid coverage gap"):
+            reports.validate_expectations({"audit": {**expected, "unassessed_gap": {**gap, "actionable": 0}}})
+
     def test_audit_duplicate_and_manifest_mismatch_drift_are_visible_at_the_same_exit(self):
         document = audit_document()
         document["outdated"] = [{"package": "cargo:example@1.0.0", "files": ["Cargo.lock"]}]

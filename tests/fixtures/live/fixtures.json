@@ -460,14 +460,10 @@
   {
     "id": "uv",
     "ecosystem": "python",
-    "project": {
-      "repository": "anchore/syft",
-      "commit": "bbb56b7d5a55fd1cdca9a02e254b24feb92c061d",
-      "subdirectory": "syft/pkg/cataloger/python/testdata/uv/simple-deps"
-    },
+    "local": "tests/fixtures/live/inputs/uv",
     "files": {
       "uv.lock": "1ca5bd862c2c46ac2e73bcb8f72673c2392a04619a8f1e6c69b617d8ad6230ec",
-      "pyproject.toml": "73b4741058fa092b9c8e5610eb8000787025f72d385d2312abc0df696cc34361"
+      "pyproject.toml": "5dae7e7ad58b238818f418777ad8d22bc537cc076d7ffa006a58ce5975a60a79"
     },
     "upload_paths": [
       "uv.lock",
@@ -742,13 +738,9 @@
   {
     "id": "swift-v2",
     "ecosystem": "swift",
-    "project": {
-      "repository": "google/osv-scanner",
-      "commit": "925d1b4cf77c4dd26540672f6fa045a3a8327754",
-      "subdirectory": "cmd/osv-scanner/scan/source/testdata/locks-scalibr"
-    },
+    "local": "tests/fixtures/live/inputs/swift-v2",
     "files": {
-      "Package.resolved": "be0a1b417224c907ca7ed084be5e212338b41a1d390370e9d058d6c3dc3f2423"
+      "Package.resolved": "802b25cbce42f487f8a25b4a1c453d0bcfc48f06c3896330d7551584e5ee6158"
     },
     "upload_paths": [
       "Package.resolved"
@@ -760,6 +752,13 @@
           {
             "name": "swift-nio-http2",
             "version": "1.19.1",
+            "paths": [
+              "Package.resolved"
+            ]
+          },
+          {
+            "name": "executorch",
+            "version": "0.6.0",
             "paths": [
               "Package.resolved"
             ]
@@ -776,6 +775,13 @@
           {
             "name": "swift-nio-http2",
             "version": "1.19.1",
+            "paths": [
+              "Package.resolved"
+            ]
+          },
+          {
+            "name": "executorch",
+            "version": "0.6.0",
             "paths": [
               "Package.resolved"
             ]
@@ -1224,11 +1230,12 @@
         "manifests": [],
         "locked": true,
         "unassessed_gap": {
-          "check": "dependency information",
-          "status": "incomplete",
+          "check": "package checks",
+          "status": "excluded",
           "files": [
             "conan.lock"
-          ]
+          ],
+          "actionable": false
         }
       },
       "license_report": {
@@ -1291,6 +1298,30 @@
             "paths": [
               "Gopkg.lock"
             ]
+          },
+          {
+            "name": "github.com/Masterminds/semver",
+            "version": "24642bd0573145a5ee04f9be773641695289be46",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "expression": "MIT"
+          },
+          {
+            "name": "golang.org/x/sync",
+            "version": "f52d1811a62927559de87708c8913c1650ce4f26",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "expression": "BSD-3-Clause"
+          },
+          {
+            "name": "golang.org/x/sys",
+            "version": "bb24a47a89eac6c1227fbcb2ae37a8b9ed323366",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "expression": "BSD-3-Clause"
           }
         ]
       }

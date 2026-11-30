@@ -234,7 +234,7 @@
                 "uv.lock"
               ],
               "registry": "pypi",
-              "strategy": "unknown",
+              "strategy": "upgrade",
               "target_version": "2.33.0"
             }
           ],
@@ -248,7 +248,7 @@
             "preference_differences": 0,
             "prerelease_target": false,
             "release_availability": "observed",
-            "requirements": "unchecked",
+            "requirements": "matched",
             "withdrawal": "unknown"
           },
           "outcome": "proposed",
@@ -357,7 +357,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [
@@ -387,18 +387,8 @@
         }
       },
       "dependencies": 5,
-      "gaps": [
-        {
-          "actionable": true,
-          "check": "resolution",
-          "files": [
-            "uv.lock"
-          ],
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
-      "incomplete": true,
+      "gaps": [],
+      "incomplete": false,
       "native_gaps": []
     }
   },
@@ -1109,6 +1099,7 @@
       ],
       "declarations": [
         {
+          "declared_requirement": ">=2.32.2,<3",
           "declared_scope": "runtime",
           "manifest_path": "pyproject.toml",
           "name": "requests"

@@ -105,11 +105,20 @@ fixture encodes the ConanCenter `zlib 1.2.12` recipe revision present in
 the pinned Conan 1 sample using the 0.5 requires format. The vcpkg and Zig
 cases reuse the existing manifest examples.
 
+Two committed inputs correct upstream test data. The uv fixture keeps
+Syft's `uv.lock` byte for byte and adds the comma between the two version
+bounds in `pyproject.toml` to match the lock. The Swift v2 fixture keeps the
+OSV-Scanner sample's two versions and uses the commits for the actual
+upstream releases. The fixture hashes cover the corrected files. [Syft source](https://github.com/anchore/syft/tree/bbb56b7d5a55fd1cdca9a02e254b24feb92c061d/syft/pkg/cataloger/python/testdata/uv/simple-deps) · [Swift fixture source](https://github.com/google/osv-scanner/blob/925d1b4cf77c4dd26540672f6fa045a3a8327754/cmd/osv-scanner/scan/source/testdata/locks-scalibr/Package.resolved) · [SwiftNIO HTTP/2 1.19.1](https://github.com/apple/swift-nio-http2/releases/tag/1.19.1) · [ExecuTorch v0.6.0](https://github.com/pytorch/executorch/releases/tag/v0.6.0)
+
 Set the audit manifest list to the exact uploaded manifest paths. A lock-only
-fixture declares an empty list. The Go dep and Conan fixtures require recorded
-inventory from SBOM and license reporting, and an exit-1 audit with an
-actionable coverage gap. An unassessed audit expectation names the reported
-check and status and can specify the affected files.
+fixture declares an empty list. Go dep and Conan v2 require recorded inventory
+from SBOM and license reporting and an audit with zero assessed dependencies
+and an actionable gap in dependency relationships. Conan v1 reports all five
+recorded edges between its six packages and an audit with zero assessed
+dependencies and a non-actionable package check exclusion for non-registry
+sources. An unassessed audit expectation names the check and status and can
+specify the files. Set `actionable` to `false` for a non-actionable exclusion.
 
 The Python runner owns acquisition, fixture verification and comparison against
 Scan's public JSON. Scan owns discovery, upload selection, authentication of
