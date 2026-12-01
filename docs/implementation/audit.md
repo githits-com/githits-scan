@@ -637,7 +637,7 @@ Composer's unverified PHP platform and resolver advisory policy appear in
 the service leaves unverified and carry no audit failure on their own. A proved
 conflict with the declared target remains actionable. To check the actual PHP
 runtime and extensions, run `composer check-platform-reqs --lock` in the target
-environment. Scan still checks advisories against the recorded packages.
+environment. The service still checks advisories against the recorded packages.
 Other causes have `actionable: true`. Mixed source
 reason lists split into informational and actionable subsets before grouping;
 resolution diagnostics cannot borrow the other class's message. Missing/empty or
