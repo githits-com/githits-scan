@@ -725,11 +725,28 @@
         "completeness": "recorded_lockfile_inventory",
         "witnesses": [
           {
+            "name": "Nimble",
+            "version": "9.2.1",
+            "paths": [
+              "Package.resolved"
+            ],
+            "expression": "Apache-2.0"
+          },
+          {
             "name": "Quick",
             "version": "7.0.0",
             "paths": [
               "Package.resolved"
-            ]
+            ],
+            "expression": "Apache-2.0"
+          },
+          {
+            "name": "ReactiveSwift",
+            "version": "7.1.1",
+            "paths": [
+              "Package.resolved"
+            ],
+            "expression": "MIT"
           }
         ]
       }
@@ -777,14 +794,16 @@
             "version": "1.19.1",
             "paths": [
               "Package.resolved"
-            ]
+            ],
+            "expression": "Apache-2.0"
           },
           {
             "name": "executorch",
             "version": "0.6.0",
             "paths": [
               "Package.resolved"
-            ]
+            ],
+            "expression": "BSD-3-Clause"
           }
         ]
       }

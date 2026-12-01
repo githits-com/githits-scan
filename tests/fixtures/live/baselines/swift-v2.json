@@ -354,6 +354,11 @@
       "links": [
         {
           "name": "executorch",
+          "type": "license",
+          "url": "https://github.com/pytorch/executorch/blob/e67ef3b149688b4085605495690d0d5c6420b45a/LICENSE"
+        },
+        {
+          "name": "executorch",
           "type": "vcs",
           "url": "https://github.com/pytorch/executorch"
         },
@@ -361,6 +366,11 @@
           "name": "executorch",
           "type": "website",
           "url": "https://executorch.ai"
+        },
+        {
+          "name": "swift-nio-http2",
+          "type": "license",
+          "url": "https://github.com/apple/swift-nio-http2/blob/6e94a7be32891d1b303a3fcfde8b5bf64d162e74/LICENSE.txt"
         },
         {
           "name": "swift-nio-http2",
@@ -380,46 +390,30 @@
       "components": [
         {
           "license_evidence": {
-            "applicability_reason": "source_substitution",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
             "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
-          "lockfile_paths": [
-            "Package.resolved"
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "Apache-2.0"
+            }
           ],
-          "manifest_paths": [],
-          "metadata_status": "available",
-          "name": "executorch",
-          "observed_licenses": [],
-          "paths": [
-            "Package.resolved"
-          ],
-          "purl": null,
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-          "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
-          "type": "library",
-          "version": "0.6.0"
-        },
-        {
-          "license_evidence": {
-            "applicability_reason": "source_substitution",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
-          },
-          "licenses": [],
           "lockfile_paths": [
             "Package.resolved"
           ],
           "manifest_paths": [],
           "metadata_status": "available",
           "name": "swift-nio-http2",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "Apache-2.0"
+              }
+            }
+          ],
           "paths": [
             "Package.resolved"
           ],
@@ -431,6 +425,44 @@
           "source_revision": "6e94a7be32891d1b303a3fcfde8b5bf64d162e74",
           "type": "library",
           "version": "1.19.1"
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "repository_detected"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "BSD-3-Clause"
+            }
+          ],
+          "lockfile_paths": [
+            "Package.resolved"
+          ],
+          "manifest_paths": [],
+          "metadata_status": "available",
+          "name": "executorch",
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "BSD-3-Clause"
+              }
+            }
+          ],
+          "paths": [
+            "Package.resolved"
+          ],
+          "purl": null,
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
+          "source_revision": "e67ef3b149688b4085605495690d0d5c6420b45a",
+          "type": "library",
+          "version": "0.6.0"
         }
       ],
       "coverage": [

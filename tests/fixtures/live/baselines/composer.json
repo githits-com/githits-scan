@@ -51,10 +51,10 @@
       "dependencies": 2,
       "gaps": [
         {
-          "actionable": true,
-          "check": "dependency information",
+          "actionable": false,
+          "check": "resolution",
           "files": [
-            "composer.json"
+            "composer.lock"
           ],
           "required_files": [],
           "status": "incomplete"
@@ -63,7 +63,7 @@
           "actionable": true,
           "check": "dependency information",
           "files": [
-            "composer.lock"
+            "composer.json"
           ],
           "required_files": [],
           "status": "incomplete"
@@ -215,20 +215,8 @@
       ],
       "coverage": [
         {
-          "aggregate": "incomplete",
-          "assemblies": [
-            {
-              "name": "composer.json",
-              "paths": [
-                "composer.json",
-                "composer.lock"
-              ],
-              "purl": null,
-              "record_kind": "manifest",
-              "scope": null,
-              "type": "library",
-              "version": null
-            },
+          "aggregate": "complete",
+          "dependencies": [
             {
               "name": "pear/log",
               "paths": [
@@ -259,7 +247,19 @@
         },
         {
           "aggregate": "incomplete",
-          "dependencies": [
+          "assemblies": [
+            {
+              "name": "composer.json",
+              "paths": [
+                "composer.json",
+                "composer.lock"
+              ],
+              "purl": null,
+              "record_kind": "manifest",
+              "scope": null,
+              "type": "library",
+              "version": null
+            },
             {
               "name": "pear/log",
               "paths": [
@@ -331,44 +331,6 @@
             "scope": null,
             "type": "library",
             "version": null
-          }
-        },
-        {
-          "reasons": [
-            "untargeted_requirement"
-          ],
-          "state": "incomplete",
-          "subject": {
-            "name": "pear/log",
-            "paths": [
-              "composer.lock"
-            ],
-            "purl": "pkg:composer/pear/log@1.13.3",
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-            "source_revision": "21af0be11669194d72d88b5ee9d5f176dc75d9a3",
-            "type": "library",
-            "version": "1.13.3"
-          }
-        },
-        {
-          "reasons": [
-            "untargeted_requirement"
-          ],
-          "state": "incomplete",
-          "subject": {
-            "name": "pear/pear_exception",
-            "paths": [
-              "composer.lock"
-            ],
-            "purl": "pkg:composer/pear/pear_exception@1.0.2",
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_GIT",
-            "source_revision": "b14fbe2ddb0b9f94f5b24cf08783d599f776fff0",
-            "type": "library",
-            "version": "v1.0.2"
           }
         }
       ],

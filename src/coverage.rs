@@ -57,6 +57,23 @@ pub(crate) fn attention(reason: &str) -> Attention {
     }
 }
 
+/// Routine Composer limits identify resolution checks outside the available evidence.
+pub(crate) fn composer_resolution_limit(reason: &str) -> bool {
+    matches!(
+        reason,
+        "composer_platform_unverified" | "composer_security_policy_unverified"
+    )
+}
+
+/// Resolution limits are separate from source, registry and advisory eligibility.
+pub(crate) fn resolution_attention(reason: &str) -> Attention {
+    if composer_resolution_limit(reason) {
+        Attention::Informational
+    } else {
+        attention(reason)
+    }
+}
+
 pub(crate) fn note(reason: &str) -> Option<&'static str> {
     match reason {
         "git_registry_checks_not_supported" => Some(

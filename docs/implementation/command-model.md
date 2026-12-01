@@ -130,9 +130,10 @@ See [JSON output contracts](json-output.md) for command-specific fields.
 
 ## Coverage and attention
 
-Audit factual `incomplete` is independent of `actionable_incomplete`. Only explicit
-expected Git registry, graph and captured-binding reasons produce informational
-coverage notes without causing exit 1 on their own. Findings and other gaps retain
-attention; unknown reasons and inconsistent reports remain actionable. JSON adds
+Audit factual `incomplete` is independent of `actionable_incomplete`. Explicit
+expected Git limits, non-registry package exclusions, and routine Composer
+resolution limits can remain without causing exit 1 on their own. The routine
+Composer notes appear in detailed and JSON reports. Findings, other gaps,
+unknown reasons, and inconsistent reports remain actionable. JSON includes
 `issues[].actionable`; saved explanations add `audit_actionable_incomplete`. There
 is no flag or saved-archive change. See [audit](audit.md).

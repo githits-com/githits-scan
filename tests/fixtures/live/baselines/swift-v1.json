@@ -85,6 +85,11 @@
       "links": [
         {
           "name": "Nimble",
+          "type": "license",
+          "url": "https://github.com/quick/nimble/blob/c93f16c25af5770f0d3e6af27c9634640946b068/LICENSE"
+        },
+        {
+          "name": "Nimble",
           "type": "vcs",
           "url": "https://github.com/quick/nimble"
         },
@@ -95,6 +100,11 @@
         },
         {
           "name": "Quick",
+          "type": "license",
+          "url": "https://github.com/quick/quick/blob/e206b8deba0d01fce70388a6d9dc66cba5603958/LICENSE"
+        },
+        {
+          "name": "Quick",
           "type": "vcs",
           "url": "https://github.com/quick/quick"
         },
@@ -102,6 +112,11 @@
           "name": "Quick",
           "type": "website",
           "url": "http://quick.github.io/Quick/"
+        },
+        {
+          "name": "ReactiveSwift",
+          "type": "license",
+          "url": "https://github.com/reactivecocoa/reactiveswift/blob/40c465af19b993344e84355c00669ba2022ca3cd/LICENSE.md"
         },
         {
           "name": "ReactiveSwift",
@@ -116,19 +131,30 @@
       "components": [
         {
           "license_evidence": {
-            "applicability_reason": "source_substitution",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
             "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "Apache-2.0"
+            }
+          ],
           "lockfile_paths": [
             "Package.resolved"
           ],
           "manifest_paths": [],
           "metadata_status": "available",
           "name": "Nimble",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "Apache-2.0"
+              }
+            }
+          ],
           "paths": [
             "Package.resolved"
           ],
@@ -143,19 +169,30 @@
         },
         {
           "license_evidence": {
-            "applicability_reason": "source_substitution",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
             "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "Apache-2.0"
+            }
+          ],
           "lockfile_paths": [
             "Package.resolved"
           ],
           "manifest_paths": [],
           "metadata_status": "available",
           "name": "Quick",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "Apache-2.0"
+              }
+            }
+          ],
           "paths": [
             "Package.resolved"
           ],
@@ -170,19 +207,30 @@
         },
         {
           "license_evidence": {
-            "applicability_reason": "source_substitution",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
             "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "MIT"
+            }
+          ],
           "lockfile_paths": [
             "Package.resolved"
           ],
           "manifest_paths": [],
           "metadata_status": "available",
           "name": "ReactiveSwift",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "MIT"
+              }
+            }
+          ],
           "paths": [
             "Package.resolved"
           ],

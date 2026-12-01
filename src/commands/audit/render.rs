@@ -102,7 +102,7 @@ pub(super) fn write(
             )?;
         }
     }
-    coverage_notes(view, out)?;
+    coverage_notes(view, details, out)?;
     if details {
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
@@ -123,12 +123,12 @@ fn has_details(view: &View) -> bool {
         || !view.limitations.is_empty()
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
-pub(super) fn coverage_notes(view: &View, out: &mut dyn Write) -> io::Result<()> {
+pub(super) fn coverage_notes(view: &View, details: bool, out: &mut dyn Write) -> io::Result<()> {
     let mut notes = BTreeMap::<_, BTreeSet<_>>::new();
     for i in view
         .issues
         .iter()
-        .filter(|i| i.attention == Attention::Informational)
+        .filter(|i| i.attention == Attention::Informational && (details || !i.details_only))
     {
         notes
             .entry((&i.reason, &i.files))
