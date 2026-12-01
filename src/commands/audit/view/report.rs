@@ -128,6 +128,7 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
         source_gap(g, &mut groups);
     }
     for g in &r.unknowns.resolution {
+        let attention = coverage::resolution_attention(&g.reason);
         let source = r.unknowns.sources.iter().find(|s| {
             (g.name.is_none() || (g.reason == "unmet_dependency" && g.requester.is_some()))
                 && s.path == g.path
@@ -135,7 +136,7 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
                 && (!coverage::expected_git(&g.reason) || s.reasons.len() == 1)
                 && s.reasons
                     .iter()
-                    .all(|r| coverage::attention(r) == coverage::attention(&g.reason))
+                    .all(|r| coverage::attention(r) == attention)
         });
         let (check, diagnostic) = source.map_or_else(
             || ("resolution", reason(&g.reason).into()),
@@ -145,7 +146,8 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
         add_issue(
             &mut groups,
             Issue {
-                attention: coverage::attention(&g.reason),
+                attention,
+                details_only: coverage::composer_resolution_limit(&g.reason),
                 check: check.into(),
                 status: "incomplete".into(),
                 reason: diagnostic,

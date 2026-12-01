@@ -51,19 +51,19 @@
       "dependencies": 2,
       "gaps": [
         {
-          "actionable": true,
-          "check": "dependency information",
+          "actionable": false,
+          "check": "resolution",
           "files": [
-            "composer.json"
+            "composer.lock"
           ],
           "required_files": [],
           "status": "incomplete"
         },
         {
           "actionable": true,
-          "check": "resolution",
+          "check": "dependency information",
           "files": [
-            "composer.lock"
+            "composer.json"
           ],
           "required_files": [],
           "status": "incomplete"

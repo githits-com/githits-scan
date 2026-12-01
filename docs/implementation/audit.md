@@ -70,7 +70,7 @@ terminal output; color never carries meaning.
 
 | Exit | Audit meaning |
 | --- | --- |
-| 0 | No unignored finding or actionable gap; expected Git limits and lifecycle collection limits can remain |
+| 0 | No unignored finding or actionable gap. Expected Git and Composer limits and lifecycle collection limits can remain. |
 | 1 | Any unignored vulnerability, native lifecycle event, retained registry warning, outdated version, duplicate group, manifest/lock disagreement, actionable evidence gap or unverified accounting; also preflight drift/empty selection |
 | 2 | Usage/configuration/credentials/access/upload-limit or caller-action API error; missing/invalid saved input or explanation selector |
 | 3 | Transport, rate limit, service/problem execution, malformed/unsupported returned report or output error |
@@ -632,6 +632,12 @@ quiet reports, and do not independently cause attention or exit 1. Each compact
 issue has `actionable: false` for these reasons. Explicit `non_registry_source`
 rows in `unknowns.excluded_dependencies` are also informational; that same
 reason in source, resolution, vulnerability or metadata gaps remains actionable.
+Composer's unverified PHP platform and resolver advisory policy appear in
+`--details` and as informational JSON resolution issues. These describe checks
+the service leaves unverified and carry no audit failure on their own. A proved
+conflict with the declared target remains actionable. To check the actual PHP
+runtime and extensions, run `composer check-platform-reqs --lock` in the target
+environment. Scan still checks advisories against the recorded packages.
 Other causes have `actionable: true`. Mixed source
 reason lists split into informational and actionable subsets before grouping;
 resolution diagnostics cannot borrow the other class's message. Missing/empty or

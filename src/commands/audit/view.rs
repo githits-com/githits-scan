@@ -122,6 +122,8 @@ pub(super) struct Unattributed {
 pub(super) struct Issue {
     #[serde(rename = "actionable")]
     pub attention: Attention,
+    #[serde(skip)]
+    pub details_only: bool,
     pub check: String,
     pub status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -203,6 +205,7 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     );
     let group = groups.entry(key).or_default();
     group.attention = issue.attention;
+    group.details_only = issue.details_only;
     group.check = issue.check;
     group.status = issue.status;
     group.reason = issue.reason;

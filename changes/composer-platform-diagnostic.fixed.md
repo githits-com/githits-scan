@@ -1,5 +1,5 @@
 ---
-"githits-scan": patch
+"githits-scan": minor
 ---
 
-- **Composer audit diagnostics** - Audit explains unverified PHP platform requirements, resolver policy limits, and other Composer dependency resolution outcomes.
+- **Composer audit diagnostics** - Routine PHP platform and resolver policy limits appear in detailed and JSON reports. They no longer fail an otherwise clean audit.

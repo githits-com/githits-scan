@@ -619,15 +619,24 @@ fn audit_report_composer_resolution_outcomes_use_plain_language() {
 }
 
 #[test]
-fn audit_report_explains_unverified_composer_platform() {
+fn audit_report_composer_limits_are_detailed_and_non_blocking() {
     let mut value = clean();
     value["unknowns"]["resolution"] = json!([
         {"path":"composer.lock","name":"php","reason":"composer_platform_unverified"},
         {"path":"composer.json","name":null,"reason":"composer_security_policy_unverified"}
     ]);
-    let (output, _) = execute(&value, &["--no-color", "-q"]);
-    assert_eq!(output.status.code(), Some(1));
+    let root = repo();
+    let mock = server(&serde_json::to_vec(&value).expect("report"));
+    let output = run(root.path(), Some(&mock.origin()), &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
     let text = stdout(&output);
+    assert!(!text.contains("PHP platform requirements"));
+    assert!(!text.contains("Composer's advisory policy"));
+    assert!(!text.contains("Coverage notes"));
+    let (output, _) = execute(&value, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("Coverage notes"));
     assert!(text.contains("PHP platform requirements could not be verified [composer.lock]"));
     assert!(text.contains(
         "Composer's advisory policy was not applied during dependency resolution [composer.json]"
@@ -635,10 +644,13 @@ fn audit_report_explains_unverified_composer_platform() {
     assert!(!text.contains("composer_platform_unverified"));
     assert!(!text.contains("composer_security_policy_unverified"));
     let (output, _) = execute(&value, &["--json", "-q"]);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(0));
     let report: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["incomplete"], true);
+    assert_eq!(report["actionable_incomplete"], false);
     let issues = report["issues"].as_array().expect("issues");
     assert_eq!(issues.len(), 2);
+    assert!(issues.iter().all(|issue| issue["actionable"] == false));
     let platform = issues
         .iter()
         .find(|issue| issue["files"] == json!(["composer.lock"]))
@@ -654,6 +666,24 @@ fn audit_report_explains_unverified_composer_platform() {
             && issue["reason"]
                 == "Composer's advisory policy was not applied during dependency resolution"
     }));
+
+    value["summary"]["incomplete_sources"] = 1.into();
+    value["unknowns"]["sources"] = json!([{"path":"composer.json","reasons":["not_expanded"]}]);
+    let (output, _) = execute(&value, &["--json", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: Value =
+        serde_json::from_slice(&output.stdout).expect("report with an independent gap");
+    assert_eq!(report["actionable_incomplete"], true);
+    let issues = report["issues"].as_array().expect("issues");
+    let actionable: Vec<_> = issues
+        .iter()
+        .filter(|issue| issue["actionable"] == true)
+        .collect();
+    assert_eq!(actionable.len(), 1);
+    assert_eq!(
+        actionable[0]["reason"],
+        "transitive dependencies were not included"
+    );
 }
 
 #[test]
