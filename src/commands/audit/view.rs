@@ -285,7 +285,7 @@ impl View {
                 .data
                 .composer_platform
                 .iter()
-                .map(composer_platform::Platform::from)
+                .map(|platform| composer_platform::Platform::new(platform, &manifests))
                 .collect(),
             manifests: manifests.into_iter().collect(),
             limitations: coverage_notices(report),
