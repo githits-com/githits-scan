@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::api::audit::{composer_platform as wire, report::ResolutionGap};
 
-const HOST_CHECK: &str = "Run `composer check-platform-reqs --lock` in the deployment environment.";
+const HOST_CHECK: &str = "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.";
 
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Platform {
@@ -72,14 +72,15 @@ pub(super) fn represents(platforms: &[wire::Platform], gap: &ResolutionGap) -> b
         "composer_declared_platform_unsatisfied" => "incompatible",
         _ => return false,
     };
-    let Some(capability) = &gap.name else {
+    let (Some(capability), Some(context_reason)) = (&gap.name, &gap.context_reason) else {
         return false;
     };
     platforms.iter().any(|platform| {
         platform.path == gap.path
-            && platform
-                .examples
-                .iter()
-                .any(|example| example.capability == *capability && example.status == status)
+            && platform.examples.iter().any(|example| {
+                example.capability == *capability
+                    && example.status == status
+                    && example.reason == *context_reason
+            })
     })
 }

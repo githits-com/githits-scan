@@ -90,7 +90,7 @@ pub(super) fn write(
             .iter()
             .filter(|i| {
                 i.attention == Attention::Actionable
-                    && !i.represented_by_platform
+                    && i.has_human_issue()
                     && package_exclusion(i) == excluded
             })
             .collect();
@@ -110,7 +110,10 @@ pub(super) fn write(
     }
     composer_platform::write(&view.composer_platform, details, out)?;
     coverage_notes(
-        view.issues.iter().filter(|i| !i.represented_by_platform),
+        view.issues
+            .iter()
+            .filter(|i| i.has_human_issue())
+            .map(|i| (i, i.human_packages())),
         details,
         out,
     )?;
@@ -135,18 +138,18 @@ fn has_details(view: &View) -> bool {
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
 pub(super) fn coverage_notes<'a>(
-    issues: impl Iterator<Item = &'a Issue>,
+    issues: impl Iterator<Item = (&'a Issue, &'a BTreeSet<String>)>,
     details: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let mut notes = BTreeMap::<_, BTreeSet<_>>::new();
-    for i in
-        issues.filter(|i| i.attention == Attention::Informational && (details || !i.details_only))
+    for (i, packages) in issues
+        .filter(|(i, _)| i.attention == Attention::Informational && (details || !i.details_only))
     {
         notes
             .entry((&i.reason, &i.files))
             .or_default()
-            .extend(&i.packages);
+            .extend(packages);
     }
     if notes.is_empty() {
         return Ok(());
@@ -544,8 +547,8 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
     if let Some(count) = i.package_count {
         writeln!(out, "    {count} packages ({})", list(&i.registries))?;
     }
-    if !i.packages.is_empty() {
-        writeln!(out, "    {}", list(&i.packages))?;
+    if !i.human_packages().is_empty() {
+        writeln!(out, "    {}", list(i.human_packages()))?;
     }
     if !i.advisories.is_empty() {
         writeln!(out, "    advisories: {}", list(&i.advisories))?;

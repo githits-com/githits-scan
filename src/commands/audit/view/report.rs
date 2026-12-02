@@ -176,13 +176,14 @@ fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
         |s| ("dependency information", reasons(&s.reasons)),
     );
     let missing = missing_request(g);
+    let replaced = source.is_none()
+        && g.required_path.is_none()
+        && missing.is_none()
+        && super::composer_platform::represents(&r.composer_platform, g);
     Issue {
         attention,
         details_only: coverage::composer_resolution_limit(&g.reason),
-        represented_by_platform: source.is_none()
-            && g.required_path.is_none()
-            && missing.is_none()
-            && super::composer_platform::represents(&r.composer_platform, g),
+        human_platform_packages: replaced.then(BTreeSet::new),
         check: check.into(),
         status: "incomplete".into(),
         reason: diagnostic,
