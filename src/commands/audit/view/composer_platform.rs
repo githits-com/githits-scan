@@ -19,6 +19,8 @@ pub(in crate::commands::audit) struct Platform {
     pub counts: wire::Counts,
     pub truncated: bool,
     pub examples: Vec<Example>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub next_steps: Vec<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -26,28 +28,41 @@ pub(in crate::commands::audit) struct Example {
     #[serde(flatten)]
     pub evidence: wire::Example,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_step: Option<&'static str>,
+    pub next_step: Option<usize>,
 }
 
 impl Platform {
     pub(super) fn new(value: &wire::Platform, manifests: &[String]) -> Self {
         let missing_manifest = owner_was_omitted(&value.path, manifests);
+        let mut next_steps = Vec::new();
+        let examples = value
+            .examples
+            .iter()
+            .map(|example| Example {
+                evidence: example.clone(),
+                next_step: next_step(&value.view, example, missing_manifest)
+                    .map(|step| index_step(&mut next_steps, step)),
+            })
+            .collect();
         Self {
             path: value.path.clone(),
             view: value.view.clone(),
             inventory_complete: value.inventory_complete,
             counts: value.counts.clone(),
             truncated: value.truncated,
-            examples: value
-                .examples
-                .iter()
-                .map(|example| Example {
-                    evidence: example.clone(),
-                    next_step: next_step(&value.view, example, missing_manifest),
-                })
-                .collect(),
+            examples,
+            next_steps,
         }
     }
+}
+
+fn index_step(steps: &mut Vec<&'static str>, step: &'static str) -> usize {
+    if let Some(position) = steps.iter().position(|existing| *existing == step) {
+        return position;
+    }
+    let position = steps.len();
+    steps.push(step);
+    position
 }
 
 fn owner_was_omitted(lockfile: &str, manifests: &[String]) -> bool {

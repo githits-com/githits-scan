@@ -102,14 +102,32 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
             assert_eq!(view["examples"][0][field], source[field], "{case} {field}");
         }
         if case == "original" {
-            assert!(
-                view["examples"][0]["next_step"]
-                    .as_str()
-                    .expect("guidance")
-                    .contains(CHECK)
-            );
+            let steps = view["next_steps"].as_array().expect("lockfile guidance");
+            assert_eq!(steps.len(), 1);
+            assert_eq!(view["examples"][0]["next_step"], 0);
+            assert_eq!(view["examples"][1]["next_step"], 0);
+            assert!(steps[0].as_str().expect("guidance").contains(CHECK));
         }
     }
+}
+
+#[test]
+fn audit_composer_platform_attributes_distinct_unverified_reasons_to_their_clauses() {
+    let root = platform_repo(false);
+    let mut report = platform_report("original");
+    let examples = report["composer_platform"][0]["examples"]
+        .as_array_mut()
+        .expect("examples");
+    examples[0]["reason"] = "supplier_evidence_unavailable".into();
+    examples[1]["reason"] = "uninterpretable_requirement".into();
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert_eq!(text.matches("PHP [composer.lock]").count(), 1);
+    assert!(text.contains(
+        "pear/log 1.13.3 (requires >5.2). Project or lockfile supplier evidence is incomplete"
+    ));
+    assert!(text.contains("pear/pear_exception v1.0.2 (requires >=5.2.0). The recorded constraint could not be interpreted"));
 }
 
 #[test]
@@ -253,8 +271,10 @@ fn audit_composer_platform_runtime_guidance_uses_no_dev() {
     assert!(stdout(&output).contains("composer check-platform-reqs --lock --no-dev"));
     let output = online(&root, &report, &["--json", "-q"]);
     let compact: Value = serde_json::from_slice(&output.stdout).expect("report");
+    let view = &compact["composer_platform"][0];
+    assert_eq!(view["examples"][0]["next_step"], 0);
     assert!(
-        compact["composer_platform"][0]["examples"][0]["next_step"]
+        view["next_steps"][0]
             .as_str()
             .expect("runtime guidance")
             .contains("composer check-platform-reqs --lock --no-dev")
