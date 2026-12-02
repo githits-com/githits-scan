@@ -33,7 +33,7 @@
               "capability": "php",
               "declaration_path": "composer.lock",
               "direct_comparison": "unverified",
-              "next_step": "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.",
+              "next_step": 0,
               "reason": "missing_target",
               "relation": "require",
               "requester": {
@@ -52,7 +52,7 @@
               "capability": "php",
               "declaration_path": "composer.lock",
               "direct_comparison": "unverified",
-              "next_step": "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.",
+              "next_step": 0,
               "reason": "missing_target",
               "relation": "require",
               "requester": {
@@ -68,6 +68,9 @@
             }
           ],
           "inventory_complete": true,
+          "next_steps": [
+            "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment."
+          ],
           "path": "composer.lock",
           "truncated": false,
           "view": "full"

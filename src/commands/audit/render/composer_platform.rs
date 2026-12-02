@@ -62,7 +62,7 @@ fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
             capability_name(capability),
             safe(&platform.path)
         )?;
-        write_capability_summary(examples, &mut steps, out)?;
+        write_capability_summary(examples, &platform.next_steps, &mut steps, out)?;
     }
     let omitted = omitted_issues(platform);
     if omitted != 0 {
@@ -78,7 +78,8 @@ fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
 
 fn write_capability_summary(
     examples: Vec<&Example>,
-    seen_steps: &mut BTreeSet<&'static str>,
+    next_steps: &[&str],
+    seen_steps: &mut BTreeSet<usize>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let mut outcomes = BTreeMap::new();
@@ -97,7 +98,7 @@ fn write_capability_summary(
         let subject = clauses.into_iter().collect::<Vec<_>>().join(", ");
         write!(out, " {}", outcome(e, Some(&subject)))?;
     }
-    for step in steps {
+    for step in steps.into_iter().filter_map(|index| next_steps.get(index)) {
         write!(out, " {step}")?;
     }
     writeln!(out)
@@ -110,7 +111,6 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
         _ => "the service reported an unfamiliar install scope",
     };
     writeln!(out, "  {} ({scope})", safe(&platform.path))?;
-    let mut steps = BTreeSet::new();
     for example in &platform.examples {
         let e = &example.evidence;
         writeln!(
@@ -123,11 +123,8 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
             detail_comparison(e),
             outcome(e, None),
         )?;
-        if let Some(step) = example.next_step {
-            steps.insert(step);
-        }
     }
-    for step in steps {
+    for step in &platform.next_steps {
         writeln!(out, "    {step}")?;
     }
     if platform.inventory_complete == Some(false) {
@@ -294,11 +291,20 @@ fn unverified_outcome(e: &Evidence, subject: Option<&str>) -> String {
         "uninterpretable_requirement" => "The recorded constraint could not be interpreted.",
         _ => "The service could not verify this clause and supplied no recognized explanation.",
     };
-    if let Some(subject) = subject.filter(|_| e.direct_comparison == "mismatched") {
+    let Some(subject) = subject else {
+        return explanation.into();
+    };
+    if e.direct_comparison == "mismatched" {
         return format!(
             "Declared target {} fails the direct comparison for {subject}. {explanation}",
             target(e)
         );
     }
-    explanation.into()
+    match e.reason.as_str() {
+        "missing_target"
+        | "ambiguous_target"
+        | "invalid_target"
+        | "host_capability_unavailable" => explanation.into(),
+        _ => format!("{subject}. {explanation}"),
+    }
 }
