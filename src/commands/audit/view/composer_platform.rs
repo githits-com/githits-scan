@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::api::audit::{composer_platform as wire, report::ResolutionGap};
 
 const HOST_CHECK: &str = "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.";
+const RUNTIME_HOST_CHECK: &str = "Run `composer check-platform-reqs --lock --no-dev` from this lockfile's directory in the deployment environment.";
 
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Platform {
@@ -33,28 +34,30 @@ impl From<&wire::Platform> for Platform {
             inventory_complete: value.inventory_complete,
             counts: value.counts.clone(),
             truncated: value.truncated,
-            examples: value.examples.iter().map(Example::from).collect(),
+            examples: value
+                .examples
+                .iter()
+                .map(|example| Example {
+                    evidence: example.clone(),
+                    next_step: next_step(&value.view, example),
+                })
+                .collect(),
         }
     }
 }
 
-impl From<&wire::Example> for Example {
-    fn from(evidence: &wire::Example) -> Self {
-        Self {
-            evidence: evidence.clone(),
-            next_step: next_step(evidence),
-        }
-    }
-}
-
-fn next_step(evidence: &wire::Example) -> Option<&'static str> {
+fn next_step(view: &str, evidence: &wire::Example) -> Option<&'static str> {
     if evidence.status != "unverified" {
         return None;
     }
     match evidence.reason.as_str() {
         "missing_target"
         | "inherited_target_presence_unverified"
-        | "host_capability_unavailable" => Some(HOST_CHECK),
+        | "host_capability_unavailable" => match view {
+            "runtime" => Some(RUNTIME_HOST_CHECK),
+            "full" => Some(HOST_CHECK),
+            _ => None,
+        },
         "supplier_evidence_unavailable" | "root_supply_unavailable" => {
             Some("Include the matching `composer.json` if it was omitted.")
         }

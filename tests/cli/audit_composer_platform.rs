@@ -186,6 +186,7 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
     assert!(text.contains("examples for only some platform clauses"));
+    assert!(text.contains("example/package-31"));
     assert!(text.contains(
         "the declared Composer platform does not satisfy the requirements [composer.lock]"
     ));
@@ -197,6 +198,13 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     );
     let output = online(&root, &report, &["--json", "-q"]);
     let compact: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(
+        compact["composer_platform"][0]["examples"]
+            .as_array()
+            .expect("retained examples")
+            .len(),
+        32
+    );
     let issues = compact["issues"].as_array().expect("issues");
     assert_eq!(issues.len(), 3);
     assert!(issues.iter().any(|issue| {
@@ -204,6 +212,24 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
             && issue["packages"] == json!(["ext-gd", "php"])
             && issue["actionable"] == false
     }));
+}
+
+#[test]
+fn audit_composer_platform_runtime_guidance_uses_no_dev() {
+    let root = platform_repo(false);
+    let mut report = platform_report("original");
+    report["composer_platform"][0]["view"] = "runtime".into();
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains("composer check-platform-reqs --lock --no-dev"));
+    let output = online(&root, &report, &["--json", "-q"]);
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert!(
+        compact["composer_platform"][0]["examples"][0]["next_step"]
+            .as_str()
+            .expect("runtime guidance")
+            .contains("composer check-platform-reqs --lock --no-dev")
+    );
 }
 
 #[test]
