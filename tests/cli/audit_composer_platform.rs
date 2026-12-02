@@ -66,6 +66,7 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
                 assert!(text.contains(
                     "Declared target 5.2.0 is incompatible with pear/log 1.13.3 (requires >5.2)"
                 ));
+                assert!(text.contains("Check `config.platform` against the deployment target"));
             }
             _ => {
                 assert!(text.contains("Declared target 5.2.0 fails the direct comparison for pear/log 1.13.3 (requires >5.2)"));
@@ -96,6 +97,7 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
             report["composer_platform"][0]["examples"][0]["target"]
         );
         let source = &report["composer_platform"][0]["examples"][0];
+        assert!(view["examples"][0].get("guidance").is_none());
         for field in ["status", "reason", "direct_comparison", "declaration_path"] {
             assert_eq!(view["examples"][0][field], source[field], "{case} {field}");
         }
@@ -108,6 +110,24 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
             );
         }
     }
+}
+
+#[test]
+fn audit_composer_platform_does_not_suggest_a_manifest_that_was_uploaded() {
+    let root = platform_repo(false);
+    let report = platform_report("standalone");
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("Project or lockfile supplier evidence is incomplete"));
+    assert!(!text.contains("Include the matching"));
+    let output = online(&root, &report, &["--json", "-q"]);
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert!(
+        compact["composer_platform"][0]["examples"][0]
+            .get("next_step")
+            .is_none()
+    );
 }
 
 #[test]
@@ -181,6 +201,15 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     issues.push(json!({"path":"composer.lock","name":"php","reason":"composer_declared_platform_unsatisfied"}));
     issues.push(
         json!({"path":"nested/composer.lock","name":"php","reason":"composer_platform_unverified"}),
+    );
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(text.contains("[composer.lock] The service reported 1 additional platform issue"));
+    assert_eq!(
+        text.matches("No declared target is recorded in the lockfile")
+            .count(),
+        1
     );
     let output = online(&root, &report, &["--details", "--no-color", "-q"]);
     assert_eq!(output.status.code(), Some(1));
@@ -264,6 +293,11 @@ fn audit_composer_platform_group_keeps_distinct_proved_mismatches() {
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
     assert_eq!(text.matches("PHP [composer.lock]").count(), 1);
+    assert_eq!(
+        text.matches("Declared target 5.1.0 is incompatible")
+            .count(),
+        1
+    );
     assert!(text.contains("pear/log 1.13.3 (requires >5.2)"));
     assert!(text.contains("pear/pear_exception v1.0.2 (requires >=5.2.0)"));
 }

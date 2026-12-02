@@ -1,8 +1,11 @@
 //! Composer evidence shared by compact JSON and terminal reports.
 
+use std::path::Path;
+
 use serde::Serialize;
 
 use crate::api::audit::{composer_platform as wire, report::ResolutionGap};
+use crate::catalog::{self, Owner, Role};
 
 const HOST_CHECK: &str = "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.";
 const RUNTIME_HOST_CHECK: &str = "Run `composer check-platform-reqs --lock --no-dev` from this lockfile's directory in the deployment environment.";
@@ -26,8 +29,9 @@ pub(in crate::commands::audit) struct Example {
     pub next_step: Option<&'static str>,
 }
 
-impl From<&wire::Platform> for Platform {
-    fn from(value: &wire::Platform) -> Self {
+impl Platform {
+    pub(super) fn new(value: &wire::Platform, manifests: &[String]) -> Self {
+        let missing_manifest = owner_was_omitted(&value.path, manifests);
         Self {
             path: value.path.clone(),
             view: value.view.clone(),
@@ -39,14 +43,41 @@ impl From<&wire::Platform> for Platform {
                 .iter()
                 .map(|example| Example {
                     evidence: example.clone(),
-                    next_step: next_step(&value.view, example),
+                    next_step: next_step(&value.view, example, missing_manifest),
                 })
                 .collect(),
         }
     }
 }
 
-fn next_step(view: &str, evidence: &wire::Example) -> Option<&'static str> {
+fn owner_was_omitted(lockfile: &str, manifests: &[String]) -> bool {
+    let path = Path::new(lockfile);
+    let Some(class) = catalog::classify(path) else {
+        return false;
+    };
+    let Role::Lockfile(Owner::Named(owner)) = class.role else {
+        return false;
+    };
+    let owner = path.with_file_name(owner);
+    manifests
+        .iter()
+        .all(|manifest| Path::new(manifest) != owner)
+}
+
+fn next_step(view: &str, evidence: &wire::Example, missing_manifest: bool) -> Option<&'static str> {
+    if evidence.status == "incompatible" {
+        return match evidence.reason.as_str() {
+            "declared_target_cannot_satisfy"
+            | "declared_target_conflicts"
+            | "active_platform_replaced" => Some(
+                "Check `config.platform` against the deployment target. For an intentional target, choose compatible dependencies and regenerate `composer.lock`.",
+            ),
+            "recorded_supplier_conflicts" => Some(
+                "Resolve the conflicting package requirements before regenerating `composer.lock`.",
+            ),
+            _ => None,
+        };
+    }
     if evidence.status != "unverified" {
         return None;
     }
@@ -58,8 +89,8 @@ fn next_step(view: &str, evidence: &wire::Example) -> Option<&'static str> {
             "full" => Some(HOST_CHECK),
             _ => None,
         },
-        "supplier_evidence_unavailable" | "root_supply_unavailable" => {
-            Some("Include the matching `composer.json` if it was omitted.")
+        "supplier_evidence_unavailable" | "root_supply_unavailable" if missing_manifest => {
+            Some("Include the matching `composer.json` to check project-supplied capabilities.")
         }
         "ambiguous_target" | "invalid_target" => Some(
             "Check the capability in `config.platform` and regenerate `composer.lock` with Composer.",

@@ -45,8 +45,6 @@ pub(crate) struct Example {
     pub reason: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub witness: Option<Supplier>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub guidance: Option<Guidance>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -68,14 +66,4 @@ pub(crate) struct Supplier {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct Guidance {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    pub host_check: String,
-    pub intentional_target_setting: String,
-    pub refresh_lock: String,
-    pub target_source: String,
 }

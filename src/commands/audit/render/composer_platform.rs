@@ -8,9 +8,7 @@ use crate::api::audit::composer_platform::Example as Evidence;
 use crate::commands::audit::view::composer_platform::{Example, Platform};
 
 pub(super) fn write(platforms: &[Platform], details: bool, out: &mut dyn Write) -> io::Result<()> {
-    if platforms.is_empty()
-        || (!details && platforms.iter().all(|p| p.examples.iter().all(satisfied)))
-    {
+    if platforms.is_empty() || (!details && platforms.iter().all(no_summary)) {
         return Ok(());
     }
     writeln!(out, "\nComposer platform")?;
@@ -28,6 +26,26 @@ fn satisfied(example: &Example) -> bool {
     example.evidence.status == "satisfied"
 }
 
+fn no_summary(platform: &Platform) -> bool {
+    platform.examples.iter().all(satisfied) && omitted_issues(platform) == 0
+}
+
+fn omitted_issues(platform: &Platform) -> u64 {
+    if !platform.truncated {
+        return 0;
+    }
+    let represented = platform
+        .examples
+        .iter()
+        .filter(|e| matches!(e.evidence.status.as_str(), "incompatible" | "unverified"))
+        .count();
+    platform
+        .counts
+        .incompatible
+        .saturating_add(platform.counts.unverified)
+        .saturating_sub(represented as u64)
+}
+
 fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     for example in platform.examples.iter().filter(|e| !satisfied(e)) {
@@ -36,6 +54,7 @@ fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
             .or_default()
             .push(example);
     }
+    let mut steps = BTreeSet::new();
     for (capability, examples) in groups {
         write!(
             out,
@@ -43,23 +62,43 @@ fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
             capability_name(capability),
             safe(&platform.path)
         )?;
-        write_capability_summary(examples, out)?;
+        write_capability_summary(examples, &mut steps, out)?;
+    }
+    let omitted = omitted_issues(platform);
+    if omitted != 0 {
+        let label = if omitted == 1 { "issue" } else { "issues" };
+        writeln!(
+            out,
+            "  [{}] The service reported {omitted} additional platform {label} without retained detail.",
+            safe(&platform.path)
+        )?;
     }
     Ok(())
 }
 
-fn write_capability_summary(examples: Vec<&Example>, out: &mut dyn Write) -> io::Result<()> {
-    let mut seen = BTreeSet::new();
-    let mut seen_steps = BTreeSet::new();
+fn write_capability_summary(
+    examples: Vec<&Example>,
+    seen_steps: &mut BTreeSet<&'static str>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let mut outcomes = BTreeMap::new();
+    let mut steps = BTreeSet::new();
     for example in examples {
         let e = &example.evidence;
-        let message = outcome(e, false);
-        if seen.insert(message.clone()) {
-            write!(out, " {message}")?;
-        }
+        let (_, clauses) = outcomes
+            .entry(outcome(e, Some("this clause")))
+            .or_insert_with(|| (e, BTreeSet::new()));
+        clauses.insert(clause(e));
         if let Some(step) = example.next_step.filter(|s| seen_steps.insert(*s)) {
-            write!(out, " {step}")?;
+            steps.insert(step);
         }
+    }
+    for (e, clauses) in outcomes.into_values() {
+        let subject = clauses.into_iter().collect::<Vec<_>>().join(", ");
+        write!(out, " {}", outcome(e, Some(&subject)))?;
+    }
+    for step in steps {
+        write!(out, " {step}")?;
     }
     writeln!(out)
 }
@@ -68,7 +107,7 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
     let scope = match platform.view.as_str() {
         "runtime" => "runtime dependencies",
         "full" => "runtime and development dependencies",
-        _ => "install scope could not be determined",
+        _ => "the service reported an unfamiliar install scope",
     };
     writeln!(out, "  {} ({scope})", safe(&platform.path))?;
     let mut steps = BTreeSet::new();
@@ -82,7 +121,7 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
             safe(&e.declaration_path),
             detail_target(e),
             detail_comparison(e),
-            outcome(e, true),
+            outcome(e, None),
         )?;
         if let Some(step) = example.next_step {
             steps.insert(step);
@@ -165,11 +204,11 @@ fn detail_comparison(e: &Evidence) -> &'static str {
     }
 }
 
-fn outcome(e: &Evidence, details: bool) -> String {
+fn outcome(e: &Evidence, subject: Option<&str>) -> String {
     match e.status.as_str() {
         "satisfied" => satisfied_outcome(e),
-        "incompatible" => incompatible_outcome(e, details),
-        "unverified" => unverified_outcome(e, details),
+        "incompatible" => incompatible_outcome(e, subject),
+        "unverified" => unverified_outcome(e, subject),
         _ => "The service reported a platform result Scan could not interpret.".into(),
     }
 }
@@ -200,12 +239,9 @@ fn supplier(e: &Evidence) -> String {
     )
 }
 
-fn incompatible_outcome(e: &Evidence, details: bool) -> String {
-    let subject = if details {
-        "this clause".into()
-    } else {
-        clause(e)
-    };
+fn incompatible_outcome(e: &Evidence, subject: Option<&str>) -> String {
+    let details = subject.is_none();
+    let subject = subject.unwrap_or("this clause");
     match e.reason.as_str() {
         "declared_target_cannot_satisfy" | "declared_target_conflicts" if details => {
             "The declared target is incompatible with this clause.".into()
@@ -232,12 +268,12 @@ fn incompatible_outcome(e: &Evidence, details: bool) -> String {
     }
 }
 
-fn unverified_outcome(e: &Evidence, details: bool) -> String {
+fn unverified_outcome(e: &Evidence, subject: Option<&str>) -> String {
     let explanation = match e.reason.as_str() {
         "missing_target" => "No declared target is recorded in the lockfile.",
         "ambiguous_target" => "The lockfile contains conflicting declarations for this target.",
         "invalid_target" => "The declared target value could not be interpreted.",
-        "inherited_target_presence_unverified" if details => {
+        "inherited_target_presence_unverified" if subject.is_none() => {
             "The inherited target leaves this capability's presence unverified."
         }
         "inherited_target_presence_unverified" => {
@@ -258,16 +294,11 @@ fn unverified_outcome(e: &Evidence, details: bool) -> String {
         "uninterpretable_requirement" => "The recorded constraint could not be interpreted.",
         _ => "The service could not verify this clause and supplied no recognized explanation.",
     };
-    if e.direct_comparison == "mismatched" {
-        if details {
-            return explanation.into();
-        }
-        format!(
-            "Declared target {} fails the direct comparison for {}. {explanation}",
-            target(e),
-            clause(e),
-        )
-    } else {
-        explanation.into()
+    if let Some(subject) = subject.filter(|_| e.direct_comparison == "mismatched") {
+        return format!(
+            "Declared target {} fails the direct comparison for {subject}. {explanation}",
+            target(e)
+        );
     }
+    explanation.into()
 }

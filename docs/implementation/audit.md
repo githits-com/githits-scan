@@ -661,12 +661,16 @@ rows in `unknowns.excluded_dependencies` are also informational; that same
 reason in source, resolution, vulnerability or metadata gaps remains actionable.
 Composer reports can supply platform evidence for the selected install view of a
 lockfile. The default report groups available incompatibilities and unverified
-outcomes by lockfile and capability. For a missing target it points to
+outcomes by lockfile and capability. It counts additional issues when the
+service's example limit leaves out some clauses. For a missing target it points to
 `composer check-platform-reqs --lock` in the deployment environment. The
 runtime-only view adds `--no-dev`. A direct
 comparison can fail while incomplete supplier evidence leaves the overall result
-unverified. `--details` shows the bounded clauses, requesters and recorded
-targets. Compact JSON and saved analysis retain the typed evidence. A matched
+unverified. Scan suggests including the same-directory manifest when it was
+absent from the upload. For a proved conflict with the declared target, Scan
+points to `config.platform` and compatible dependencies. `--details` shows the
+bounded clauses, requesters and recorded targets. Compact JSON and saved
+analysis retain the typed evidence. A matched
 declared target describes the recorded settings. To record an intentional
 target, configure the capability in `config.platform` and refresh the lock with
 `composer update --lock --no-install`. Use Composer on the host to verify the

@@ -33,12 +33,6 @@
               "capability": "php",
               "declaration_path": "composer.lock",
               "direct_comparison": "unverified",
-              "guidance": {
-                "host_check": "composer check-platform-reqs",
-                "intentional_target_setting": "config.platform.php",
-                "refresh_lock": "composer update --lock --no-install",
-                "target_source": "composer.lock platform-overrides"
-              },
               "next_step": "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.",
               "reason": "missing_target",
               "relation": "require",
@@ -58,12 +52,6 @@
               "capability": "php",
               "declaration_path": "composer.lock",
               "direct_comparison": "unverified",
-              "guidance": {
-                "host_check": "composer check-platform-reqs",
-                "intentional_target_setting": "config.platform.php",
-                "refresh_lock": "composer update --lock --no-install",
-                "target_source": "composer.lock platform-overrides"
-              },
               "next_step": "Run `composer check-platform-reqs --lock` from this lockfile's directory in the deployment environment.",
               "reason": "missing_target",
               "relation": "require",
