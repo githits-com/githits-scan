@@ -669,8 +669,10 @@ points to `config.platform` and compatible dependencies. `--details` shows the
 bounded clauses, requesters and recorded targets. Compact JSON and saved
 analysis retain the typed evidence. A matched
 declared target describes the recorded settings. To record an intentional
-target, configure the capability in `config.platform` and refresh the lock with
-`composer update --lock --no-install`. Use Composer on the host to verify the
+target, configure the capability in `config.platform`. When the locked versions
+meet the new target, `composer update --lock --no-install` refreshes the lock
+without changing package versions. If they conflict, resolve compatible
+versions with Composer. Use the platform check on the host to verify its
 actual runtime and extensions.
 
 Older Audit v3 reports can omit the typed section. Their generic unverified
