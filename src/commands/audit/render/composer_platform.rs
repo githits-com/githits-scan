@@ -27,22 +27,21 @@ fn satisfied(example: &Example) -> bool {
 }
 
 fn no_summary(platform: &Platform) -> bool {
-    platform.examples.iter().all(satisfied) && omitted_issues(platform) == 0
+    platform.examples.iter().all(satisfied) && omitted_incompatibilities(platform) == 0
 }
 
-fn omitted_issues(platform: &Platform) -> u64 {
+fn omitted_incompatibilities(platform: &Platform) -> u64 {
     if !platform.truncated {
         return 0;
     }
     let represented = platform
         .examples
         .iter()
-        .filter(|e| matches!(e.evidence.status.as_str(), "incompatible" | "unverified"))
+        .filter(|e| e.evidence.status == "incompatible")
         .count();
     platform
         .counts
         .incompatible
-        .saturating_add(platform.counts.unverified)
         .saturating_sub(represented as u64)
 }
 
@@ -64,9 +63,13 @@ fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
         )?;
         write_capability_summary(examples, &platform.next_steps, &mut steps, out)?;
     }
-    let omitted = omitted_issues(platform);
+    let omitted = omitted_incompatibilities(platform);
     if omitted != 0 {
-        let label = if omitted == 1 { "issue" } else { "issues" };
+        let label = if omitted == 1 {
+            "incompatibility"
+        } else {
+            "incompatibilities"
+        };
         writeln!(
             out,
             "  [{}] The service reported {omitted} additional platform {label} without retained detail.",
