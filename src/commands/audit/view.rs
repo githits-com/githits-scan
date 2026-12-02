@@ -134,6 +134,8 @@ pub(super) struct Issue {
     pub details_only: bool,
     #[serde(skip)]
     pub human_platform_packages: Option<BTreeSet<String>>,
+    #[serde(skip)]
+    has_unnamed_human_row: bool,
     pub check: String,
     pub status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -156,9 +158,11 @@ pub(super) struct Issue {
 
 impl Issue {
     pub(super) fn has_human_issue(&self) -> bool {
-        self.human_platform_packages
-            .as_ref()
-            .is_none_or(|packages| !packages.is_empty())
+        self.has_unnamed_human_row
+            || self
+                .human_platform_packages
+                .as_ref()
+                .is_none_or(|packages| !packages.is_empty())
     }
 
     pub(super) fn human_packages(&self) -> &BTreeSet<String> {
@@ -228,6 +232,8 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
         issue.files.clone(),
     );
     let group = groups.entry(key).or_default();
+    group.has_unnamed_human_row |=
+        issue.human_platform_packages.is_none() && issue.packages.is_empty();
     if group.human_platform_packages.is_some() || issue.human_platform_packages.is_some() {
         group
             .human_platform_packages

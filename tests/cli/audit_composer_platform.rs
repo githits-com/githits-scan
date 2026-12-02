@@ -182,6 +182,12 @@ fn audit_composer_platform_details_and_saved_reports_keep_the_bounded_evidence()
         assert!(text.contains(expected), "{expected}: {text}");
     }
     assert_eq!(text.matches(CHECK).count(), 1, "{text}");
+    assert_eq!(
+        text.matches("The direct comparison could not be completed")
+            .count(),
+        2,
+        "{text}"
+    );
     let mut legacy: Value =
         serde_json::from_slice(&fs::read(&saved).expect("archive")).expect("archive JSON");
     legacy["producer_report"]
@@ -295,6 +301,23 @@ fn audit_composer_platform_keeps_a_legacy_row_with_a_different_context() {
 }
 
 #[test]
+fn audit_composer_platform_keeps_an_unnamed_legacy_row() {
+    let root = platform_repo(false);
+    let mut report = platform_report("original");
+    let rows = report["unknowns"]["resolution"]
+        .as_array_mut()
+        .expect("legacy rows");
+    let mut unnamed = rows[0].clone();
+    unnamed["name"] = Value::Null;
+    rows.push(unnamed);
+    let output = online(&root, &report, &["--details", "--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("PHP platform requirements could not be verified [composer.lock]"));
+    assert!(!text.contains("php — PHP platform requirements"));
+}
+
+#[test]
 fn audit_composer_platform_group_keeps_distinct_proved_mismatches() {
     let root = platform_repo(false);
     let mut report = platform_report("incompatible");
@@ -354,9 +377,11 @@ fn audit_composer_platform_describes_non_requirement_clauses_and_open_values() {
     withheld["requirement"] = Value::Null;
     withheld["requirement_status"] = "withheld".into();
     withheld["reason"] = "uninterpretable_requirement".into();
+    withheld["relation"] = "conflict".into();
     let mut future = base;
     future["capability"] = "ext-demo\u{001b}".into();
     future["status"] = "future_status".into();
+    future["relation"] = "future_relation".into();
     report["composer_platform"][0]["examples"] =
         json!([conflict, replacement, disabled, inherited, withheld, future]);
     report["composer_platform"][0]["counts"] =
@@ -375,13 +400,19 @@ fn audit_composer_platform_describes_non_requirement_clauses_and_open_values() {
         "8.3.0 (inferred from PHP)",
         "The target matches the constraint",
         "The match depends on whether the capability is present",
-        "constraint withheld",
+        "conflicts with a withheld constraint",
+        "uses an unfamiliar Composer relation for >5.2",
         "platform result Scan could not interpret",
     ] {
         assert!(text.contains(wanted), "{wanted}: {text}");
     }
     assert!(!text.contains("future_status"));
+    assert!(!text.contains("future_relation"));
     assert!(!output.stdout.contains(&0x1b));
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert!(stdout(&output).contains(
+        "pear/log 1.13.3 (uses an unfamiliar Composer relation for >5.2). The service reported a platform result Scan could not interpret."
+    ));
     let output = online(&root, &report, &["--json", "-q"]);
     let json: Value = serde_json::from_slice(&output.stdout).expect("compact report");
     assert_eq!(

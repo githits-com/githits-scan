@@ -155,20 +155,20 @@ fn clause(e: &Evidence) -> String {
         || safe(&e.requester.name),
         |v| format!("{} {}", safe(&e.requester.name), safe(v)),
     );
-    let Some(requirement) = &e.requirement else {
-        return if e.requirement_status.as_deref() == Some("withheld") {
-            format!("{requester} (constraint withheld)")
-        } else {
-            format!("{requester} (constraint unavailable)")
-        };
-    };
     let relation = match e.relation.as_str() {
         "require" => "requires",
         "conflict" => "conflicts with",
         "replace" => "replaces",
-        _ => "declares",
+        _ => "uses an unfamiliar Composer relation for",
     };
-    format!("{requester} ({relation} {})", safe(requirement))
+    let requirement = match e.requirement.as_deref() {
+        Some(requirement) => safe(requirement),
+        None if e.requirement_status.as_deref() == Some("withheld") => {
+            "a withheld constraint".into()
+        }
+        None => "an unavailable constraint".into(),
+    };
+    format!("{requester} ({relation} {requirement})")
 }
 
 fn target(e: &Evidence) -> String {
@@ -197,6 +197,7 @@ fn detail_comparison(e: &Evidence) -> &'static str {
         "matched" => " The target matches the constraint.",
         "mismatched" => " The target does not match the constraint.",
         "conditional" => " The match depends on whether the capability is present.",
+        "unverified" => " The direct comparison could not be completed.",
         _ => "",
     }
 }
@@ -206,7 +207,13 @@ fn outcome(e: &Evidence, subject: Option<&str>) -> String {
         "satisfied" => satisfied_outcome(e),
         "incompatible" => incompatible_outcome(e, subject),
         "unverified" => unverified_outcome(e, subject),
-        _ => "The service reported a platform result Scan could not interpret.".into(),
+        _ => {
+            let explanation = "The service reported a platform result Scan could not interpret.";
+            subject.map_or_else(
+                || explanation.into(),
+                |subject| format!("{subject}. {explanation}"),
+            )
+        }
     }
 }
 
