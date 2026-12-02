@@ -659,12 +659,23 @@ quiet reports, and do not independently cause attention or exit 1. Each compact
 issue has `actionable: false` for these reasons. Explicit `non_registry_source`
 rows in `unknowns.excluded_dependencies` are also informational; that same
 reason in source, resolution, vulnerability or metadata gaps remains actionable.
-Composer's unverified PHP platform and resolver advisory policy appear in
-`--details` and as informational JSON resolution issues. These describe checks
-the service leaves unverified and carry no audit failure on their own. A proved
-conflict with the declared target remains actionable. To check the actual PHP
-runtime and extensions, run `composer check-platform-reqs --lock` in the target
-environment. The service still checks advisories against the recorded packages.
+Composer reports can supply platform evidence for the selected install view of a
+lockfile. The default report groups available incompatibilities and unverified
+outcomes by lockfile and capability. For a missing target it points to
+`composer check-platform-reqs --lock` in the deployment environment. A direct
+comparison can fail while incomplete supplier evidence leaves the overall result
+unverified. `--details` shows the bounded clauses, requesters and recorded
+targets. Compact JSON and saved analysis retain the typed evidence. A matched
+declared target describes the recorded settings. To record an intentional
+target, configure the capability in `config.platform` and refresh the lock with
+`composer update --lock --no-install`. Use Composer on the host to verify the
+actual runtime and extensions.
+
+Older Audit v3 reports can omit the typed section. Their generic unverified
+platform and resolver-policy issues retain their details-only human wording.
+Unverified platform issues remain informational and proved incompatibilities
+remain actionable. The service checks advisories against the recorded packages
+independently of platform evidence.
 Other causes have `actionable: true`. Mixed source
 reason lists split into informational and actionable subsets before grouping;
 resolution diagnostics cannot borrow the other class's message. Missing/empty or

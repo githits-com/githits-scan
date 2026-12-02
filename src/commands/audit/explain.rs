@@ -99,7 +99,7 @@ pub(super) fn write(
             crate::commands::plural(actionable, "issue")
         )?;
     }
-    render::coverage_notes(view, details, out)?;
+    render::coverage_notes(view.issues.iter(), details, out)?;
     out.flush()
 }
 

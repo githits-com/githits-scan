@@ -12,6 +12,7 @@ use crate::api::audit::{
 use crate::audit::Assessment;
 use crate::coverage::Attention;
 
+pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
 
@@ -36,6 +37,8 @@ pub(super) struct View {
     pub manifest_lock_mismatches: Vec<ManifestLockMismatch>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<Issue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub composer_platform: Vec<composer_platform::Platform>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub manifests: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -129,6 +132,8 @@ pub(super) struct Issue {
     pub attention: Attention,
     #[serde(skip)]
     pub details_only: bool,
+    #[serde(skip)]
+    pub represented_by_platform: bool,
     pub check: String,
     pub status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -196,6 +201,7 @@ type IssueKey = (
     String,
     BTreeSet<String>,
     BTreeSet<String>,
+    bool,
 );
 type Issues = BTreeMap<IssueKey, Issue>;
 
@@ -207,10 +213,12 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
         issue.reason.clone(),
         issue.advisories.clone(),
         issue.files.clone(),
+        issue.represented_by_platform,
     );
     let group = groups.entry(key).or_default();
     group.attention = issue.attention;
     group.details_only = issue.details_only;
+    group.represented_by_platform = issue.represented_by_platform;
     group.check = issue.check;
     group.status = issue.status;
     group.reason = issue.reason;
@@ -251,6 +259,12 @@ impl View {
             duplicates: Vec::new(),
             manifest_lock_mismatches: Vec::new(),
             issues: Vec::new(),
+            composer_platform: report
+                .data
+                .composer_platform
+                .iter()
+                .map(composer_platform::Platform::from)
+                .collect(),
             manifests: manifests.into_iter().collect(),
             limitations: coverage_notices(report),
             remediation: remediation::State::Unavailable,

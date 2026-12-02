@@ -20,6 +20,71 @@
     },
     "stable": {
       "actionable_incomplete": false,
+      "composer_platform": [
+        {
+          "counts": {
+            "incompatible": 0,
+            "satisfied": 0,
+            "unverified": 2
+          },
+          "examples": [
+            {
+              "basis": "recorded_lock",
+              "capability": "php",
+              "declaration_path": "composer.lock",
+              "direct_comparison": "unverified",
+              "guidance": {
+                "host_check": "composer check-platform-reqs",
+                "intentional_target_setting": "config.platform.php",
+                "refresh_lock": "composer update --lock --no-install",
+                "target_source": "composer.lock platform-overrides"
+              },
+              "next_step": "Run `composer check-platform-reqs --lock` in the deployment environment.",
+              "reason": "missing_target",
+              "relation": "require",
+              "requester": {
+                "name": "pear/log",
+                "version": "1.13.3"
+              },
+              "requirement": ">5.2",
+              "requirement_status": "recorded",
+              "status": "unverified",
+              "target": {
+                "status": "missing"
+              }
+            },
+            {
+              "basis": "recorded_lock",
+              "capability": "php",
+              "declaration_path": "composer.lock",
+              "direct_comparison": "unverified",
+              "guidance": {
+                "host_check": "composer check-platform-reqs",
+                "intentional_target_setting": "config.platform.php",
+                "refresh_lock": "composer update --lock --no-install",
+                "target_source": "composer.lock platform-overrides"
+              },
+              "next_step": "Run `composer check-platform-reqs --lock` in the deployment environment.",
+              "reason": "missing_target",
+              "relation": "require",
+              "requester": {
+                "name": "pear/pear_exception",
+                "version": "v1.0.2"
+              },
+              "requirement": ">=5.2.0",
+              "requirement_status": "recorded",
+              "status": "unverified",
+              "target": {
+                "status": "missing"
+              }
+            }
+          ],
+          "inventory_complete": true,
+          "path": "composer.lock",
+          "truncated": false,
+          "view": "full"
+        }
+      ],
       "coverage": {
         "deprecation": {
           "not_applicable": [],
