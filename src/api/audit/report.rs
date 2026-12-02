@@ -22,6 +22,8 @@ pub(crate) struct Data {
     pub findings: Findings,
     pub coverage: Coverage,
     pub unknowns: Unknowns,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub composer_platform: Vec<super::composer_platform::Platform>,
     #[serde(
         default,
         deserialize_with = "super::wire::optional",
@@ -132,7 +134,7 @@ pub(crate) struct DuplicateVersion {
     pub origins: Vec<Origin>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Requester {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,

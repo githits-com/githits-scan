@@ -1,0 +1,85 @@
+//! Composer evidence shared by compact JSON and terminal reports.
+
+use serde::Serialize;
+
+use crate::api::audit::{composer_platform as wire, report::ResolutionGap};
+
+const HOST_CHECK: &str = "Run `composer check-platform-reqs --lock` in the deployment environment.";
+
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct Platform {
+    pub path: String,
+    pub view: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inventory_complete: Option<bool>,
+    pub counts: wire::Counts,
+    pub truncated: bool,
+    pub examples: Vec<Example>,
+}
+
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct Example {
+    #[serde(flatten)]
+    pub evidence: wire::Example,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<&'static str>,
+}
+
+impl From<&wire::Platform> for Platform {
+    fn from(value: &wire::Platform) -> Self {
+        Self {
+            path: value.path.clone(),
+            view: value.view.clone(),
+            inventory_complete: value.inventory_complete,
+            counts: value.counts.clone(),
+            truncated: value.truncated,
+            examples: value.examples.iter().map(Example::from).collect(),
+        }
+    }
+}
+
+impl From<&wire::Example> for Example {
+    fn from(evidence: &wire::Example) -> Self {
+        Self {
+            evidence: evidence.clone(),
+            next_step: next_step(evidence),
+        }
+    }
+}
+
+fn next_step(evidence: &wire::Example) -> Option<&'static str> {
+    if evidence.status != "unverified" {
+        return None;
+    }
+    match evidence.reason.as_str() {
+        "missing_target"
+        | "inherited_target_presence_unverified"
+        | "host_capability_unavailable" => Some(HOST_CHECK),
+        "supplier_evidence_unavailable" | "root_supply_unavailable" => {
+            Some("Include the matching `composer.json` if it was omitted.")
+        }
+        "ambiguous_target" | "invalid_target" => Some(
+            "Check the capability in `config.platform` and regenerate `composer.lock` with Composer.",
+        ),
+        _ => None,
+    }
+}
+
+/// A bounded example replaces only the corresponding generic human diagnosis.
+pub(super) fn represents(platforms: &[wire::Platform], gap: &ResolutionGap) -> bool {
+    let status = match gap.reason.as_str() {
+        "composer_platform_unverified" => "unverified",
+        "composer_declared_platform_unsatisfied" => "incompatible",
+        _ => return false,
+    };
+    let Some(capability) = &gap.name else {
+        return false;
+    };
+    platforms.iter().any(|platform| {
+        platform.path == gap.path
+            && platform
+                .examples
+                .iter()
+                .any(|example| example.capability == *capability && example.status == status)
+    })
+}

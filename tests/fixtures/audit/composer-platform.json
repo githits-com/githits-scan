@@ -1,0 +1,233 @@
+{
+  "original": {
+    "path": "composer.lock",
+    "view": "full",
+    "inventory_complete": true,
+    "counts": {
+      "incompatible": 0,
+      "satisfied": 0,
+      "unverified": 2
+    },
+    "truncated": false,
+    "examples": [
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/log",
+          "version": "1.13.3"
+        },
+        "requirement": ">5.2",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "unverified",
+        "reason": "missing_target",
+        "direct_comparison": "unverified",
+        "target": {
+          "status": "missing"
+        },
+        "guidance": {
+          "host_check": "composer check-platform-reqs",
+          "intentional_target_setting": "config.platform.php",
+          "refresh_lock": "composer update --lock --no-install",
+          "target_source": "composer.lock platform-overrides"
+        }
+      },
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/pear_exception",
+          "version": "v1.0.2"
+        },
+        "requirement": ">=5.2.0",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "unverified",
+        "reason": "missing_target",
+        "direct_comparison": "unverified",
+        "target": {
+          "status": "missing"
+        },
+        "guidance": {
+          "host_check": "composer check-platform-reqs",
+          "intentional_target_setting": "config.platform.php",
+          "refresh_lock": "composer update --lock --no-install",
+          "target_source": "composer.lock platform-overrides"
+        }
+      }
+    ],
+    "resolution": [
+      {
+        "path": "composer.lock",
+        "name": "php",
+        "reason": "composer_platform_unverified",
+        "context_reason": "missing_target"
+      }
+    ]
+  },
+  "compatible": {
+    "path": "composer.lock",
+    "view": "full",
+    "inventory_complete": true,
+    "counts": {
+      "incompatible": 0,
+      "satisfied": 2,
+      "unverified": 0
+    },
+    "truncated": false,
+    "examples": [
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/log",
+          "version": "1.13.3"
+        },
+        "requirement": ">5.2",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "satisfied",
+        "reason": "declared_target_matches",
+        "direct_comparison": "matched",
+        "target": {
+          "status": "recorded",
+          "version": "8.3.0"
+        }
+      },
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/pear_exception",
+          "version": "v1.0.2"
+        },
+        "requirement": ">=5.2.0",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "satisfied",
+        "reason": "declared_target_matches",
+        "direct_comparison": "matched",
+        "target": {
+          "status": "recorded",
+          "version": "8.3.0"
+        }
+      }
+    ],
+    "resolution": []
+  },
+  "incompatible": {
+    "path": "composer.lock",
+    "view": "full",
+    "inventory_complete": true,
+    "counts": {
+      "incompatible": 1,
+      "satisfied": 1,
+      "unverified": 0
+    },
+    "truncated": false,
+    "examples": [
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/log",
+          "version": "1.13.3"
+        },
+        "requirement": ">5.2",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "incompatible",
+        "reason": "declared_target_cannot_satisfy",
+        "direct_comparison": "mismatched",
+        "target": {
+          "status": "recorded",
+          "version": "5.2.0"
+        }
+      },
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/pear_exception",
+          "version": "v1.0.2"
+        },
+        "requirement": ">=5.2.0",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "satisfied",
+        "reason": "declared_target_matches",
+        "direct_comparison": "matched",
+        "target": {
+          "status": "recorded",
+          "version": "5.2.0"
+        }
+      }
+    ],
+    "resolution": [
+      {
+        "path": "composer.lock",
+        "name": "php",
+        "reason": "composer_declared_platform_unsatisfied",
+        "context_reason": "declared_target_cannot_satisfy"
+      }
+    ]
+  },
+  "standalone": {
+    "path": "composer.lock",
+    "view": "full",
+    "inventory_complete": true,
+    "counts": {
+      "incompatible": 0,
+      "satisfied": 1,
+      "unverified": 1
+    },
+    "truncated": false,
+    "examples": [
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/log",
+          "version": "1.13.3"
+        },
+        "requirement": ">5.2",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "unverified",
+        "reason": "supplier_evidence_unavailable",
+        "direct_comparison": "mismatched",
+        "target": {
+          "status": "recorded",
+          "version": "5.2.0"
+        }
+      },
+      {
+        "capability": "php",
+        "requester": {
+          "name": "pear/pear_exception",
+          "version": "v1.0.2"
+        },
+        "requirement": ">=5.2.0",
+        "relation": "require",
+        "basis": "recorded_lock",
+        "declaration_path": "composer.lock",
+        "status": "satisfied",
+        "reason": "declared_target_matches",
+        "direct_comparison": "matched",
+        "target": {
+          "status": "recorded",
+          "version": "5.2.0"
+        }
+      }
+    ],
+    "resolution": [
+      {
+        "path": "composer.lock",
+        "name": "php",
+        "reason": "composer_platform_unverified",
+        "context_reason": "supplier_evidence_unavailable"
+      }
+    ]
+  }
+}

@@ -4,6 +4,11 @@ use serde::Deserialize;
 
 #[expect(
     clippy::redundant_pub_crate,
+    reason = "crate-only consumed Composer platform evidence"
+)]
+pub(crate) mod composer_platform;
+#[expect(
+    clippy::redundant_pub_crate,
     reason = "crate-only native lifecycle DTOs"
 )]
 pub(crate) mod lifecycle;

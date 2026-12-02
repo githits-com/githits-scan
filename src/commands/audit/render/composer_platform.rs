@@ -1,0 +1,259 @@
+//! Concise Composer platform results and their bounded supporting examples.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Write};
+
+use super::safe;
+use crate::api::audit::composer_platform::Example as Evidence;
+use crate::commands::audit::view::composer_platform::{Example, Platform};
+
+pub(super) fn write(platforms: &[Platform], details: bool, out: &mut dyn Write) -> io::Result<()> {
+    if platforms.is_empty()
+        || (!details && platforms.iter().all(|p| p.examples.iter().all(satisfied)))
+    {
+        return Ok(());
+    }
+    writeln!(out, "\nComposer platform")?;
+    for platform in platforms {
+        if details {
+            write_details(platform, out)?;
+        } else {
+            write_summary(platform, out)?;
+        }
+    }
+    Ok(())
+}
+
+fn satisfied(example: &Example) -> bool {
+    example.evidence.status == "satisfied"
+}
+
+fn write_summary(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for example in platform.examples.iter().filter(|e| !satisfied(e)) {
+        groups
+            .entry(example.evidence.capability.as_str())
+            .or_default()
+            .push(example);
+    }
+    for (capability, examples) in groups {
+        write!(
+            out,
+            "  {} [{}]",
+            capability_name(capability),
+            safe(&platform.path)
+        )?;
+        write_capability_summary(examples, out)?;
+    }
+    Ok(())
+}
+
+fn write_capability_summary(examples: Vec<&Example>, out: &mut dyn Write) -> io::Result<()> {
+    let mut seen = BTreeSet::new();
+    let mut seen_steps = BTreeSet::new();
+    for example in examples {
+        let e = &example.evidence;
+        if seen.insert((&e.status, &e.reason, &e.direct_comparison)) {
+            write!(out, " {}", outcome(e, false))?;
+        }
+        if let Some(step) = example.next_step.filter(|s| seen_steps.insert(*s)) {
+            write!(out, " {step}")?;
+        }
+    }
+    writeln!(out)
+}
+
+fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
+    let scope = match platform.view.as_str() {
+        "runtime" => "runtime dependencies",
+        "full" => "runtime and development dependencies",
+        _ => "install scope could not be determined",
+    };
+    writeln!(out, "  {} ({scope})", safe(&platform.path))?;
+    let mut steps = BTreeSet::new();
+    for example in &platform.examples {
+        let e = &example.evidence;
+        writeln!(
+            out,
+            "    {} — {} [{}].{} {}",
+            capability_name(&e.capability),
+            clause(e),
+            safe(&e.declaration_path),
+            detail_target(e),
+            outcome(e, true),
+        )?;
+        if let Some(step) = example.next_step {
+            steps.insert(step);
+        }
+    }
+    for step in steps {
+        writeln!(out, "    {step}")?;
+    }
+    if platform.inventory_complete == Some(false) {
+        writeln!(
+            out,
+            "    Some locked package sections for this install scope were unavailable."
+        )?;
+    }
+    if platform.truncated {
+        writeln!(
+            out,
+            "    The service retained examples for only some platform clauses."
+        )?;
+    }
+    Ok(())
+}
+
+fn capability_name(value: &str) -> String {
+    if value == "php" {
+        "PHP".into()
+    } else {
+        safe(value)
+    }
+}
+
+fn clause(e: &Evidence) -> String {
+    let requester = e.requester.version.as_ref().map_or_else(
+        || safe(&e.requester.name),
+        |v| format!("{} {}", safe(&e.requester.name), safe(v)),
+    );
+    let Some(requirement) = &e.requirement else {
+        return if e.requirement_status.as_deref() == Some("withheld") {
+            format!("{requester} (constraint withheld)")
+        } else {
+            format!("{requester} (constraint unavailable)")
+        };
+    };
+    let relation = match e.relation.as_str() {
+        "require" => "requires",
+        "conflict" => "conflicts with",
+        "replace" => "replaces",
+        _ => "declares",
+    };
+    format!("{requester} ({relation} {})", safe(requirement))
+}
+
+fn target(e: &Evidence) -> String {
+    match (e.target.status.as_str(), e.target.version.as_deref()) {
+        ("recorded", Some(value)) => safe(value),
+        ("inherited", Some(value)) => e.target.inherited_from.as_deref().map_or_else(
+            || format!("{} (inferred)", safe(value)),
+            |name| format!("{} (inferred from {})", safe(value), capability_name(name)),
+        ),
+        ("disabled", _) => "explicitly disabled".into(),
+        _ => "version unavailable".into(),
+    }
+}
+
+fn detail_target(e: &Evidence) -> String {
+    match (e.target.status.as_str(), e.target.version.as_ref()) {
+        ("recorded" | "inherited", Some(_)) | ("disabled", _) => {
+            format!(" Declared target {}.", target(e))
+        }
+        _ => String::new(),
+    }
+}
+
+fn outcome(e: &Evidence, details: bool) -> String {
+    match e.status.as_str() {
+        "satisfied" => satisfied_outcome(e),
+        "incompatible" => incompatible_outcome(e, details),
+        "unverified" => unverified_outcome(e, details),
+        _ => "The service reported a platform result Scan could not interpret.".into(),
+    }
+}
+
+fn satisfied_outcome(e: &Evidence) -> String {
+    match e.reason.as_str() {
+        "declared_target_matches" => "The declared target satisfies this requirement.".into(),
+        "recorded_supplier_matches" => format!("{} satisfies this requirement.", supplier(e)),
+        "no_active_conflicting_platform" => "No active capability matched this conflict.".into(),
+        "platform_replacement_can_coexist" => {
+            "The replacement can coexist with the declared target.".into()
+        }
+        _ => {
+            "The service reported this clause as satisfied without a recognized explanation.".into()
+        }
+    }
+}
+
+fn supplier(e: &Evidence) -> String {
+    e.witness.as_ref().map_or_else(
+        || "A recorded supplier".into(),
+        |w| {
+            w.version.as_ref().map_or_else(
+                || safe(&w.name),
+                |v| format!("{} {}", safe(&w.name), safe(v)),
+            )
+        },
+    )
+}
+
+fn incompatible_outcome(e: &Evidence, details: bool) -> String {
+    let subject = if details {
+        "this clause".into()
+    } else {
+        clause(e)
+    };
+    match e.reason.as_str() {
+        "declared_target_cannot_satisfy" | "declared_target_conflicts" if details => {
+            "The declared target is incompatible with this clause.".into()
+        }
+        "declared_target_cannot_satisfy" | "declared_target_conflicts" => {
+            format!(
+                "Declared target {} is incompatible with {subject}.",
+                target(e)
+            )
+        }
+        "recorded_supplier_conflicts" => format!("{} conflicts with {subject}.", supplier(e)),
+        "active_platform_replaced" if details => {
+            "This replacement cannot coexist with the active declared capability.".into()
+        }
+        "active_platform_replaced" => {
+            format!("{subject} cannot coexist with the active declared capability.")
+        }
+        _ => format!(
+            "The service reported an incompatibility for {subject} without a recognized explanation."
+        ),
+    }
+}
+
+fn unverified_outcome(e: &Evidence, details: bool) -> String {
+    let explanation = match e.reason.as_str() {
+        "missing_target" => "No declared target is recorded in the lockfile.",
+        "ambiguous_target" => "The lockfile contains conflicting declarations for this target.",
+        "invalid_target" => "The declared target value could not be interpreted.",
+        "inherited_target_presence_unverified" if details => {
+            "The inherited target leaves this capability's presence unverified."
+        }
+        "inherited_target_presence_unverified" => {
+            return format!(
+                "The target {} leaves this capability's presence unverified.",
+                target(e)
+            );
+        }
+        "root_supply_unavailable" | "supplier_evidence_unavailable" => {
+            "Project or lockfile supplier evidence is incomplete. The overall platform result remains unverified."
+        }
+        "host_capability_unavailable" => {
+            "The service could not determine whether the runtime provides this capability."
+        }
+        "uninterpretable_requirement" if e.requirement.is_none() => {
+            "The service supplied no constraint to compare for this clause."
+        }
+        "uninterpretable_requirement" => "The recorded constraint could not be interpreted.",
+        _ => "The service could not verify this clause and supplied no recognized explanation.",
+    };
+    if e.direct_comparison == "mismatched" {
+        if details {
+            return format!("The direct comparison failed. {explanation}");
+        }
+        format!(
+            "Declared target {} fails the direct comparison for {}. {explanation}",
+            target(e),
+            clause(e),
+        )
+    } else {
+        explanation.into()
+    }
+}

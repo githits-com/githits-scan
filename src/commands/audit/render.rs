@@ -7,6 +7,7 @@ use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, R
 use crate::coverage::Attention;
 use crate::style::Palette;
 
+mod composer_platform;
 pub(super) mod lifecycle;
 mod native;
 pub(super) mod remediation;
@@ -87,7 +88,11 @@ pub(super) fn write(
         let issues: Vec<_> = view
             .issues
             .iter()
-            .filter(|i| i.attention == Attention::Actionable && package_exclusion(i) == excluded)
+            .filter(|i| {
+                i.attention == Attention::Actionable
+                    && !i.represented_by_platform
+                    && package_exclusion(i) == excluded
+            })
             .collect();
         if issues.is_empty() {
             continue;
@@ -103,7 +108,12 @@ pub(super) fn write(
             )?;
         }
     }
-    coverage_notes(view, details, out)?;
+    composer_platform::write(&view.composer_platform, details, out)?;
+    coverage_notes(
+        view.issues.iter().filter(|i| !i.represented_by_platform),
+        details,
+        out,
+    )?;
     if details {
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
@@ -124,12 +134,14 @@ fn has_details(view: &View) -> bool {
         || !view.limitations.is_empty()
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
-pub(super) fn coverage_notes(view: &View, details: bool, out: &mut dyn Write) -> io::Result<()> {
+pub(super) fn coverage_notes<'a>(
+    issues: impl Iterator<Item = &'a Issue>,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let mut notes = BTreeMap::<_, BTreeSet<_>>::new();
-    for i in view
-        .issues
-        .iter()
-        .filter(|i| i.attention == Attention::Informational && (details || !i.details_only))
+    for i in
+        issues.filter(|i| i.attention == Attention::Informational && (details || !i.details_only))
     {
         notes
             .entry((&i.reason, &i.files))

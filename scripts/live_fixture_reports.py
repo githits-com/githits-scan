@@ -611,6 +611,9 @@ def audit(document, code, expected):
     }
     if expected.get("locked"):
         stable["dependencies"] = observations.pop("dependencies")
+    platform = rows(document, "composer_platform", optional=True)
+    if platform:
+        stable["composer_platform"] = sorted_rows(platform)
     return result(stable, observations)
 
 
