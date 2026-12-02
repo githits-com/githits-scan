@@ -53,8 +53,9 @@ fn write_capability_summary(examples: Vec<&Example>, out: &mut dyn Write) -> io:
     let mut seen_steps = BTreeSet::new();
     for example in examples {
         let e = &example.evidence;
-        if seen.insert((&e.status, &e.reason, &e.direct_comparison)) {
-            write!(out, " {}", outcome(e, false))?;
+        let message = outcome(e, false);
+        if seen.insert(message.clone()) {
+            write!(out, " {message}")?;
         }
         if let Some(step) = example.next_step.filter(|s| seen_steps.insert(*s)) {
             write!(out, " {step}")?;
@@ -75,11 +76,12 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
         let e = &example.evidence;
         writeln!(
             out,
-            "    {} — {} [{}].{} {}",
+            "    {} — {} [{}].{}{} {}",
             capability_name(&e.capability),
             clause(e),
             safe(&e.declaration_path),
             detail_target(e),
+            detail_comparison(e),
             outcome(e, true),
         )?;
         if let Some(step) = example.next_step {
@@ -154,6 +156,15 @@ fn detail_target(e: &Evidence) -> String {
     }
 }
 
+fn detail_comparison(e: &Evidence) -> &'static str {
+    match e.direct_comparison.as_str() {
+        "matched" => " The target matches the constraint.",
+        "mismatched" => " The target does not match the constraint.",
+        "conditional" => " The match depends on whether the capability is present.",
+        _ => "",
+    }
+}
+
 fn outcome(e: &Evidence, details: bool) -> String {
     match e.status.as_str() {
         "satisfied" => satisfied_outcome(e),
@@ -210,7 +221,10 @@ fn incompatible_outcome(e: &Evidence, details: bool) -> String {
             "This replacement cannot coexist with the active declared capability.".into()
         }
         "active_platform_replaced" => {
-            format!("{subject} cannot coexist with the active declared capability.")
+            format!(
+                "{subject} cannot coexist with the active declared target {}.",
+                target(e)
+            )
         }
         _ => format!(
             "The service reported an incompatibility for {subject} without a recognized explanation."
@@ -246,7 +260,7 @@ fn unverified_outcome(e: &Evidence, details: bool) -> String {
     };
     if e.direct_comparison == "mismatched" {
         if details {
-            return format!("The direct comparison failed. {explanation}");
+            return explanation.into();
         }
         format!(
             "Declared target {} fails the direct comparison for {}. {explanation}",

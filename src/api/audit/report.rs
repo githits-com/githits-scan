@@ -221,6 +221,8 @@ pub(crate) struct ResolutionGap {
     pub name: Option<String>,
     pub reason: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requester: Option<Requester>,

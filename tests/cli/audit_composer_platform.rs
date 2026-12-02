@@ -58,6 +58,7 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
                 assert_eq!(text.matches(CHECK).count(), 1, "{text}");
                 assert!(text.contains("No declared target is recorded in the lockfile"));
                 assert!(text.contains("in the deployment environment"));
+                assert!(text.contains("from this lockfile's directory"));
                 assert!(!text.contains("pear/pear_exception"));
             }
             "compatible" => assert!(!text.contains("Composer platform")),
@@ -163,9 +164,20 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     let root = platform_repo(false);
     let mut report = platform_report("original");
     report["composer_platform"][0]["truncated"] = true.into();
+    report["composer_platform"][0]["counts"]["unverified"] = 33.into();
+    let examples = report["composer_platform"][0]["examples"]
+        .as_array_mut()
+        .expect("examples array");
+    let template = examples[0].clone();
+    for example in 2..32 {
+        let mut item = template.clone();
+        item["requester"]["name"] = format!("example/package-{example}").into();
+        examples.push(item);
+    }
     let issues = report["unknowns"]["resolution"]
         .as_array_mut()
         .expect("resolution array");
+    issues.push(json!({"path":"composer.lock","name":"ext-gd","reason":"composer_platform_unverified","context_reason":"missing_target"}));
     issues.push(json!({"path":"composer.lock","name":"php","reason":"composer_declared_platform_unsatisfied"}));
     issues.push(
         json!({"path":"nested/composer.lock","name":"php","reason":"composer_platform_unverified"}),
@@ -180,6 +192,54 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     assert!(
         text.contains("PHP platform requirements could not be verified [nested/composer.lock]")
     );
+    assert!(
+        text.contains("ext-gd — PHP platform requirements could not be verified [composer.lock]")
+    );
+    let output = online(&root, &report, &["--json", "-q"]);
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("report");
+    let issues = compact["issues"].as_array().expect("issues");
+    assert_eq!(issues.len(), 3);
+    assert!(issues.iter().any(|issue| {
+        issue["files"] == json!(["composer.lock"])
+            && issue["packages"] == json!(["ext-gd", "php"])
+            && issue["actionable"] == false
+    }));
+}
+
+#[test]
+fn audit_composer_platform_keeps_a_legacy_row_with_a_different_context() {
+    let root = platform_repo(false);
+    let mut report = platform_report("original");
+    report["unknowns"]["resolution"][0]["context_reason"] = "supplier_evidence_unavailable".into();
+    let output = online(&root, &report, &["--details", "--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout(&output)
+            .contains("php — PHP platform requirements could not be verified [composer.lock]")
+    );
+}
+
+#[test]
+fn audit_composer_platform_group_keeps_distinct_proved_mismatches() {
+    let root = platform_repo(false);
+    let mut report = platform_report("incompatible");
+    report["composer_platform"][0]["counts"] =
+        json!({"satisfied":0,"incompatible":2,"unverified":0});
+    for example in report["composer_platform"][0]["examples"]
+        .as_array_mut()
+        .expect("examples")
+    {
+        example["target"]["version"] = "5.1.0".into();
+        example["status"] = "incompatible".into();
+        example["reason"] = "declared_target_cannot_satisfy".into();
+        example["direct_comparison"] = "mismatched".into();
+    }
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert_eq!(text.matches("PHP [composer.lock]").count(), 1);
+    assert!(text.contains("pear/log 1.13.3 (requires >5.2)"));
+    assert!(text.contains("pear/pear_exception v1.0.2 (requires >=5.2.0)"));
 }
 
 #[test]
@@ -233,6 +293,8 @@ fn audit_composer_platform_describes_non_requirement_clauses_and_open_values() {
         "replaces >5.2",
         "explicitly disabled",
         "8.3.0 (inferred from PHP)",
+        "The target matches the constraint",
+        "The match depends on whether the capability is present",
         "constraint withheld",
         "platform result Scan could not interpret",
     ] {
