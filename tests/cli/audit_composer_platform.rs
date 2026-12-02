@@ -229,7 +229,7 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
     let output = online(&root, &report, &["--no-color", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
-    assert!(text.contains("[composer.lock] The service reported 1 additional platform issue"));
+    assert!(!text.contains("additional platform"));
     assert_eq!(
         text.matches("No declared target is recorded in the lockfile")
             .count(),
@@ -265,6 +265,24 @@ fn audit_composer_platform_samples_never_hide_a_different_legacy_gap() {
             && issue["packages"] == json!(["ext-gd", "php"])
             && issue["actionable"] == false
     }));
+}
+
+#[test]
+fn audit_composer_platform_summarizes_the_count_of_omitted_incompatibilities() {
+    let root = platform_repo(false);
+    let mut report = platform_report("compatible");
+    report["composer_platform"][0]["truncated"] = true.into();
+    report["composer_platform"][0]["counts"]["incompatible"] = 1.into();
+    report["unknowns"]["resolution"] = json!([{
+        "path": "composer.lock", "name": "ext-gd",
+        "reason": "composer_declared_platform_unsatisfied"
+    }]);
+    let output = online(&root, &report, &["--no-color", "-q"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(text.contains(
+        "[composer.lock] The service reported 1 additional platform incompatibility without retained detail"
+    ));
 }
 
 #[test]
