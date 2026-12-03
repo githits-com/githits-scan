@@ -7,6 +7,7 @@ use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, R
 use crate::coverage::Attention;
 use crate::style::Palette;
 
+mod composer_platform;
 pub(super) mod lifecycle;
 mod native;
 pub(super) mod remediation;
@@ -87,7 +88,11 @@ pub(super) fn write(
         let issues: Vec<_> = view
             .issues
             .iter()
-            .filter(|i| i.attention == Attention::Actionable && package_exclusion(i) == excluded)
+            .filter(|i| {
+                i.attention == Attention::Actionable
+                    && i.has_human_issue()
+                    && package_exclusion(i) == excluded
+            })
             .collect();
         if issues.is_empty() {
             continue;
@@ -103,7 +108,15 @@ pub(super) fn write(
             )?;
         }
     }
-    coverage_notes(view, details, out)?;
+    composer_platform::write(&view.composer_platform, details, out)?;
+    coverage_notes(
+        view.issues
+            .iter()
+            .filter(|i| i.has_human_issue())
+            .map(|i| (i, i.human_packages())),
+        details,
+        out,
+    )?;
     if details {
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
@@ -124,17 +137,19 @@ fn has_details(view: &View) -> bool {
         || !view.limitations.is_empty()
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
-pub(super) fn coverage_notes(view: &View, details: bool, out: &mut dyn Write) -> io::Result<()> {
+pub(super) fn coverage_notes<'a>(
+    issues: impl Iterator<Item = (&'a Issue, &'a BTreeSet<String>)>,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let mut notes = BTreeMap::<_, BTreeSet<_>>::new();
-    for i in view
-        .issues
-        .iter()
-        .filter(|i| i.attention == Attention::Informational && (details || !i.details_only))
+    for (i, packages) in issues
+        .filter(|(i, _)| i.attention == Attention::Informational && (details || !i.details_only))
     {
         notes
             .entry((&i.reason, &i.files))
             .or_default()
-            .extend(&i.packages);
+            .extend(packages);
     }
     if notes.is_empty() {
         return Ok(());
@@ -532,8 +547,8 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
     if let Some(count) = i.package_count {
         writeln!(out, "    {count} packages ({})", list(&i.registries))?;
     }
-    if !i.packages.is_empty() {
-        writeln!(out, "    {}", list(&i.packages))?;
+    if !i.human_packages().is_empty() {
+        writeln!(out, "    {}", list(i.human_packages()))?;
     }
     if !i.advisories.is_empty() {
         writeln!(out, "    advisories: {}", list(&i.advisories))?;

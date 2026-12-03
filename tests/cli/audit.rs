@@ -5,6 +5,8 @@ mod audit_added_dependencies;
 mod audit_applicability;
 #[path = "audit_compact_replay.rs"]
 mod audit_compact_replay;
+#[path = "audit_composer_platform.rs"]
+mod audit_composer_platform;
 #[path = "audit_details.rs"]
 mod audit_details;
 #[path = "audit_git_coverage.rs"]

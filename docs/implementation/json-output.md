@@ -53,6 +53,16 @@ These are policy results, not a replay input or a license inventory. See
 
 ## Audit and saved explanations (schema 2)
 
+`audit --json` optionally includes `composer_platform` with one entry per
+selected Composer lockfile and install view. Counts cover the selected view and
+`examples` retains the producer's bounded clauses. Each example includes its
+capability, declaration path, requester, constraint, recorded target, direct
+comparison, overall status and reason. An example's optional `next_step` is a
+zero-based index into that lockfile view's `next_steps` array of Scan guidance.
+`truncated` indicates that the producer retained only some examples. The legacy
+`issues` entries still describe audit attention and preserve their exit behavior.
+Older Audit v3 reports and their saved analyses can omit `composer_platform`.
+
 Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
 provenance, required `summary` and `lifecycle`, and useful common groups:
 `vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,

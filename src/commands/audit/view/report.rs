@@ -129,40 +129,7 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
         source_gap(g, &mut groups);
     }
     for g in &r.unknowns.resolution {
-        let attention = coverage::resolution_attention(&g.reason);
-        let source = r.unknowns.sources.iter().find(|s| {
-            (g.name.is_none() || (g.reason == "unmet_dependency" && g.requester.is_some()))
-                && s.path == g.path
-                && s.reasons.contains(&g.reason)
-                && (!coverage::expected_git(&g.reason) || s.reasons.len() == 1)
-                && s.reasons
-                    .iter()
-                    .all(|r| coverage::attention(r) == attention)
-        });
-        let (check, diagnostic) = source.map_or_else(
-            || ("resolution", reason(&g.reason).into()),
-            |s| ("dependency information", reasons(&s.reasons)),
-        );
-        let missing = missing_request(g);
-        add_issue(
-            &mut groups,
-            Issue {
-                attention,
-                details_only: coverage::composer_resolution_limit(&g.reason),
-                check: check.into(),
-                status: "incomplete".into(),
-                reason: diagnostic,
-                required_files: g.required_path.iter().cloned().collect(),
-                packages: if missing.is_some() {
-                    BTreeSet::new()
-                } else {
-                    g.name.iter().cloned().collect()
-                },
-                missing_requests: missing.into_iter().collect(),
-                files: BTreeSet::from([g.path.clone()]),
-                ..Issue::default()
-            },
-        );
+        add_issue(&mut groups, resolution_issue(r, g));
     }
     for g in &r.unknowns.excluded_dependencies {
         let package = g
@@ -191,6 +158,45 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
         &mut groups,
     );
     groups
+}
+
+fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
+    let attention = coverage::resolution_attention(&g.reason);
+    let source = r.unknowns.sources.iter().find(|s| {
+        (g.name.is_none() || (g.reason == "unmet_dependency" && g.requester.is_some()))
+            && s.path == g.path
+            && s.reasons.contains(&g.reason)
+            && (!coverage::expected_git(&g.reason) || s.reasons.len() == 1)
+            && s.reasons
+                .iter()
+                .all(|r| coverage::attention(r) == attention)
+    });
+    let (check, diagnostic) = source.map_or_else(
+        || ("resolution", reason(&g.reason).into()),
+        |s| ("dependency information", reasons(&s.reasons)),
+    );
+    let missing = missing_request(g);
+    let replaced = source.is_none()
+        && g.required_path.is_none()
+        && missing.is_none()
+        && super::composer_platform::represents(&r.composer_platform, g);
+    Issue {
+        attention,
+        details_only: coverage::composer_resolution_limit(&g.reason),
+        human_platform_packages: replaced.then(BTreeSet::new),
+        check: check.into(),
+        status: "incomplete".into(),
+        reason: diagnostic,
+        required_files: g.required_path.iter().cloned().collect(),
+        packages: if missing.is_some() {
+            BTreeSet::new()
+        } else {
+            g.name.iter().cloned().collect()
+        },
+        missing_requests: missing.into_iter().collect(),
+        files: BTreeSet::from([g.path.clone()]),
+        ..Issue::default()
+    }
 }
 
 fn source_gap(g: &SourceGap, groups: &mut Issues) {
