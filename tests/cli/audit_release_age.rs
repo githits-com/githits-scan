@@ -202,17 +202,27 @@ fn audit_release_age_routine_hold_does_not_hide_security_fix_for_different_file(
 
 #[test]
 fn audit_release_age_preserves_unfamiliar_statuses_without_recommending_a_target() {
-    let r = repo();
     for update in [
-        json!({"status":"future_status","paths":["package-lock.json"]}),
+        json!({"status":"future_status","paths":["package-lock.json"],
+            "workspace_requirements":{"reason":"future explanation"}}),
         json!({"status":"recommended","age_status":"future_age","target_version":"1.0.4",
-            "paths":["package-lock.json"]}),
+            "paths":["package-lock.json"],"clock_evidence":["future date source"]}),
     ] {
+        let r = repo();
+        let archive = r.path().join("audit.json");
         let mut report = fixture();
         report["findings"]["outdated"][0]["routine_update"] = update.clone();
         let bytes = serde_json::to_vec(&report).expect("report");
         let s = server(&bytes);
-        let output = run(r.path(), Some(&s.origin()), &["--details"]);
+        let output = run(
+            r.path(),
+            Some(&s.origin()),
+            &[
+                "--details",
+                "--save-analysis",
+                archive.to_str().expect("archive path"),
+            ],
+        );
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let human = prose(&stdout(&output));
         assert!(
@@ -222,9 +232,25 @@ fn audit_release_age_preserves_unfamiliar_statuses_without_recommending_a_target
         );
         assert!(!human.contains("Consider 1.0.4"));
         assert!(!human.contains("future_"));
-        let s = server(&bytes);
-        let output = run(r.path(), Some(&s.origin()), &["--json"]);
+        let output = offline(&archive, &["--json"]);
         let json: Value = serde_json::from_slice(&output.stdout).expect("report JSON");
         assert_eq!(json["outdated"][0]["routine_update"], update);
+    }
+}
+
+#[test]
+fn audit_release_age_rejects_malformed_known_advice() {
+    let r = repo();
+    for update in [
+        json!({"status":"held","paths":["package-lock.json"]}),
+        json!({"status":"recommended","age_status":"eligible","target_version":"1.0.4",
+            "paths":["package-lock.json"]}),
+    ] {
+        let mut report = fixture();
+        report["findings"]["outdated"][0]["routine_update"] = update;
+        let s = server(&serde_json::to_vec(&report).expect("report"));
+        let output = run(r.path(), Some(&s.origin()), &["--details"]);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert_eq!(output.stdout, [] as [u8; 0]);
     }
 }

@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::api::audit::report::{ManifestLockMismatch, NativeConditions, RoutineUpdate};
+use crate::api::audit::report::{ManifestLockMismatch, NativeConditions};
+use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
     Report,
     wire::{Coordinate, MetadataCoverage, VulnerabilityCoverage},

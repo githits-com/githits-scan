@@ -103,8 +103,9 @@ that target, and `disabled` means the request disabled the check. `status: held`
 supplies `held_release` with `version`, `published_at`, and `eligible_at`.
 A recommendation may also carry one such `held_release` for those paths.
 When `routine_update` is absent, the row provides the outdated fact alone.
-Unfamiliar `status` and `age_status` values stay in JSON. The text report
-explains when its Scan version cannot interpret the guidance.
+Unfamiliar `status` and `age_status` values and their evidence stay in JSON and
+saved analysis. The text report explains when its Scan version cannot interpret
+the guidance.
 
 ### Reasons for remediation changes
 

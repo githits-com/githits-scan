@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::routine::RoutineUpdate;
 use super::wire::{Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable};
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -100,47 +101,6 @@ pub(crate) struct Outdated {
     pub routine_update: Option<RoutineUpdate>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct RoutineUpdate {
-    #[serde(flatten, skip_serializing)]
-    pub _additional: Additional,
-    pub status: String,
-    pub paths: BTreeSet<String>,
-    #[serde(
-        default,
-        deserialize_with = "super::wire::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub target_version: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "super::wire::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub age_status: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "super::wire::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub published_at: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "super::wire::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub held_release: Option<HeldRelease>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct HeldRelease {
-    #[serde(flatten, skip_serializing)]
-    pub _additional: Additional,
-    pub version: String,
-    pub published_at: String,
-    pub eligible_at: String,
-}
-
 impl Outdated {
     pub(super) fn routine_update_valid(&self, minimum_release_age_days: Option<u16>) -> bool {
         let Some(update) = &self.routine_update else {
@@ -149,33 +109,7 @@ impl Outdated {
         let paths: BTreeSet<_> = self.paths.iter().collect();
         !update.paths.is_empty()
             && update.paths.iter().all(|path| paths.contains(path))
-            && update.matches_window(minimum_release_age_days)
-    }
-}
-
-impl RoutineUpdate {
-    // Validate the shapes Scan interprets, but retain future status values as evidence.
-    fn matches_window(&self, days: Option<u16>) -> bool {
-        let enabled = days.is_some_and(|days| days > 0);
-        match (
-            self.status.as_str(),
-            self.target_version.as_deref(),
-            self.age_status.as_deref(),
-        ) {
-            ("held", None, None) => {
-                enabled && self.held_release.is_some() && self.published_at.is_none()
-            }
-            ("recommended", Some(_), Some("eligible")) => enabled && self.published_at.is_some(),
-            ("recommended", Some(_), Some("publication_time_unavailable")) => {
-                enabled && self.published_at.is_none()
-            }
-            ("recommended", Some(_), Some("disabled")) => {
-                days == Some(0) && self.published_at.is_none() && self.held_release.is_none()
-            }
-            ("recommended", Some(_), Some(_)) => true,
-            ("held" | "recommended", _, _) => false,
-            _ => true,
-        }
+            && update.advice.matches_window(minimum_release_age_days)
     }
 }
 

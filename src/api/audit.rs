@@ -14,6 +14,8 @@ pub(crate) mod lifecycle;
 pub(crate) mod remediation;
 #[expect(clippy::redundant_pub_crate, reason = "crate-only native report DTOs")]
 pub(crate) mod report;
+#[expect(clippy::redundant_pub_crate, reason = "crate-only routine advice DTOs")]
+pub(crate) mod routine;
 #[expect(
     clippy::redundant_pub_crate,
     reason = "crate-only recorded dependency DTOs"
