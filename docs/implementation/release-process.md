@@ -128,16 +128,18 @@ tracking each stage and requesting its approval when the preceding gate passes.
    Run targeted local checks for changed surfaces; PR CI owns the full gate and
    clean-checkout packaging. `scripts/check.sh` packages the working tree with
    `--allow-dirty` when a complete local gate is explicitly needed.
-5. Commit and push preparation, then open a release PR labeled `maintenance`.
+5. Commit the preparation and run the [pre-merge live fixture check](#pre-merge-live-fixture-check)
+   on that commit. Resolve stable discrepancies before submitting the release PR
+   for review. Push and open the PR labeled `maintenance`.
    Include the previous tag, bump rationale, range/fragment reconciliation,
    compatibility and rollback notes, exact verification results, and remaining
    execution gates. Report the URL and check status. CI also compares the root
    version to the tested commit's first parent: a bump requires matching
    manifest/lock versions, dated notes and no fragments. A root commit in a
    complete checkout skips that comparison; a missing shallow parent fails.
-6. Obtain clean review, green required CI, and separate explicit human approval
-   identifying the existing release PR before merging. Earlier release requests
-   do not satisfy this gate; do not enable auto-merge as a substitute.
+6. Confirm the full fixture check passed on the final release PR head. Obtain
+   clean review, green required CI, and separate explicit human approval
+   identifying the existing release PR before merging.
 7. After the approved merge, record its full main commit SHA and dispatch
    **Release** from `main` with `release_candidate=true`. Dispatch accepts a
    branch or tag name, not a commit SHA:
@@ -203,6 +205,25 @@ its historical flags. It is not a supported public installation target.
 integration, not required by contributors or releases.
 
 ## Rehearsal and release gates
+
+### Pre-merge live fixture check
+
+Run the full production fixture corpus from a clean checkout of the prepared
+release commit. Check as soon as the release commit is ready so service changes
+can be investigated during preparation.
+
+```bash
+python3 scripts/live_fixtures.py list
+python3 scripts/live_fixtures.py check
+```
+
+Use the listed API job count to confirm available capacity. Record the tested
+commit, fixture count, and result on the release PR. Rerun the check if the PR
+head changes. Investigate stable differences and review any baseline refresh
+before merging, following the [fixture procedure](live-integration-fixtures.md#interpret-and-refresh-baselines).
+The post-merge rehearsal still verifies the exact commit eligible for tagging.
+
+### Post-merge release rehearsal
 
 `release.yml` supports tag pushes and validation-only manual dispatch. Checkouts
 use its resolved exact SHA. Development dispatch uses validated fragments and
