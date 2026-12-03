@@ -199,3 +199,32 @@ fn audit_release_age_routine_hold_does_not_hide_security_fix_for_different_file(
         "1.1.1 is inside the release grace period until 2026-12-02T12:00:00Z. Applies in: web/package-lock.json"
     ));
 }
+
+#[test]
+fn audit_release_age_preserves_unfamiliar_statuses_without_recommending_a_target() {
+    let r = repo();
+    for update in [
+        json!({"status":"future_status","paths":["package-lock.json"]}),
+        json!({"status":"recommended","age_status":"future_age","target_version":"1.0.4",
+            "paths":["package-lock.json"]}),
+    ] {
+        let mut report = fixture();
+        report["findings"]["outdated"][0]["routine_update"] = update.clone();
+        let bytes = serde_json::to_vec(&report).expect("report");
+        let s = server(&bytes);
+        let output = run(r.path(), Some(&s.origin()), &["--details"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let human = prose(&stdout(&output));
+        assert!(
+            human.contains(
+                "This Scan version could not interpret the service's routine update advice"
+            )
+        );
+        assert!(!human.contains("Consider 1.0.4"));
+        assert!(!human.contains("future_"));
+        let s = server(&bytes);
+        let output = run(r.path(), Some(&s.origin()), &["--json"]);
+        let json: Value = serde_json::from_slice(&output.stdout).expect("report JSON");
+        assert_eq!(json["outdated"][0]["routine_update"], update);
+    }
+}

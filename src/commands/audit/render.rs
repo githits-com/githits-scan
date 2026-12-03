@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
 use super::view::{Duplicate, DuplicateVersion, Finding, Issue, Origin, View, remediation::State};
-use crate::api::audit::report::{HeldRelease, ReleaseAge, RoutineAdvice, RoutineUpdate};
+use crate::api::audit::report::{HeldRelease, RoutineUpdate};
 use crate::coverage::Attention;
 use crate::style::Palette;
 
@@ -300,25 +300,36 @@ fn vulnerability(f: &Finding, details: bool, out: &mut dyn Write) -> io::Result<
 }
 
 fn routine_update(update: &RoutineUpdate, out: &mut dyn Write) -> io::Result<()> {
-    match &update.advice {
-        RoutineAdvice::Recommended {
-            target_version,
-            age,
-            held_release,
-        } => {
-            remediation::line(&format!("Consider {}", safe(target_version)), "    ", out)?;
-            if matches!(age, ReleaseAge::PublicationTimeUnavailable) {
-                remediation::line(
-                    "The grace period could not be applied because the release date is unavailable.",
-                    "    ",
-                    out,
-                )?;
-            }
-            if let Some(held) = held_release {
-                routine_hold(held, out)?;
-            }
+    let status = update.status.as_str();
+    let age = update.age_status.as_deref();
+    let target = update.target_version.as_deref();
+    match (status, target, age) {
+        (
+            "recommended",
+            Some(target),
+            Some("eligible" | "disabled" | "publication_time_unavailable"),
+        ) => {
+            remediation::line(&format!("Consider {}", safe(target)), "    ", out)?;
         }
-        RoutineAdvice::Held { held_release } => routine_hold(held_release, out)?,
+        ("held", None, None) => {}
+        _ => {
+            remediation::line(
+                "This Scan version could not interpret the service's routine update advice. See JSON for details.",
+                "    ",
+                out,
+            )?;
+            return file_list("Applies in", &update.paths, "    ", out);
+        }
+    }
+    if age == Some("publication_time_unavailable") {
+        remediation::line(
+            "The grace period could not be applied because the release date is unavailable.",
+            "    ",
+            out,
+        )?;
+    }
+    if let Some(held) = &update.held_release {
+        routine_hold(held, out)?;
     }
     file_list("Applies in", &update.paths, "    ", out)
 }

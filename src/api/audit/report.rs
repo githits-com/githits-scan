@@ -102,36 +102,34 @@ pub(crate) struct Outdated {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct RoutineUpdate {
+    #[serde(flatten, skip_serializing)]
+    pub _additional: Additional,
+    pub status: String,
     pub paths: BTreeSet<String>,
-    #[serde(flatten)]
-    pub advice: RoutineAdvice,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub(crate) enum RoutineAdvice {
-    Recommended {
-        target_version: String,
-        #[serde(flatten)]
-        age: ReleaseAge,
-        #[serde(
-            default,
-            deserialize_with = "super::wire::optional",
-            skip_serializing_if = "Option::is_none"
-        )]
-        held_release: Option<HeldRelease>,
-    },
-    Held {
-        held_release: HeldRelease,
-    },
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "age_status", rename_all = "snake_case")]
-pub(crate) enum ReleaseAge {
-    Eligible { published_at: String },
-    PublicationTimeUnavailable,
-    Disabled,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub target_version: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub age_status: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub published_at: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub held_release: Option<HeldRelease>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -151,19 +149,32 @@ impl Outdated {
         let paths: BTreeSet<_> = self.paths.iter().collect();
         !update.paths.is_empty()
             && update.paths.iter().all(|path| paths.contains(path))
-            && update.advice.matches_window(minimum_release_age_days)
+            && update.matches_window(minimum_release_age_days)
     }
 }
 
-impl RoutineAdvice {
+impl RoutineUpdate {
+    // Validate the shapes Scan interprets, but retain future status values as evidence.
     fn matches_window(&self, days: Option<u16>) -> bool {
-        match self {
-            Self::Recommended {
-                age: ReleaseAge::Disabled,
-                held_release,
-                ..
-            } => days == Some(0) && held_release.is_none(),
-            Self::Recommended { .. } | Self::Held { .. } => days.is_some_and(|days| days > 0),
+        let enabled = days.is_some_and(|days| days > 0);
+        match (
+            self.status.as_str(),
+            self.target_version.as_deref(),
+            self.age_status.as_deref(),
+        ) {
+            ("held", None, None) => {
+                enabled && self.held_release.is_some() && self.published_at.is_none()
+            }
+            ("recommended", Some(_), Some("eligible")) => enabled && self.published_at.is_some(),
+            ("recommended", Some(_), Some("publication_time_unavailable")) => {
+                enabled && self.published_at.is_none()
+            }
+            ("recommended", Some(_), Some("disabled")) => {
+                days == Some(0) && self.published_at.is_none() && self.held_release.is_none()
+            }
+            ("recommended", Some(_), Some(_)) => true,
+            ("held" | "recommended", _, _) => false,
+            _ => true,
         }
     }
 }
