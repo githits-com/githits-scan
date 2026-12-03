@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
 use super::view::{Duplicate, DuplicateVersion, Finding, Issue, Origin, View, remediation::State};
+use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, RoutineUpdate};
 use crate::coverage::Attention;
 use crate::style::Palette;
 
@@ -229,11 +230,25 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
 }
 
 fn maintenance(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
-    finding_section("Outdated versions", &view.outdated, out, palette)?;
+    outdated(&view.outdated, out, palette)?;
     if !view.duplicates.is_empty() {
         heading("Duplicate versions", view.duplicates.len(), out, palette)?;
         for d in &view.duplicates {
             duplicate(d, out)?;
+        }
+    }
+    Ok(())
+}
+
+fn outdated(findings: &[Finding], out: &mut dyn Write, palette: Palette) -> io::Result<()> {
+    if findings.is_empty() {
+        return Ok(());
+    }
+    heading("Outdated versions", findings.len(), out, palette)?;
+    for finding in findings {
+        finding_line(finding, out)?;
+        if let Some(update) = &finding.routine_update {
+            routine_update(update, out)?;
         }
     }
     Ok(())
@@ -284,20 +299,47 @@ fn vulnerability(f: &Finding, details: bool, out: &mut dyn Write) -> io::Result<
     Ok(())
 }
 
-fn finding_section(
-    name: &str,
-    findings: &[Finding],
-    out: &mut dyn Write,
-    palette: Palette,
-) -> io::Result<()> {
-    if findings.is_empty() {
-        return Ok(());
+fn routine_update(update: &RoutineUpdate, out: &mut dyn Write) -> io::Result<()> {
+    match &update.advice {
+        Advice::Known(KnownAdvice::Recommended {
+            target_version,
+            age,
+            held_release,
+        }) => {
+            remediation::line(&format!("Consider {}", safe(target_version)), "    ", out)?;
+            if matches!(age, ReleaseAge::PublicationTimeUnavailable) {
+                remediation::line(
+                    "The grace period could not be applied because the release date is unavailable.",
+                    "    ",
+                    out,
+                )?;
+            }
+            if let Some(held) = held_release {
+                routine_hold(held, out)?;
+            }
+        }
+        Advice::Known(KnownAdvice::Held { held_release }) => routine_hold(held_release, out)?,
+        Advice::Unrecognized(_) => {
+            remediation::line(
+                "This Scan version could not interpret the service's routine update advice. See JSON for details.",
+                "    ",
+                out,
+            )?;
+        }
     }
-    heading(name, findings.len(), out, palette)?;
-    for f in findings {
-        finding(f, out)?;
-    }
-    Ok(())
+    file_list("Applies in", &update.paths, "    ", out)
+}
+
+fn routine_hold(held: &HeldRelease, out: &mut dyn Write) -> io::Result<()> {
+    remediation::line(
+        &format!(
+            "{} is inside the release grace period until {}.",
+            safe(&held.version),
+            safe(&held.eligible_at),
+        ),
+        "    ",
+        out,
+    )
 }
 fn finding(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
     finding_line(f, out)?;
@@ -319,7 +361,7 @@ fn finding(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
 fn finding_line(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
     write!(out, "  {}", safe(&f.package))?;
     if let Some(latest) = &f.latest {
-        write!(out, " -> {}", safe(latest))?;
+        write!(out, " has latest release {}", safe(latest))?;
     }
     if let Some(id) = &f.advisory {
         write!(out, " — {}", safe(id))?;

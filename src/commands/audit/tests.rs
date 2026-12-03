@@ -7,8 +7,10 @@ impl AuditApi for Fake {
     fn audit(
         &self,
         upload: UploadSet,
+        minimum_release_age_days: u16,
         _: &mut dyn FnMut(&ProgressEvent) -> std::io::Result<()>,
     ) -> Result<Report, ApiError> {
+        assert_eq!(minimum_release_age_days, 3);
         assert_eq!(
             upload
                 .files()

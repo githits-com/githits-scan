@@ -48,7 +48,7 @@ fn upload() -> UploadSet {
     .expect("upload")
 }
 fn audit(s: &ScriptedServer) -> Result<githits_scan::api::audit::Report, ApiError> {
-    client(s).audit(upload(), &mut |_| Ok(()))
+    client(s).audit(upload(), 0, &mut |_| Ok(()))
 }
 fn success(result: Vec<u8>) -> ScriptedServer {
     ScriptedServer::respond_with(vec![
@@ -73,7 +73,7 @@ fn audit_reconnect_replaces_equal_revision_assessments_and_never_resubmits() {
     ]);
     let mut progress = Vec::new();
     let _report = client(&s)
-        .audit(upload(), &mut |e| {
+        .audit(upload(), 0, &mut |e| {
             progress.push(e.clone());
             Ok(())
         })
@@ -219,4 +219,16 @@ fn audit_native_requires_version_three_without_resubmitting() {
         head(&requests[2]).starts_with("get /v1/experimental/lockfile-jobs/")
             && head(&requests[2]).contains("/result http/1.1")
     );
+}
+
+#[test]
+fn audit_release_age_rejects_nonzero_confirmation_when_disabled() {
+    let mut report: serde_json::Value = serde_json::from_slice(REPORT).expect("report");
+    report["minimum_release_age_days"] = 3.into();
+    let s = success(result(&serde_json::to_vec(&report).expect("report")));
+    let error = audit(&s).expect_err("unrequested grace period");
+    let message = error.to_string();
+    assert!(message.contains("despite Scan disabling it"));
+    assert!(message.contains("req-audit-result"));
+    assert_eq!(s.requests().len(), 3);
 }

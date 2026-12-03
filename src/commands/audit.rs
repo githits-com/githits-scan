@@ -120,13 +120,17 @@ pub fn run(
     let Some(prepared) = upload::prepare(&options, stderr, stderr_palette)? else {
         return Ok(Outcome::Findings);
     };
-    let report = api.audit(prepared.upload, &mut |event| {
-        if super::progress::visible(event, request.format == Format::Text && !request.quiet) {
-            super::progress::write_audit(event, stderr)
-        } else {
-            Ok(())
-        }
-    })?;
+    let report = api.audit(
+        prepared.upload,
+        prepared.minimum_release_age_days,
+        &mut |event| {
+            if super::progress::visible(event, request.format == Format::Text && !request.quiet) {
+                super::progress::write_audit(event, stderr)
+            } else {
+                Ok(())
+            }
+        },
+    )?;
     if let Some(path) = request.save_analysis {
         saved::save(path, &report, &prepared.manifests, &prepared.audit_policy)?;
     }

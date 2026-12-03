@@ -1,6 +1,9 @@
 //! The sole consumed native audit report and its compact common evidence.
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
+use super::routine::RoutineUpdate;
 use super::wire::{Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable};
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -8,6 +11,12 @@ pub(crate) struct Data {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
     pub generated_at: String,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
     pub lifecycle: super::lifecycle::Lifecycle,
     pub findings: Findings,
@@ -84,6 +93,24 @@ pub(crate) struct Outdated {
     pub paths: Vec<String>,
     pub latest_version: String,
     pub change_type: String,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub routine_update: Option<RoutineUpdate>,
+}
+
+impl Outdated {
+    pub(super) fn routine_update_valid(&self, minimum_release_age_days: Option<u16>) -> bool {
+        let Some(update) = &self.routine_update else {
+            return true;
+        };
+        let paths: BTreeSet<_> = self.paths.iter().collect();
+        !update.paths.is_empty()
+            && update.paths.iter().all(|path| paths.contains(path))
+            && update.advice.matches_window(minimum_release_age_days)
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

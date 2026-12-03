@@ -23,6 +23,8 @@ mod audit_non_registry;
 mod audit_presentation;
 #[path = "audit_presentation_json.rs"]
 mod audit_presentation_json;
+#[path = "audit_release_age.rs"]
+mod audit_release_age;
 #[path = "audit_remediation.rs"]
 mod audit_remediation;
 #[path = "audit_report.rs"]
@@ -43,7 +45,7 @@ mod audit_saved;
 mod config_policy;
 
 use super::*;
-use crate::support::audit::{clean, findings as fixture};
+use crate::support::audit::{acknowledge_default_release_age, clean, findings as fixture};
 use crate::support::jobs::{accept_response, events_response, snapshot};
 
 const REPORT: &[u8] = include_bytes!("../fixtures/audit/native-findings.json");
@@ -81,6 +83,17 @@ fn prose(text: &str) -> String {
 }
 
 fn server(bytes: &[u8]) -> ScriptedServer {
+    let Ok(mut report) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return raw_server(bytes);
+    };
+    if report["schema_version"] != 3 || report.get("minimum_release_age_days").is_some() {
+        return raw_server(bytes);
+    }
+    acknowledge_default_release_age(&mut report);
+    raw_server(&serde_json::to_vec(&report).expect("report"))
+}
+
+fn raw_server(bytes: &[u8]) -> ScriptedServer {
     let mut terminal = snapshot("succeeded", "succeeded", 1);
     terminal["kind"] = "audit".into();
     terminal["format"] = "json".into();
@@ -91,7 +104,14 @@ fn server(bytes: &[u8]) -> ScriptedServer {
     ScriptedServer::respond_with(vec![
         accept_response(),
         events_response(&[progress, terminal]),
-        response("200 OK", &[("Content-Type", "application/json")], bytes),
+        response(
+            "200 OK",
+            &[
+                ("Content-Type", "application/json"),
+                ("X-Request-ID", "req-audit-result"),
+            ],
+            bytes,
+        ),
     ])
 }
 fn repo() -> tempfile::TempDir {

@@ -31,6 +31,7 @@ impl AuditApi for FixtureApi {
     fn audit(
         &self,
         _: UploadSet,
+        _: u16,
         _: &mut dyn FnMut(&ProgressEvent) -> io::Result<()>,
     ) -> Result<api::audit::Report, ApiError> {
         api::audit::Report::from_bytes(include_bytes!("fixtures/audit/native-findings.json"))

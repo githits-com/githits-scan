@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::api::audit::report::{ManifestLockMismatch, NativeConditions};
+use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
     Report,
     wire::{Coordinate, MetadataCoverage, VulnerabilityCoverage},
@@ -21,6 +22,8 @@ pub(super) struct View {
     pub actionable_incomplete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub analysis: Option<crate::audit::saved::Provenance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
     pub lifecycle: crate::api::audit::lifecycle::Lifecycle,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -81,6 +84,8 @@ pub(super) struct Finding {
     pub latest: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routine_update: Option<RoutineUpdate>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub malicious: bool,
 }
@@ -229,6 +234,7 @@ impl View {
             incomplete: a.incomplete,
             actionable_incomplete: a.actionable_incomplete,
             analysis: None,
+            minimum_release_age_days: report.data.minimum_release_age_days,
             summary: Summary {
                 dependencies: s.dependencies,
                 vulnerabilities: s.vulnerabilities,
