@@ -19,7 +19,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -55,15 +55,6 @@
           "check": "resolution",
           "files": [
             "composer.lock"
-          ],
-          "required_files": [],
-          "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "dependency information",
-          "files": [
-            "composer.json"
           ],
           "required_files": [],
           "status": "incomplete"
@@ -218,6 +209,18 @@
           "aggregate": "complete",
           "dependencies": [
             {
+              "name": "composer.json",
+              "paths": [
+                "composer.json",
+                "composer.lock"
+              ],
+              "purl": null,
+              "record_kind": "manifest",
+              "scope": null,
+              "type": "library",
+              "version": null
+            },
+            {
               "name": "pear/log",
               "paths": [
                 "composer.lock"
@@ -287,23 +290,6 @@
               "version": "v1.0.2"
             }
           ]
-        },
-        {
-          "aggregate": "unknown",
-          "dependencies": [
-            {
-              "name": "composer.json",
-              "paths": [
-                "composer.json",
-                "composer.lock"
-              ],
-              "purl": null,
-              "record_kind": "manifest",
-              "scope": null,
-              "type": "library",
-              "version": null
-            }
-          ]
         }
       ],
       "declarations": [
@@ -314,26 +300,7 @@
           "name": "pear/log"
         }
       ],
-      "dependency_coverage": [
-        {
-          "reasons": [
-            "not_expanded"
-          ],
-          "state": "unknown",
-          "subject": {
-            "name": "composer.json",
-            "paths": [
-              "composer.json",
-              "composer.lock"
-            ],
-            "purl": null,
-            "record_kind": "manifest",
-            "scope": null,
-            "type": "library",
-            "version": null
-          }
-        }
-      ],
+      "dependency_coverage": [],
       "lockfiles": [
         {
           "association_diagnostics": [],
