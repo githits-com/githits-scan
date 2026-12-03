@@ -153,6 +153,7 @@ fn identifies_blocker(record: &Record, request: &Request) -> bool {
                 && blocker.path == request.path
                 && blocker.dependency_name == request.dependency_name
                 && blocker.requested_requirement == request.requested_requirement
+                && blocker.kind == request.kind
                 && blocker.basis == request.basis
         })
 }
@@ -170,13 +171,10 @@ fn candidate_clause_example(
     known_cause(reason)?;
     if reason == "native_applicability_not_checked" && clause.participation.status == "conditional"
     {
-        let request = &clause.request;
         return Some(format!(
-            "While checking {}, the service could not verify whether {}'s conditional requirement for {} applies [{}].",
+            "While checking {}, the service could not verify whether this conditional requirement applies. {}.",
             safe(&target.to_string()),
-            owner(&request.owner.name, request.owner.version.as_deref()),
-            safe(request.dependency_name.as_deref()?),
-            safe(&request.path),
+            request_text(&clause.request),
         ));
     }
     Some(request_clause(clause, target))

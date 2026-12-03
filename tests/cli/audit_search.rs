@@ -313,6 +313,56 @@ fn audit_search_compact_keeps_aggregate_and_losing_lookup_separate() {
 
 #[test]
 fn audit_search_prefers_the_displayed_candidate_and_requester() {
+    let value = candidate_request_example_input();
+    let report = compact_text(&value);
+    let example = report
+        .split_once("Upgrade search example — ")
+        .expect("example")
+        .1;
+    assert!(
+        example.starts_with("While checking npm:demo@1.1.1, the service could not verify whether this conditional requirement applies. express@5.1.0 requires demo ^0.7.1 [package-lock.json]."),
+        "{report}"
+    );
+
+    for (field, different) in [
+        ("/witness/request_checks/0/target/version", "1.1.0"),
+        (
+            "/witness/request_checks/0/clauses/0/request/owner/version",
+            "5.0.0",
+        ),
+        (
+            "/witness/request_checks/0/clauses/0/request/path",
+            "other/package-lock.json",
+        ),
+        (
+            "/witness/request_checks/0/clauses/0/request/kind",
+            "development",
+        ),
+        (
+            "/witness/request_checks/0/clauses/0/effective_membership/status",
+            "matched",
+        ),
+        ("/reasons/0", "lookup_failed"),
+        ("/operation", "request"),
+    ] {
+        let mut unrelated = value.clone();
+        let detail = &mut unrelated["remediation"]["recommendations"][0]["search_details"][1];
+        *detail.pointer_mut(field).expect("request field") = different.into();
+        let report = compact_text(&unrelated);
+        assert!(
+            report.contains("Upgrade search example — Candidate npm:demo@1.2.0"),
+            "{report}"
+        );
+    }
+
+    let mut required = value;
+    required["remediation"]["recommendations"][0]["search_details"][1]["witness"]["request_checks"]
+        [0]["clauses"][0]["participation"]["status"] = "required".into();
+    let report = compact_text(&required);
+    assert!(report.contains("Upgrade search example — express@5.1.0 requires demo ^0.7.1 [package-lock.json]; requirement was not compared with npm:demo@1.1.1"), "{report}");
+}
+
+fn candidate_request_example_input() -> Value {
     let mut value = input();
     let record = &mut value["remediation"]["recommendations"][0];
     let alternatives: Value =
@@ -329,30 +379,7 @@ fn audit_search_prefers_the_displayed_candidate_and_requester() {
         unchecked_candidate_request(&blocker)
     ]);
 
-    let report = compact_text(&value);
-    for expected in [
-        "Upgrade search example — While checking npm:demo@1.1.1",
-        "express@5.1.0 requires demo ^0.7.1 [package-lock.json]",
-        "the service could not verify whether express@5.1.0's conditional requirement for demo applies [package-lock.json].",
-    ] {
-        assert!(report.contains(expected), "{report}");
-    }
-
-    for (field, different) in [
-        ("/target/version", "1.1.0"),
-        ("/clauses/0/request/owner/version", "5.0.0"),
-        ("/clauses/0/request/path", "other/package-lock.json"),
-    ] {
-        let mut unrelated = value.clone();
-        let check = &mut unrelated["remediation"]["recommendations"][0]["search_details"][1]["witness"]
-            ["request_checks"][0];
-        *check.pointer_mut(field).expect("request field") = different.into();
-        let report = compact_text(&unrelated);
-        assert!(
-            report.contains("Upgrade search example — Candidate npm:demo@1.2.0"),
-            "{report}"
-        );
-    }
+    value
 }
 
 fn unchecked_candidate_request(request: &Value) -> Value {
