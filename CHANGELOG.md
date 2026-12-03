@@ -13,6 +13,42 @@ pre-public baseline, not a supported installation target. Historical flags in
 that section describe 0.2.0 only; use the README for current commands and the
 0.3.0 migration notes when updating pre-public automation.
 
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- **Release grace period for routine audit updates** - Routine targets have a
+  three-day grace period by default. Audit says when a missing publication date
+  prevents applying the window. Security fixes can be suggested immediately.
+  Set `minimum_release_age_days` in the `[audit]` section of `githits-scan.toml`
+  to change the window. Set it to `0` to disable it or use an older audit
+  endpoint that lacks support for the setting.
+- **Go module evidence** - Scan sends checksum and matching workspace files
+  with selected Go modules. A locally detected `package main` can supply an
+  application hint without uploading Go source files.
+
+### Changed
+
+- **Compact audit output** - Audit leads with suggested updates and can show
+  a recorded requester beside a suggested upgrade. Unresolved updates show
+  the recorded constraints and distinct search limits. Use `--details` for
+  the full audit report and `--json` for scripts.
+- **Rust API migration** - Pass `minimum_release_age_days: u16` between
+  `upload` and `progress` when calling or implementing `AuditApi::audit`.
+  Handle `Role::GoSupplement` in exhaustive matches and initialize
+  `Inventory::go_supplements` if constructing an inventory with a struct
+  literal.
+
+### Fixed
+
+- **Audit help and findings** - Audit help shows separate scan and replay
+  invocations and how to save an analysis while redirecting the report. Text
+  reports distinguish findings that need attention from vulnerability results
+  and explain when the service did not classify an update.
+- **Composer audit diagnostics** - Routine PHP platform and resolver policy
+  limits appear in detailed and JSON reports. An audit can exit successfully
+  when these informational limits are its only findings.
+
 ## [0.6.1] - 2026-11-20
 
 ### Added
