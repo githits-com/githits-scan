@@ -893,8 +893,12 @@ beside it, including the named dependency and requested version when supplied.
 
 Default text keeps material search limits for unresolved decisions and can
 show one retained example per decision. Search examples carry a label even when
-they appear beside several alternatives. The example prefers a named check with
-a translated cause. A search detail can describe work on another alternative.
+they appear beside several alternatives. A requirement comparison with a known
+cause takes priority when its target matches a displayed release and its request
+matches a recorded blocker by owner, source, dependency name and range. The
+example identifies the release it compared and keeps conditional participation
+explicit. In other cases the example prefers a named check with a translated
+cause. A search detail can describe work on another alternative.
 It does not establish why the whole search was limited or change the candidate's
 verdict.
 For decisions with no candidate, the presentation JSON's compact summary also

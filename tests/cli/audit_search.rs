@@ -312,6 +312,67 @@ fn audit_search_compact_keeps_aggregate_and_losing_lookup_separate() {
 }
 
 #[test]
+fn audit_search_prefers_the_displayed_candidate_and_requester() {
+    let mut value = input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    let alternatives: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/added-dependencies.json"))
+            .expect("earlier search obstacles");
+    let mut blocker: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/blocker.json")).expect("blocker");
+    blocker["dependency_name"] = "demo".into();
+    record["blockers"] = json!([blocker.clone()]);
+    record["checks"]["requirements"] = "blocked".into();
+    record["checks"]["parent_search"] = "limited".into();
+    record["search_details"] = json!([
+        alternatives["search_details"][0],
+        unchecked_candidate_request(&blocker)
+    ]);
+
+    let report = compact_text(&value);
+    for expected in [
+        "Upgrade search example — While checking npm:demo@1.1.1",
+        "express@5.1.0 requires demo ^0.7.1 [package-lock.json]",
+        "the service could not verify whether express@5.1.0's conditional requirement for demo applies [package-lock.json].",
+    ] {
+        assert!(report.contains(expected), "{report}");
+    }
+
+    for (field, different) in [
+        ("/target/version", "1.1.0"),
+        ("/clauses/0/request/owner/version", "5.0.0"),
+        ("/clauses/0/request/path", "other/package-lock.json"),
+    ] {
+        let mut unrelated = value.clone();
+        let check = &mut unrelated["remediation"]["recommendations"][0]["search_details"][1]["witness"]
+            ["request_checks"][0];
+        *check.pointer_mut(field).expect("request field") = different.into();
+        let report = compact_text(&unrelated);
+        assert!(
+            report.contains("Upgrade search example — Candidate npm:demo@1.2.0"),
+            "{report}"
+        );
+    }
+}
+
+fn unchecked_candidate_request(request: &Value) -> Value {
+    json!({
+        "kind":"unavailable", "operation":"membership",
+        "reasons":["native_applicability_not_checked"],
+        "witness":{"request_checks":[{
+            "owner":request["owner"], "path":request["path"], "dependency_name":request["dependency_name"],
+            "target":{"registry":"npm","name":"demo","version":"1.1.1"},
+            "result":"unchecked",
+            "clauses":[{
+                "request":request,
+                "effective_membership":{"status":"unchecked","reason":"native_applicability_not_checked"},
+                "participation":{"status":"conditional"}
+            }]
+        }]}
+    })
+}
+
+#[test]
 fn audit_search_combined_card_labels_obstacles_from_separate_alternatives() {
     let mut value = input();
     let record = &mut value["remediation"]["recommendations"][0];

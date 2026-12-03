@@ -6,7 +6,7 @@ use super::{
 use crate::api::audit::remediation::{
     reasons::Request,
     search::{
-        Detail,
+        Detail, Unavailable,
         witness::{SearchWitness, Source},
     },
 };
@@ -72,9 +72,17 @@ pub(super) fn explain(record: &Record, installer_note_pending: &mut bool) -> Vec
 }
 
 pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) -> Option<String> {
+    let details = record.search_details.iter().flatten();
+    if let Some(example) = details
+        .clone()
+        .find_map(|detail| candidate_request_example(record, detail))
+    {
+        return Some(example);
+    }
+
     explanations
         .iter()
-        .zip(record.search_details.iter().flatten())
+        .zip(details)
         .filter_map(|(explanation, detail)| {
             let (explained, scoped) = match detail {
                 Detail::Unavailable(d) => (
@@ -108,6 +116,70 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
         })
         .max_by_key(|(priority, _)| *priority)
         .map(|(_, text)| text.into_owned())
+}
+
+// Prefer a check of the displayed release and the same recorded blocker. A
+// package name alone could match a different version, requester or lockfile.
+fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String> {
+    let Detail::Unavailable(detail) = detail else {
+        return None;
+    };
+    if detail.operation != "membership" {
+        return None;
+    }
+    detail
+        .witness
+        .request_checks
+        .iter()
+        .flatten()
+        .filter(|check| {
+            record.changes.iter().any(|change| {
+                let change = &change.data;
+                check.target.registry == change.registry
+                    && check.target.name == change.name
+                    && check.target.version == change.target_version
+            })
+        })
+        .flat_map(|check| check.clauses.iter().map(|clause| (&check.target, clause)))
+        .filter(|(_, clause)| identifies_blocker(record, &clause.request))
+        .find_map(|(target, clause)| candidate_clause_example(detail, target, clause))
+}
+
+fn identifies_blocker(record: &Record, request: &Request) -> bool {
+    request.dependency_name.is_some()
+        && record.blockers.iter().any(|blocker| {
+            blocker.owner.name == request.owner.name
+                && blocker.owner.version == request.owner.version
+                && blocker.path == request.path
+                && blocker.dependency_name == request.dependency_name
+                && blocker.requested_requirement == request.requested_requirement
+                && blocker.basis == request.basis
+        })
+}
+
+fn candidate_clause_example(
+    detail: &Unavailable,
+    target: &crate::api::audit::wire::Coordinate,
+    clause: &crate::api::audit::remediation::search::witness::Clause,
+) -> Option<String> {
+    let membership = &clause.effective_membership;
+    let reason = membership.reason.as_ref()?;
+    if membership.status != "unchecked" || !detail.reasons.contains(reason) {
+        return None;
+    }
+    known_cause(reason)?;
+    if reason == "native_applicability_not_checked" && clause.participation.status == "conditional"
+    {
+        let request = &clause.request;
+        return Some(format!(
+            "While checking {}, the service could not verify whether {}'s conditional requirement for {} applies [{}].",
+            safe(&target.to_string()),
+            owner(&request.owner.name, request.owner.version.as_deref()),
+            safe(request.dependency_name.as_deref()?),
+            safe(&request.path),
+        ));
+    }
+    Some(request_clause(clause, target))
 }
 
 fn explanation(index: usize, detail: &Detail, installer_note_pending: &mut bool) -> Explanation {

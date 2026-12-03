@@ -28,6 +28,11 @@ retained report or an authorized narrow reproduction. The original terminal
 paste lacks its structured reasons. Preserve any private captures outside this
 repository.
 
+One retained Cargo report identifies an unchecked conditional requirement on
+the displayed release. Recheck that case after the ongoing service changes.
+Follow up with the service if the report still cannot explain why the check was
+incomplete or what prevented a compatible upgrade through the recorded requesters.
+
 **Contract boundary.** The current report can retain a recommendation's whole
 search collection or omit it. A recommendation whose own collection exceeds
 the available space can still lack its underlying explanation. If this affects
