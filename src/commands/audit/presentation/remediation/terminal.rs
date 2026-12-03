@@ -70,13 +70,9 @@ impl Plan {
             .limitations
             .iter()
             .any(|reason| reason == "unbound_request");
-        if (self.qualification.suggested() && record.remaining_findings.is_empty())
-            || !(no_candidate || limited || unbound)
-        {
-            return (Vec::new(), false);
-        }
-
-        let show_aggregate = no_candidate || limited;
+        let show_wider_search =
+            !self.qualification.suggested() || !record.remaining_findings.is_empty();
+        let show_aggregate = show_wider_search && (no_candidate || limited);
         let combine = show_aggregate
             && unbound
             && record
@@ -86,6 +82,10 @@ impl Plan {
         let declaration = (unbound || no_candidate)
             .then(|| search::unbound_request(record, combine))
             .flatten();
+        let explains_unbound = declaration.is_some();
+        if !show_wider_search || !(show_aggregate || unbound) {
+            return (declaration.into_iter().collect(), explains_unbound);
+        }
         let mut lines: Vec<_> = record
             .limitations
             .iter()
@@ -98,7 +98,6 @@ impl Plan {
             })
             .map(|reason| sentence(compact_limitation((reason, super::explanation(reason)))))
             .collect();
-        let explains_unbound = declaration.is_some();
         let example_prefix = if no_candidate && lines.is_empty() {
             ""
         } else {

@@ -64,7 +64,7 @@ fn audit_search_explains_verified_unavailable_request_reasons() {
         ),
         (
             "source_selector",
-            "the service had no version requirement it could compare",
+            "the service could not verify this requirement from package versions alone",
         ),
     ];
     let details: Vec<_> = reasons

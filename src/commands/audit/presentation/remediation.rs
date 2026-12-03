@@ -1124,7 +1124,7 @@ fn explanation(value: &str) -> String {
         "parent_candidate_limit" => "the service reached its limit for checking upgrades of packages that depend on this dependency".into(),
         "assignment_limit" => "the service reached its limit for checking combinations of dependency upgrades".into(),
         "parent_evidence_incomplete" => {
-            "the service lacked evidence for some upgrades to requesting packages, and the report does not identify which checks".into()
+            "the service lacked evidence for some upgrades to requesting packages. This limit does not identify which checks were affected".into()
         }
         "parent_exact_lookup_limit" => {
             "the service reached its limit for looking up metadata for packages that depend on this dependency".into()

@@ -303,7 +303,9 @@ pub(super) fn request_cause(value: &str) -> Option<&'static str> {
         "request_binding_not_established" => {
             Some("the service could not establish which dependency this requirement applies to")
         }
-        "source_selector" => Some("the service had no version requirement it could compare"),
+        "source_selector" => {
+            Some("the service could not verify this requirement from package versions alone")
+        }
         _ => None,
     }
 }

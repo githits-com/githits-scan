@@ -176,6 +176,22 @@ fn audit_search_default_combines_metadata_with_the_declaration_and_keeps_a_disti
 }
 
 #[test]
+fn audit_search_supported_upgrade_keeps_its_reported_unbound_declaration() {
+    let mut value = unbound_input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    record["checks"]["requirements"] = "matched".into();
+    record["checks"]["parent_search"] = "limited".into();
+    record["changes"][0]["strategy"] = "upgrade".into();
+    let report = compact_text(&value);
+    assert!(
+        report.contains("Upgrade: npm:demo 1.0.0 -> 1.1.1"),
+        "{report}"
+    );
+    assert!(report.contains("A declaration in package-lock.json requires demo ^1.0. The report could not link it to a locked copy."), "{report}");
+    assert!(!report.contains("The service lacked evidence"), "{report}");
+}
+
+#[test]
 fn audit_search_default_keeps_the_generic_metadata_limit_without_a_concrete_declaration() {
     let mut value = unbound_input();
     let record = &mut value["remediation"]["recommendations"][0];
@@ -217,7 +233,7 @@ fn audit_search_compact_keeps_aggregate_and_losing_lookup_separate() {
     let mut value = input();
     let record = &mut value["remediation"]["recommendations"][0];
     record["checks"]["parent_search"] = "limited".into();
-    record["limitations"] = json!(["assignment_limit"]);
+    record["limitations"] = json!(["assignment_limit", "parent_evidence_incomplete"]);
     record["search_details"][0]["reasons"] = json!(["exact_release_lookup_timed_out"]);
     record["search_details"][0]["witness"]["acquisition"] = "exact_release_lookup_timed_out".into();
     let mut blocker: Value =
@@ -264,10 +280,13 @@ fn compact_text(value: &Value) -> String {
 
 fn assert_search_limit_and_example(text: &str) {
     let limit = "The service reached its limit for checking combinations of dependency upgrades.";
+    let evidence = "The service lacked evidence for some upgrades to requesting packages. This limit does not identify which checks were affected.";
     let example = "Upgrade search example — Release metadata for npm:example-parent@3.0.0: the registry lookup timed out.";
     assert_eq!(text.matches(limit).count(), 1, "{text}");
+    assert_eq!(text.matches(evidence).count(), 1, "{text}");
     assert_eq!(text.matches(example).count(), 1, "{text}");
     assert!(text.find(limit) < text.find(example), "{text}");
+    assert!(text.find(evidence) < text.find(example), "{text}");
     assert!(!text.contains("exact_release_lookup_timed_out"), "{text}");
 }
 
@@ -399,7 +418,7 @@ fn audit_search_translates_verified_request_causes_on_candidates() {
         ),
         (
             "source_selector",
-            "the service had no version requirement it could compare",
+            "the service could not verify this requirement from package versions alone",
         ),
     ] {
         let mut value = input();

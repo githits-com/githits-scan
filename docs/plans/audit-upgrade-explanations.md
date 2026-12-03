@@ -114,11 +114,12 @@ report records omission. **Open product decisions.** None for this increment.
 4. Translate the service's `request_binding_not_established` and
    `source_selector` values in `search_details[].reasons` for an unavailable
    `request` operation. The former means the service could not establish which
-   dependency the requirement applied to. The latter is emitted when the
-   evaluator has no compiled selector for that request. Say the service had no
-   version requirement it could compare. Attribute a source-specific restriction
-   only when the associated evidence establishes it. Reuse the same translations
-   for these values wherever that renderer consumes a reason. State the operation
+   dependency the requirement applied to. The latter includes requests without a
+   comparable selector and source pins for which a matching version is insufficient.
+   Say the service could not verify the requirement from package versions alone.
+   Name a particular source restriction only when the associated evidence
+   establishes it. Reuse the same translations wherever the renderer consumes
+   these reasons. State the operation
    and affected dependency, requirement or file from the associated evidence. If
    details were omitted, say why when the evidence identifies report size as the
    cause. For a legacy or incomplete report, explain which check lacks an
