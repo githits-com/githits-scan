@@ -537,7 +537,9 @@ fn audit_added_dependencies_compact_names_obstacle_when_no_change_was_selected()
         assert_eq!(r["details_recommended"], true);
         assert_eq!(
             r["compact_summary"],
-            format!("The service could not determine a mitigation. {expected}")
+            format!(
+                "The service could not determine a mitigation. Upgrade search example — {expected}"
+            )
         );
         let searches = &r["search_explanations"];
         assert!(
@@ -803,6 +805,7 @@ fn audit_search_indeterminate_result_does_not_deny_supplied_search_evidence() {
         r["compact_summary"],
         concat!(
             "The service could not determine a mitigation. ",
+            "Upgrade search example — ",
             "Release metadata for cargo:example-parent@3.0.0: lookup failed."
         )
     );

@@ -892,9 +892,11 @@ the sole remaining finding. The card keeps a candidate's own requirement conflic
 beside it, including the named dependency and requested version when supplied.
 
 Default text keeps material search limits for unresolved decisions and can
-show one retained example. The example prefers a named check with a translated
-cause. A search detail can describe work on another alternative. It does not
-establish why the whole search was limited or change the candidate's verdict.
+show one retained example per decision. Search examples carry a label even when
+they appear beside several alternatives. The example prefers a named check with
+a translated cause. A search detail can describe work on another alternative.
+It does not establish why the whole search was limited or change the candidate's
+verdict.
 For decisions with no candidate, the presentation JSON's compact summary also
 keeps the aggregate limits and a separately scoped example.
 

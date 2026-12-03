@@ -224,8 +224,8 @@ impl Plan {
         let mut target_problems = confirmed_target_problems(r).peekable();
         let confirmed_problem = added_problem || target_problems.peek().is_some();
         let has_changes = !self.changes.is_empty();
-        let (search_notes, explains_unbound) = if has_changes {
-            (Vec::new(), false)
+        let (search_notes, _, explains_unbound) = if has_changes {
+            (Vec::new(), None, false)
         } else {
             self.compact_search_notes(r, report_limits)
         };

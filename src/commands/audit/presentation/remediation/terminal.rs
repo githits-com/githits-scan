@@ -47,7 +47,8 @@ impl Plan {
             .limitations
             .iter()
             .any(|reason| reason == "unbound_request");
-        let (search_notes, explains_unbound) = self.compact_search_notes(record, report_limits);
+        let (search_notes, candidate_declaration, explains_unbound) =
+            self.compact_search_notes(record, report_limits);
 
         let mut lines = self.terminal_action(record, qualification);
         lines.extend(self.terminal_impact(record, leading_advisory));
@@ -55,6 +56,7 @@ impl Plan {
             lines.push(sentence(capitalize(constraint.summary.clone())));
             lines.extend(constraint.details.iter().cloned());
         }
+        lines.extend(candidate_declaration);
         lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound));
         (lines, search_notes)
     }
@@ -63,7 +65,7 @@ impl Plan {
         &self,
         record: &Record,
         report_limits: &[String],
-    ) -> (Vec<String>, bool) {
+    ) -> (Vec<String>, Option<String>, bool) {
         let no_candidate = record.changes.is_empty();
         let limited = record.checks.parent_search == "limited";
         let unbound = record
@@ -84,7 +86,7 @@ impl Plan {
             .flatten();
         let explains_unbound = declaration.is_some();
         if !show_wider_search || !(show_aggregate || unbound) {
-            return (declaration.into_iter().collect(), explains_unbound);
+            return (Vec::new(), declaration, explains_unbound);
         }
         let mut lines: Vec<_> = record
             .limitations
@@ -98,30 +100,35 @@ impl Plan {
             })
             .map(|reason| sentence(compact_limitation((reason, super::explanation(reason)))))
             .collect();
-        let example_prefix = if no_candidate && lines.is_empty() {
-            ""
-        } else {
-            "Upgrade search example — "
-        };
-        if let Some(declaration) = declaration {
-            lines.push(declaration);
-        } else if let Some(obstacle) = search::compact_obstacle(record, &self.search_explanations) {
-            lines.push(format!("{example_prefix}{obstacle}"));
-        } else if record.search_detail_status.as_deref() == Some("not_retained")
-            && report_limits.iter().any(|reason| reason == "output_limit")
-        {
-            lines.push(
-                "The report size limit left out detailed explanations for this search.".into(),
-            );
-        } else {
-            lines.extend(search::retention(record));
+        let mut candidate_declaration = None;
+        match declaration {
+            Some(declaration) if !no_candidate => candidate_declaration = Some(declaration),
+            Some(declaration) if combine => lines.push(declaration),
+            Some(declaration) => {
+                lines.push(format!("Upgrade search example — {declaration}"));
+            }
+            None => lines.extend(self.wider_search_example(record, report_limits)),
         }
-        if limited && lines.is_empty() {
+        if limited && lines.is_empty() && !explains_unbound {
             lines.push("The service could not finish checking upgrades to requesting packages and supplied no reason for the stop.".into());
         }
         let mut seen = BTreeSet::new();
         lines.retain(|line| seen.insert(line.clone()));
-        (lines, explains_unbound)
+        (lines, candidate_declaration, explains_unbound)
+    }
+
+    fn wider_search_example(&self, record: &Record, report_limits: &[String]) -> Option<String> {
+        if let Some(obstacle) = search::compact_obstacle(record, &self.search_explanations) {
+            return Some(format!("Upgrade search example — {obstacle}"));
+        }
+        if record.search_detail_status.as_deref() == Some("not_retained")
+            && report_limits.iter().any(|reason| reason == "output_limit")
+        {
+            return Some(
+                "The report size limit left out detailed explanations for this search.".into(),
+            );
+        }
+        search::retention(record)
     }
 
     fn terminal_impact(&self, r: &Record, leading_advisory: Option<&Finding>) -> Vec<String> {

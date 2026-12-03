@@ -188,7 +188,55 @@ fn audit_search_supported_upgrade_keeps_its_reported_unbound_declaration() {
         "{report}"
     );
     assert!(report.contains("A declaration in package-lock.json requires demo ^1.0. The report could not link it to a locked copy."), "{report}");
-    assert!(!report.contains("The service lacked evidence"), "{report}");
+    assert!(
+        !report.contains("The service lacked evidence")
+            && !report.contains("Upgrade search example"),
+        "{report}"
+    );
+}
+
+#[test]
+fn audit_search_labels_unbound_declaration_without_a_candidate() {
+    let mut value = unbound_input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    make_indeterminate(record);
+    record["limitations"] = json!(["unbound_request"]);
+    let report = compact_text(&value);
+    let expected =
+        "Upgrade search example — A declaration in package-lock.json requires demo ^1.0.";
+    assert!(report.contains(expected), "{report}");
+    let document = json_output(&execute_report(&value, &["--presentation-json", "--quiet"]));
+    let summary = document["remediation"]["recommendations"][0]["compact_summary"]
+        .as_str()
+        .expect("compact summary");
+    assert!(summary.contains(expected), "{summary}");
+}
+
+#[test]
+fn audit_search_combined_declaration_stays_beside_its_candidate() {
+    let mut value = unbound_input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    record["checks"]["parent_search"] = "limited".into();
+    let mut other = record.clone();
+    other["checks"]["parent_search"] = "completed".into();
+    other["changes"][0]["target_version"] = "1.2.0".into();
+    other["limitations"] = json!([]);
+    other["search_details"] = json!([]);
+    value["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("alternatives")
+        .push(other);
+    let report = compact_text(&value);
+    let first = report
+        .find("Candidate: npm:demo 1.0.0 -> 1.1.1")
+        .expect("first candidate");
+    let declaration = report
+        .find("Missing dependency information limited the upgrade search")
+        .expect("declaration");
+    let second = report
+        .find("Candidate: npm:demo 1.0.0 -> 1.2.0")
+        .expect("second candidate");
+    assert!(first < declaration && declaration < second, "{report}");
 }
 
 #[test]
@@ -261,6 +309,32 @@ fn audit_search_compact_keeps_aggregate_and_losing_lookup_separate() {
         .as_str()
         .expect("compact summary");
     assert_search_limit_and_example(summary);
+}
+
+#[test]
+fn audit_search_combined_card_labels_obstacles_from_separate_alternatives() {
+    let mut value = input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    let mut candidate = record.clone();
+    candidate["checks"]["requirements"] = "blocked".into();
+    candidate["checks"]["parent_search"] = "limited".into();
+    candidate["search_details"][0]["witness"]["coordinate"]["name"] = "other-parent".into();
+    make_indeterminate(record);
+    value["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("alternatives")
+        .push(candidate);
+
+    let output = execute_report(&value, &["--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let report = stdout(&output);
+    let candidate = report.find("Candidate: npm:demo").expect("candidate");
+    for package in ["example-parent", "other-parent"] {
+        let label =
+            format!("\n    Upgrade search example — Release metadata for npm:{package}@3.0.0");
+        let at = report.find(&label).expect("labeled example");
+        assert!(candidate < at, "{report}");
+    }
 }
 
 fn make_indeterminate(record: &mut Value) {
