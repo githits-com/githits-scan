@@ -45,7 +45,7 @@ mod audit_saved;
 mod config_policy;
 
 use super::*;
-use crate::support::audit::{clean, findings as fixture};
+use crate::support::audit::{acknowledge_default_release_age, clean, findings as fixture};
 use crate::support::jobs::{accept_response, events_response, snapshot};
 
 const REPORT: &[u8] = include_bytes!("../fixtures/audit/native-findings.json");
@@ -89,7 +89,7 @@ fn server(bytes: &[u8]) -> ScriptedServer {
     if report["schema_version"] != 3 || report.get("minimum_release_age_days").is_some() {
         return raw_server(bytes);
     }
-    report["minimum_release_age_days"] = 3.into();
+    acknowledge_default_release_age(&mut report);
     raw_server(&serde_json::to_vec(&report).expect("report"))
 }
 

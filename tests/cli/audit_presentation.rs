@@ -157,9 +157,10 @@ fn audit_presentation_keeps_typed_and_display_severity() {
 fn audit_presentation_archive_replay_matches_recorded_analysis() {
     let root = repo();
     let path = root.path().join("analysis.json");
-    let bytes = include_bytes!("../fixtures/audit/analysis.json");
-    fs::write(&path, bytes).expect("archive");
-    let input = archive();
+    let mut input = archive();
+    acknowledge_default_release_age(&mut input["producer_report"]);
+    let bytes = serde_json::to_vec(&input).expect("archive JSON");
+    fs::write(&path, &bytes).expect("archive");
     let s = server(&serde_json::to_vec(&input["producer_report"]).expect("producer JSON"));
     let online = run(root.path(), Some(&s.origin()), &["--json", "--quiet"]);
     assert_eq!(online.status.code(), Some(1), "{}", stderr(&online));

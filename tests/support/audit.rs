@@ -6,6 +6,11 @@ pub fn findings() -> serde_json::Value {
         .expect("native fixture")
 }
 
+/// Acknowledge the default release age on a fixture used as an online result.
+pub fn acknowledge_default_release_age(report: &mut serde_json::Value) {
+    report["minimum_release_age_days"] = 3.into();
+}
+
 /// Exact native facet accounting for an authored set of selected coordinates.
 pub fn facet(
     n: u64,
