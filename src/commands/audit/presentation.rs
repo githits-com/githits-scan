@@ -75,7 +75,8 @@ impl<'a> Remediation<'a> {
                     &context::Context::record(r),
                     ReasonDetail::Evidence,
                 );
-                let (compact_summary, details_recommended) = explanation.compact(r);
+                let (compact_summary, details_recommended) =
+                    explanation.compact(r, &data.limits.reasons);
                 Recommendation {
                     index,
                     subject: &r.subject,

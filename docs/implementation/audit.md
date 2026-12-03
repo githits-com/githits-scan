@@ -885,10 +885,20 @@ Neither a failed lookup for another candidate nor an empty retained collection
 changes the selected fix verdict or exit status.
 
 Detailed and focused text group search explanations under one `Upgrade search`
-heading. Default text names a material obstacle when it leaves the decision
-unresolved, including when a suggested partial fix leaves findings open and
-the search for further fixes was limited. If a recorded requirement could
-not be linked to a locked copy, the report names the supplied dependency,
+heading. When the default card shows exactly one advisory with a title, it puts
+the advisory first if an alternative lists the finding as remaining and no
+suggested alternative addresses it. With no candidate, that row already identifies
+the sole remaining finding. The card keeps a candidate's own requirement conflicts
+beside it, including the named dependency and requested version when supplied.
+
+Default text keeps material search limits for unresolved decisions and can
+show one retained example. The example prefers a named check with a translated
+cause. A search detail can describe work on another alternative. It does not
+establish why the whole search was limited or change the candidate's verdict.
+For decisions with no candidate, the presentation JSON's compact summary also
+keeps the aggregate limits and a separately scoped example.
+
+If a recorded requirement could not be linked to a locked copy, the report names the supplied dependency,
 range and file. It names a requester only when the source supplies one.
 When missing dependency information also limited the search for updates to
 requesting packages, the default combines that qualification and the declaration
@@ -906,9 +916,10 @@ Name the affected package/version, request or source and the operation that fail
 or stopped. Translate a supplied cause; if Scan cannot interpret it, state that
 explicitly and keep the original value in JSON. Do not derive a specific failed
 lookup or request from flattened limitation strings. Legacy limitations identify
-the operation and explicitly state when no affected packages were identified by
-that limitation. A report lacking detailed search evidence says so; omitted
-collections and global omissions are separate from evidence absence in old reports.
+the operation and explicitly state when that limitation does not identify a
+specific check. A report lacking detailed search evidence says so. Text names
+the size limit when the report records both omission and the size limit. Evidence
+absence in older reports supplies no inference that details were cut for size.
 Do not remove selected-plan qualifications merely because another search detail
 has the same reason code.
 

@@ -146,7 +146,7 @@ impl Plan {
             .clone()
             .filter(|files| files != &context.files() || files != &Context::record(r).files())
             .unwrap_or_default();
-        let constraints = constraints(&r.blockers, detail);
+        let constraints = constraints(r, detail);
         let clear_project_edit =
             qualification.checked_upgrade && clear_project_edit(r, &constraints);
         let mut limitations: Vec<_> = limitations(r, &constraints)
@@ -204,7 +204,7 @@ impl Plan {
     }
 
     /// Compose the inline summary and indicate whether a Details link is useful.
-    pub(super) fn compact(&self, r: &Record) -> (String, bool) {
+    pub(super) fn compact(&self, r: &Record, report_limits: &[String]) -> (String, bool) {
         let addition = super::added::compact_changes(
             r.changes
                 .iter()
@@ -223,8 +223,13 @@ impl Plan {
         let clear_edit = self.clear_project_edit && !target_caveat && !added_problem;
         let mut target_problems = confirmed_target_problems(r).peekable();
         let confirmed_problem = added_problem || target_problems.peek().is_some();
-        let mut issue = self.compact_issue(r, clear_edit, confirmed_problem);
         let has_changes = !self.changes.is_empty();
+        let (search_notes, explains_unbound) = if has_changes {
+            (Vec::new(), false)
+        } else {
+            self.compact_search_notes(r, report_limits)
+        };
+        let mut issue = self.compact_issue(r, clear_edit, confirmed_problem, explains_unbound);
         let has_remaining_findings = !r.remaining_findings.is_empty();
         let details_recommended = !(self.qualification.suggested() || clear_edit)
             || self.outcome.is_some()
@@ -239,7 +244,7 @@ impl Plan {
         }
         if self.qualification.target_supported
             || clear_edit
-            || (issue.is_none() && !confirmed_problem)
+            || (issue.is_none() && !confirmed_problem && search_notes.is_empty())
             || (has_remaining_findings && has_changes)
         {
             sentences.extend(impact(
@@ -260,6 +265,7 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
+        sentences.extend(search_notes);
         let summary = sentences
             .into_iter()
             .map(sentence)
@@ -273,6 +279,7 @@ impl Plan {
         r: &Record,
         clear_edit: bool,
         confirmed_problem: bool,
+        explains_unbound: bool,
     ) -> Option<String> {
         let constraint = self
             .constraints
@@ -291,10 +298,13 @@ impl Plan {
             return constraint;
         }
         let target_supported = self.qualification.target_supported;
+        let mut fallback = limitations(r, &self.constraints).filter(|(code, _)| {
+            ((!target_supported && !r.changes.is_empty()) || !search_only_limit(code))
+                && !(explains_unbound && *code == "unbound_request")
+        });
         target_checks(r)
             .next()
             .map(|(label, value)| check_line(label, value, true))
-            .or_else(|| self.search_obstacle(r))
             .or_else(|| {
                 self.changes
                     .iter()
@@ -302,37 +312,22 @@ impl Plan {
                     .map(str::to_owned)
             })
             .or_else(|| self.compact_check(r))
-            .or_else(|| {
-                limitations(r, &self.constraints)
-                    .find(|(code, _)| !target_supported || !search_only_limit(code))
-                    .map(compact_limitation)
-            })
-            .or_else(|| {
-                self.changes
-                    .is_empty()
-                    .then(|| super::search::retention(r))
-                    .flatten()
-            })
+            .or_else(|| fallback.next().map(compact_limitation))
     }
 
     fn compact_check(&self, r: &Record) -> Option<String> {
         if self.qualification.target_supported {
             return None;
         }
-        checks(r, true).into_iter().next()
+        other_checks(r, true, !r.changes.is_empty())
+            .into_iter()
+            .next()
     }
 
     fn compact_limit(&self, r: &Record, reason: &str) -> Option<String> {
         limitations(r, &self.constraints)
             .find(|(code, _)| *code == reason)
             .map(compact_limitation)
-    }
-
-    fn search_obstacle(&self, r: &Record) -> Option<String> {
-        if !self.changes.is_empty() {
-            return None;
-        }
-        super::search::compact_obstacle(r, &self.search_explanations)
     }
 
     fn compact_changes(&self, r: &Record, addition: Option<&CompactAddition>) -> Option<String> {
@@ -668,15 +663,19 @@ fn edit_instruction(b: &Blocker) -> Option<(String, String)> {
         format!("version constraint for {name} in {path} (currently {current})"),
     ))
 }
-fn constraints(blockers: &[Blocker], detail: ReasonDetail) -> Vec<Constraint> {
+fn constraints(record: &Record, detail: ReasonDetail) -> Vec<Constraint> {
     let mut groups: Vec<Constraint> = Vec::new();
-    for b in blockers {
+    for b in &record.blockers {
         let excludes_target = matches!(
             b.reason.as_str(),
             "third_party_request_excludes_target" | "required_request_excludes_target"
         );
         let (summary, compact_edit) = match edit_instruction(b) {
             Some((full, compact)) => (full, Some(compact)),
+            None if excludes_target && record.outcome == "partial" => (
+                "This partial candidate leaves the following requirements unsatisfied.".into(),
+                None,
+            ),
             None if excludes_target => (
                 "Dependency requirements conflict with this candidate.".into(),
                 None,
@@ -741,7 +740,7 @@ fn compact_limitation((code, message): (&str, String)) -> String {
 }
 
 // These limits describe the wider search rather than the supported change.
-fn search_only_limit(code: &str) -> bool {
+pub(super) fn search_only_limit(code: &str) -> bool {
     matches!(
         code,
         "parent_candidate_limit"
@@ -1100,6 +1099,9 @@ fn check_text(value: &str) -> String {
 }
 
 fn explanation(value: &str) -> String {
+    if let Some(cause) = super::search::request_cause(value) {
+        return cause.into();
+    }
     match value {
         "planning_deadline" => "mitigation planning time limit reached".into(),
         "change_reason_deadline" => "time limit reached while checking change reasons".into(),
@@ -1122,7 +1124,7 @@ fn explanation(value: &str) -> String {
         "parent_candidate_limit" => "the service reached its limit for checking upgrades of packages that depend on this dependency".into(),
         "assignment_limit" => "the service reached its limit for checking combinations of dependency upgrades".into(),
         "parent_evidence_incomplete" => {
-            "metadata needed to check upgrades of packages that depend on this dependency was unavailable; this limitation does not identify the affected packages".into()
+            "the service lacked evidence for some upgrades to requesting packages, and the report does not identify which checks".into()
         }
         "parent_exact_lookup_limit" => {
             "the service reached its limit for looking up metadata for packages that depend on this dependency".into()

@@ -41,41 +41,99 @@ impl Plan {
         record: &Record,
         qualification: Qualification,
         report_limits: &[String],
+        leading_advisory: Option<&Finding>,
     ) -> (Vec<String>, Vec<String>) {
-        let show_search_limit = (!qualification.suggested()
-            || !record.remaining_findings.is_empty())
-            && record.checks.parent_search == "limited"
-            && !record.changes.is_empty();
         let unbound = record
             .limitations
             .iter()
             .any(|reason| reason == "unbound_request");
-        let combine_metadata = show_search_limit
+        let (search_notes, explains_unbound) = self.compact_search_notes(record, report_limits);
+
+        let mut lines = self.terminal_action(record, qualification);
+        lines.extend(self.terminal_impact(record, leading_advisory));
+        for constraint in &self.constraints {
+            lines.push(sentence(capitalize(constraint.summary.clone())));
+            lines.extend(constraint.details.iter().cloned());
+        }
+        lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound));
+        (lines, search_notes)
+    }
+
+    pub(super) fn compact_search_notes(
+        &self,
+        record: &Record,
+        report_limits: &[String],
+    ) -> (Vec<String>, bool) {
+        let no_candidate = record.changes.is_empty();
+        let limited = record.checks.parent_search == "limited";
+        let unbound = record
+            .limitations
+            .iter()
+            .any(|reason| reason == "unbound_request");
+        if (self.qualification.suggested() && record.remaining_findings.is_empty())
+            || !(no_candidate || limited || unbound)
+        {
+            return (Vec::new(), false);
+        }
+
+        let show_aggregate = no_candidate || limited;
+        let combine = show_aggregate
             && unbound
             && record
                 .limitations
                 .iter()
                 .any(|reason| reason == "parent_evidence_incomplete");
-        let declaration = (unbound || record.changes.is_empty())
-            .then(|| search::unbound_request(record, combine_metadata))
+        let declaration = (unbound || no_candidate)
+            .then(|| search::unbound_request(record, combine))
             .flatten();
-        let search_limits = if show_search_limit {
-            terminal_search_limits(record, combine_metadata && declaration.is_some())
+        let mut lines: Vec<_> = record
+            .limitations
+            .iter()
+            .filter(|reason| {
+                show_aggregate
+                    && search_only_limit(reason)
+                    && !(combine
+                        && declaration.is_some()
+                        && *reason == "parent_evidence_incomplete")
+            })
+            .map(|reason| sentence(compact_limitation((reason, super::explanation(reason)))))
+            .collect();
+        let explains_unbound = declaration.is_some();
+        let example_prefix = if no_candidate && lines.is_empty() {
+            ""
         } else {
-            Vec::new()
+            "Upgrade search example — "
         };
-
-        let mut lines = self.terminal_action(record, qualification);
-        lines.extend(self.terminal_impact(record));
-        for constraint in &self.constraints {
-            lines.push(sentence(capitalize(constraint.summary.clone())));
-            lines.extend(constraint.details.iter().cloned());
+        if let Some(declaration) = declaration {
+            lines.push(declaration);
+        } else if let Some(obstacle) = search::compact_obstacle(record, &self.search_explanations) {
+            lines.push(format!("{example_prefix}{obstacle}"));
+        } else if record.search_detail_status.as_deref() == Some("not_retained")
+            && report_limits.iter().any(|reason| reason == "output_limit")
+        {
+            lines.push(
+                "The report size limit left out detailed explanations for this search.".into(),
+            );
+        } else {
+            lines.extend(search::retention(record));
         }
-        lines.extend(self.terminal_checks(record, report_limits, unbound, declaration));
-        (lines, search_limits)
+        if limited && lines.is_empty() {
+            lines.push("The service could not finish checking upgrades to requesting packages and supplied no reason for the stop.".into());
+        }
+        let mut seen = BTreeSet::new();
+        lines.retain(|line| seen.insert(line.clone()));
+        (lines, explains_unbound)
     }
 
-    fn terminal_impact(&self, r: &Record) -> Vec<String> {
+    fn terminal_impact(&self, r: &Record, leading_advisory: Option<&Finding>) -> Vec<String> {
+        if r.changes.is_empty()
+            && r.addressed_findings.is_empty()
+            && leading_advisory.is_some_and(|finding| {
+                r.remaining_findings.as_slice() == std::slice::from_ref(finding)
+            })
+        {
+            return Vec::new();
+        }
         let scoped = r
             .addressed_findings
             .iter()
@@ -176,9 +234,8 @@ impl Plan {
         r: &Record,
         report_limits: &[String],
         unbound: bool,
-        declaration: Option<String>,
+        explains_unbound: bool,
     ) -> Vec<String> {
-        let explains_unbound = declaration.is_some();
         let mut lines: Vec<_> = target_checks(r)
             .filter(|(label, value)| {
                 !(*label == "requirements"
@@ -190,7 +247,6 @@ impl Plan {
             })
             .map(|(label, value)| sentence(check_line(label, value, true)))
             .collect();
-        lines.extend(declaration);
         lines.extend(super::other_checks(r, false, false));
         let route_removal = has_route_removal(r);
         for limit in limitations(r, &self.constraints).filter(|(code, _)| {
@@ -202,27 +258,8 @@ impl Plan {
         }) {
             lines.push(sentence(compact_limitation(limit)));
         }
-        if r.changes.is_empty() && !unbound && !explains_unbound {
-            lines.extend(search::compact_obstacle(r, &self.search_explanations));
-        }
         lines
     }
-}
-
-fn terminal_search_limits(r: &Record, metadata_explained: bool) -> Vec<String> {
-    let mut limits: Vec<_> = r
-        .limitations
-        .iter()
-        .filter(|reason| {
-            search_only_limit(reason)
-                && !(metadata_explained && *reason == "parent_evidence_incomplete")
-        })
-        .map(|reason| sentence(compact_limitation((reason, super::explanation(reason)))))
-        .collect();
-    if limits.is_empty() && !metadata_explained {
-        limits.push("The service could not finish checking updates to requesting packages.".into());
-    }
-    limits
 }
 
 fn scoped_finding(label: &str, f: &Finding, other: &AdvisoryIdentities<'_>) -> String {

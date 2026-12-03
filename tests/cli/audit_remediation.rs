@@ -622,6 +622,8 @@ fn audit_remediation_negative_outcome_needs_domain_and_stays_scoped() {
     let record = &mut input["remediation"]["recommendations"][0];
     record["outcome"] = "no_upgrade_path".into();
     record["changes"] = json!([]);
+    record["addressed_finding_refs"] = json!([]);
+    record["remaining_finding_refs"] = json!([0]);
     record["checks"]["release_availability"] = "unverified".into();
     record["checks"]["advisories"] = "not_assessed".into();
     record["checks"]["requirements"] = "not_assessed".into();
@@ -642,6 +644,21 @@ fn audit_remediation_negative_outcome_needs_domain_and_stays_scoped() {
         assert!(!section.contains(absent));
     }
     assert!(json_report(&input)["remediation"]["recommendations"][0]["search_domain"].is_object());
+    input["findings"]["vulnerabilities"][0]["summary"] = "Demo is unmaintained".into();
+    input["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!([]);
+    let compact = execute_report(&input, &["--quiet", "--no-color"]);
+    assert_eq!(compact.status.code(), Some(1), "{}", stderr(&compact));
+    let compact = stdout(&compact);
+    let title = compact
+        .find("Demo is unmaintained")
+        .expect("advisory title");
+    let outcome = compact
+        .find("No upgrade path found")
+        .expect("negative outcome");
+    assert!(
+        title < outcome && !compact.contains("no patched release"),
+        "{compact}"
+    );
     input["remediation"]["recommendations"][0]["search_domain"]["release_scope"] =
         "future_scope".into();
     let text = prose(&human_report(&input));

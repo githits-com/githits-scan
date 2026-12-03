@@ -195,7 +195,13 @@ fn audit_search_default_keeps_the_generic_metadata_limit_without_a_concrete_decl
     let output = execute_report(&value, &["--quiet", "--no-color"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let report = prose(&stdout(&output));
-    assert_eq!(report.matches("Metadata needed to check upgrades of packages that depend on this dependency was unavailable").count(), 1, "{report}");
+    assert_eq!(
+        report
+            .matches("The service lacked evidence for some upgrades to requesting packages")
+            .count(),
+        1,
+        "{report}"
+    );
     assert_eq!(
         report
             .matches("reached its limit for checking upgrades")
@@ -204,6 +210,138 @@ fn audit_search_default_keeps_the_generic_metadata_limit_without_a_concrete_decl
         "{report}"
     );
     assert!(!report.contains("including a declaration"), "{report}");
+}
+
+#[test]
+fn audit_search_compact_keeps_aggregate_and_losing_lookup_separate() {
+    let mut value = input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    record["checks"]["parent_search"] = "limited".into();
+    record["limitations"] = json!(["assignment_limit"]);
+    record["search_details"][0]["reasons"] = json!(["exact_release_lookup_timed_out"]);
+    record["search_details"][0]["witness"]["acquisition"] = "exact_release_lookup_timed_out".into();
+    let mut blocker: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/blocker.json")).expect("blocker");
+    blocker["dependency_name"] = "demo".into();
+    record["blockers"] = json!([blocker]);
+    record["checks"]["requirements"] = "blocked".into();
+
+    let candidate = json_output(&execute_report(&value, &["--json", "--quiet"]));
+    assert_eq!(
+        candidate["remediation"]["recommendations"][0]["checks"]["requirements"],
+        "blocked"
+    );
+    let report = compact_text(&value);
+    assert!(
+        report.contains("express@5.1.0 requires demo ^0.7.1"),
+        "{report}"
+    );
+    assert_search_limit_and_example(&report);
+
+    make_indeterminate(&mut value["remediation"]["recommendations"][0]);
+    assert_search_limit_and_example(&compact_text(&value));
+    let document = json_output(&execute_report(&value, &["--presentation-json", "--quiet"]));
+    let summary = document["remediation"]["recommendations"][0]["compact_summary"]
+        .as_str()
+        .expect("compact summary");
+    assert_search_limit_and_example(summary);
+}
+
+fn make_indeterminate(record: &mut Value) {
+    record["outcome"] = "indeterminate".into();
+    record["changes"] = json!([]);
+    record["blockers"] = json!([]);
+    record["addressed_finding_refs"] = json!([]);
+    record["remaining_finding_refs"] = json!([0]);
+}
+
+fn compact_text(value: &Value) -> String {
+    let output = execute_report(value, &["--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stderr.is_empty(), "{:?}", stderr(&output));
+    prose(&stdout(&output))
+}
+
+fn assert_search_limit_and_example(text: &str) {
+    let limit = "The service reached its limit for checking combinations of dependency upgrades.";
+    let example = "Upgrade search example — Release metadata for npm:example-parent@3.0.0: the registry lookup timed out.";
+    assert_eq!(text.matches(limit).count(), 1, "{text}");
+    assert_eq!(text.matches(example).count(), 1, "{text}");
+    assert!(text.find(limit) < text.find(example), "{text}");
+    assert!(!text.contains("exact_release_lookup_timed_out"), "{text}");
+}
+
+#[test]
+fn audit_search_compact_leads_with_unresolved_title_and_known_request() {
+    let mut value = input();
+    value["findings"]["vulnerabilities"][0]["summary"] = "Demo is unmaintained\n".into();
+    value["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!([]);
+    let record = &mut value["remediation"]["recommendations"][0];
+    let supported = record.clone();
+    make_indeterminate(record);
+    record["search_details"] = json!([
+        {"kind":"future_kind"},
+        {"kind":"unavailable","operation":"request","reasons":["request_binding_not_established"],
+         "witness":{"request":{
+            "owner":{"name":"example-parent","version":"2.0.0"}, "owner_role":"third_party",
+            "path":"package-lock.json", "kind":"dependency", "dependency_name":"authored-alias",
+            "requested_requirement":"^1", "requirement_status":"recorded", "basis":"lockfile"
+         }}}
+    ]);
+    let report = compact_text(&value);
+    let title = "Demo is unmaintained\\n";
+    let request = "example-parent@2.0.0 requires authored-alias ^1 [package-lock.json]";
+    let cause = "the service could not establish which dependency this requirement applies to";
+    assert_eq!(report.matches(title).count(), 1, "{report}");
+    assert!(
+        report.contains(request) && report.contains(cause),
+        "{report}"
+    );
+    assert!(report.find(title) < report.find(request), "{report}");
+    assert!(
+        !report.contains("cannot interpret")
+            && !report.contains("request_binding_not_established")
+            && !report.contains("Still unresolved: GHSA-demo"),
+        "{report}"
+    );
+    let document = json_output(&execute_report(&value, &["--presentation-json", "--quiet"]));
+    let summary = document["remediation"]["recommendations"][0]["compact_summary"]
+        .as_str()
+        .expect("compact summary");
+    assert!(
+        summary.contains(request) && summary.contains(cause),
+        "{summary}"
+    );
+    value["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("alternatives")
+        .push(supported);
+    let report = compact_text(&value);
+    assert!(
+        report.contains("Upgrade: npm:demo 1.0.0 -> 1.1.1"),
+        "{report}"
+    );
+    assert!(!report.contains(title), "{report}");
+}
+
+#[test]
+fn audit_search_compact_explains_why_details_were_omitted() {
+    let mut value = input();
+    let record = &mut value["remediation"]["recommendations"][0];
+    make_indeterminate(record);
+    record["checks"]["parent_search"] = "limited".into();
+    record["search_details"] = json!([]);
+    record["search_detail_status"] = "not_retained".into();
+    value["remediation"]["limits"]["reasons"] = json!(["output_limit"]);
+    let report = compact_text(&value);
+    assert!(
+        report.contains("The report size limit left out detailed explanations for this search."),
+        "{report}"
+    );
+    assert!(
+        !report.contains("registry lookup") && !report.contains("output_limit"),
+        "{report}"
+    );
 }
 
 #[test]
@@ -250,4 +388,39 @@ fn audit_search_binary_malformed_evidence_preserves_existing_output() {
         fs::read_to_string(path).expect("output"),
         "keep existing output"
     );
+}
+
+#[test]
+fn audit_search_translates_verified_request_causes_on_candidates() {
+    for (reason, cause) in [
+        (
+            "request_binding_not_established",
+            "the service could not establish which dependency this requirement applies to",
+        ),
+        (
+            "source_selector",
+            "the service had no version requirement it could compare",
+        ),
+    ] {
+        let mut value = input();
+        let record = &mut value["remediation"]["recommendations"][0];
+        let mut blocker: Value =
+            serde_json::from_slice(include_bytes!("../fixtures/audit/blocker.json"))
+                .expect("blocker");
+        blocker["reason"] = reason.into();
+        blocker["dependency_name"] = "demo".into();
+        record["blockers"] = json!([blocker]);
+        record["checks"]["requirements"] = "blocked".into();
+        record["search_details"] = json!([]);
+        record["search_detail_status"] = "not_retained".into();
+
+        let report = compact_text(&value);
+        assert!(
+            report.contains("express@5.1.0 requires demo ^0.7.1 [package-lock.json]"),
+            "{report}"
+        );
+        assert!(report.to_lowercase().contains(cause), "{report}");
+        assert!(!report.contains("unfamiliar reason"), "{report}");
+        assert!(!report.contains(reason), "{report}");
+    }
 }

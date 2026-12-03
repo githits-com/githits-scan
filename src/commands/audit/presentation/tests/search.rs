@@ -51,6 +51,52 @@ fn audit_search_explains_losing_release_without_changing_selected_fix() {
 }
 
 #[test]
+fn audit_search_explains_verified_unavailable_request_reasons() {
+    let witness: Value = serde_json::from_slice(include_bytes!(
+        "../../../../../tests/fixtures/audit/search-witness.json"
+    ))
+    .expect("witness");
+    let request = witness["request"].clone();
+    let reasons = [
+        (
+            "request_binding_not_established",
+            "the service could not establish which dependency this requirement applies to",
+        ),
+        (
+            "source_selector",
+            "the service had no version requirement it could compare",
+        ),
+    ];
+    let details: Vec<_> = reasons
+        .iter()
+        .map(|(reason, _)| {
+            json!({
+                "kind":"unavailable",
+                "operation":"request",
+                "reasons":[reason],
+                "witness":{"request":request.clone()}
+            })
+        })
+        .collect();
+    let value = with_search("retained", json!(details));
+    let doc = blocks(&value);
+    let summaries = doc["remediation"]["recommendations"][0]["search_explanations"]
+        .as_array()
+        .expect("search explanations");
+    let expected_request = "example-parent@2.0.0 requires authored-alias ^1 [Cargo.lock]";
+    for (index, (reason, cause)) in reasons.iter().enumerate() {
+        let summary = summaries[index]["summary"].as_str().expect("summary");
+        assert!(summary.contains(expected_request), "{summary}");
+        assert!(summary.contains(cause), "{summary}");
+        assert!(!summary.contains(reason), "{summary}");
+        assert_eq!(
+            doc["audit"]["remediation"]["recommendations"][0]["search_details"][index]["reasons"],
+            json!([reason])
+        );
+    }
+}
+
+#[test]
 fn audit_search_limits_for_other_candidates_do_not_qualify_a_supported_bump() {
     let mut value = with_search("retained", json!([]));
     let r = &mut value["remediation"]["recommendations"][0];
