@@ -268,7 +268,10 @@ was retained. Binary compatibility is pinned by exact output/exit tests.
 
 Audit uses the same upload/job limits, security, progress framing and result path
 with `kind=audit&format=json&report_version=3` and `application/json` result media.
-The report-version parameter applies to audit only. It adds the
+Audit also sends `minimum_release_age_days` when its configured value is positive.
+The result must confirm the same effective value before output, including when
+the report contains no outdated findings. Scan accepts a legacy report without
+confirmation when the configured age is zero. Audit adds the
 `assessing` phase and optional assessment counters. Phases/failure codes are open:
 unfamiliar phases get generic progress and unfamiliar failures get a static safe
 code/action. Unknown job states stop rather than infer terminal semantics.

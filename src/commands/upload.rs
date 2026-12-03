@@ -30,6 +30,7 @@ pub(super) struct Prepared {
     pub summary: String,
     pub manifests: Vec<String>,
     pub audit_policy: config::Audit,
+    pub minimum_release_age_days: u16,
 }
 
 pub(super) fn prepare(
@@ -125,6 +126,11 @@ pub(super) fn prepare(
         summary: plan.summary(palette, upload.len()),
         upload,
         manifests: plan.manifests,
+        minimum_release_age_days: config
+            .as_ref()
+            .map_or(config::DEFAULT_AUDIT_MINIMUM_RELEASE_AGE_DAYS, |config| {
+                config.minimum_release_age_days
+            }),
         audit_policy: config.map(|config| config.audit).unwrap_or_default(),
     }))
 }

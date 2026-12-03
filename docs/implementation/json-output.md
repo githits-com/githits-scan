@@ -88,6 +88,22 @@ are preserved. A saved analysis is a separate format with
 `format: githits-scan-analysis`, archive schema 2 and producer report 3. Old
 archive/report versions are rejected; no migration or rescan is automatic.
 
+### Routine update guidance
+
+Audit schema 2 exposes the optional `minimum_release_age_days` recorded by the
+service. This field is also part of `audit` in presentation JSON. Archived
+producer reports keep this value and the routine update facts for replay.
+
+An `outdated` entry keeps `latest` and `change` as registry observations.
+Its optional `routine_update` uses the service's checked `paths`, a nonempty
+subset of the outdated finding's `files`. `status: recommended` supplies
+`target_version` and `age_status`. `eligible` includes `published_at`,
+`publication_time_unavailable` means the grace period could not be applied to
+that target, and `disabled` means the request disabled the check. `status: held`
+supplies `held_release` with `version`, `published_at`, and `eligible_at`.
+A recommendation may also carry one such `held_release` for those paths.
+When `routine_update` is absent, the row provides the outdated fact alone.
+
 ### Reasons for remediation changes
 
 Both audit and `audit_explanation` schema 2 use the same optional

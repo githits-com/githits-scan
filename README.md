@@ -239,6 +239,19 @@ for structure and escaping.
 
 See [audit design](docs/implementation/audit.md) for evidence and replay semantics.
 
+Routine targets in the detailed Outdated versions list use a three-day release
+grace period by default. Change it in `githits-scan.toml`:
+
+```toml
+[audit]
+minimum_release_age_days = 7
+```
+
+Set it to `0` to disable the check. The audit identifies the files a target
+applies to and explains when its release date is unavailable. Security fixes can
+be suggested immediately. A positive setting requires a service that supports
+the release-age check.
+
 To record a reviewed advisory decision in `githits-scan.toml`:
 
 ```toml

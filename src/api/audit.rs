@@ -41,6 +41,23 @@ struct Envelope {
 }
 
 impl Report {
+    pub(super) fn from_job(bytes: &[u8], minimum_release_age_days: u16) -> Result<Self, ApiError> {
+        let report = Self::from_bytes(bytes)?;
+        if report.data.minimum_release_age_days.unwrap_or(0) == minimum_release_age_days {
+            return Ok(report);
+        }
+        let reason = if minimum_release_age_days == 0 {
+            "the audit service applied a release grace period despite Scan disabling it. Contact support with the request ID."
+        } else {
+            concat!(
+                "the audit service did not confirm the requested release grace period. ",
+                "Use a service that supports the setting or set minimum_release_age_days ",
+                "to 0 in [audit] to disable the check."
+            )
+        };
+        Err(ApiError::protocol(reason))
+    }
+
     /// Decode native evidence without interpreting unsupported producer versions.
     ///
     /// # Errors
@@ -60,6 +77,16 @@ impl Report {
         }
         let data: report::Data = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid native lifecycle audit report"))?;
+        if data
+            .findings
+            .outdated
+            .iter()
+            .any(|outdated| !outdated.routine_update_valid(data.minimum_release_age_days))
+        {
+            return Err(ApiError::protocol(
+                "invalid routine update guidance in audit report",
+            ));
+        }
         if data.remediation.as_ref().is_some_and(|r| {
             r.recommendations
                 .iter()

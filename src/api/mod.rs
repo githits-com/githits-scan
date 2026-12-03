@@ -196,6 +196,7 @@ pub trait SbomApi {
 /// Audit submission using the same single-submit progress/result contract as [`SbomApi`].
 pub trait AuditApi {
     /// Submit one combined analysis, observe snapshots and return a typed audit report.
+    /// A zero minimum release age disables the check for routine updates.
     ///
     /// # Errors
     ///
@@ -203,6 +204,7 @@ pub trait AuditApi {
     fn audit(
         &self,
         upload: UploadSet,
+        minimum_release_age_days: u16,
         progress: &mut dyn FnMut(&ProgressEvent) -> io::Result<()>,
     ) -> Result<audit::Report, ApiError>;
 }
@@ -223,7 +225,7 @@ pub trait LicensesApi {
 #[derive(Clone, Copy)]
 pub(super) enum Operation {
     Sbom(OutputFormat),
-    Audit,
+    Audit(u16),
     Licenses,
     Diff,
 }
@@ -232,14 +234,14 @@ impl Operation {
     const fn kind(self) -> &'static str {
         match self {
             Self::Sbom(_) | Self::Licenses => "sbom",
-            Self::Audit => "audit",
+            Self::Audit(_) => "audit",
             Self::Diff => "diff",
         }
     }
     const fn format(self) -> &'static str {
         match self {
             Self::Sbom(format) => format.query_value(),
-            Self::Audit | Self::Diff => "json",
+            Self::Audit(_) | Self::Diff => "json",
             Self::Licenses => "cyclonedx",
         }
     }

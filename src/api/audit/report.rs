@@ -1,4 +1,6 @@
 //! The sole consumed native audit report and its compact common evidence.
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::wire::{Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable};
@@ -8,6 +10,12 @@ pub(crate) struct Data {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
     pub generated_at: String,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
     pub lifecycle: super::lifecycle::Lifecycle,
     pub findings: Findings,
@@ -84,6 +92,80 @@ pub(crate) struct Outdated {
     pub paths: Vec<String>,
     pub latest_version: String,
     pub change_type: String,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub routine_update: Option<RoutineUpdate>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct RoutineUpdate {
+    pub paths: BTreeSet<String>,
+    #[serde(flatten)]
+    pub advice: RoutineAdvice,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub(crate) enum RoutineAdvice {
+    Recommended {
+        target_version: String,
+        #[serde(flatten)]
+        age: ReleaseAge,
+        #[serde(
+            default,
+            deserialize_with = "super::wire::optional",
+            skip_serializing_if = "Option::is_none"
+        )]
+        held_release: Option<HeldRelease>,
+    },
+    Held {
+        held_release: HeldRelease,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "age_status", rename_all = "snake_case")]
+pub(crate) enum ReleaseAge {
+    Eligible { published_at: String },
+    PublicationTimeUnavailable,
+    Disabled,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct HeldRelease {
+    #[serde(flatten, skip_serializing)]
+    pub _additional: Additional,
+    pub version: String,
+    pub published_at: String,
+    pub eligible_at: String,
+}
+
+impl Outdated {
+    pub(super) fn routine_update_valid(&self, minimum_release_age_days: Option<u16>) -> bool {
+        let Some(update) = &self.routine_update else {
+            return true;
+        };
+        let paths: BTreeSet<_> = self.paths.iter().collect();
+        !update.paths.is_empty()
+            && update.paths.iter().all(|path| paths.contains(path))
+            && update.advice.matches_window(minimum_release_age_days)
+    }
+}
+
+impl RoutineAdvice {
+    fn matches_window(&self, days: Option<u16>) -> bool {
+        match self {
+            Self::Recommended {
+                age: ReleaseAge::Disabled,
+                held_release,
+                ..
+            } => days == Some(0) && held_release.is_none(),
+            Self::Recommended { .. } | Self::Held { .. } => days.is_some_and(|days| days > 0),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

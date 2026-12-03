@@ -43,6 +43,8 @@ mod policy;
 
 pub use policy::{AdvisoryIgnore, Audit, Exception};
 
+pub(crate) const DEFAULT_AUDIT_MINIMUM_RELEASE_AGE_DAYS: u16 = 3;
+
 /// The file as written, before validation.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -52,7 +54,15 @@ struct RawConfig {
     lockfiles: RawLockfiles,
     licenses: Option<Licenses>,
     #[serde(default)]
-    audit: Audit,
+    audit: RawAudit,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAudit {
+    #[serde(default)]
+    ignore: Vec<AdvisoryIgnore>,
+    minimum_release_age_days: Option<u16>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -81,6 +91,8 @@ pub struct Config {
     pub licenses: Option<Licenses>,
     /// Local advisory ignores, independent of evidence assessment.
     pub audit: Audit,
+    /// Minimum age for routine audit update targets. Zero disables the check.
+    pub minimum_release_age_days: u16,
     excluded: GlobSet,
 }
 
@@ -293,7 +305,10 @@ pub fn parse(path: &Path, text: &str) -> Result<Config, ConfigError> {
             reason,
         })?;
     }
-    raw.audit.validate().map_err(|message| ConfigError::Parse {
+    let audit = Audit {
+        ignore: raw.audit.ignore,
+    };
+    audit.validate().map_err(|message| ConfigError::Parse {
         path: path.to_path_buf(),
         message,
     })?;
@@ -304,7 +319,11 @@ pub fn parse(path: &Path, text: &str) -> Result<Config, ConfigError> {
         exclude: raw.lockfiles.exclude,
         manifests: raw.lockfiles.manifests,
         licenses: raw.licenses,
-        audit: raw.audit,
+        audit,
+        minimum_release_age_days: raw
+            .audit
+            .minimum_release_age_days
+            .unwrap_or(DEFAULT_AUDIT_MINIMUM_RELEASE_AGE_DAYS),
         excluded,
     })
 }

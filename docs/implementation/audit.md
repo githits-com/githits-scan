@@ -82,6 +82,30 @@ says so and keeps any reported coverage limits visible. For an unclassified or
 unrecognized version change, text explains the limitation and keeps the package,
 versions and source. JSON preserves the original classification.
 
+## Grace period for routine updates
+
+`[audit]` in `githits-scan.toml` accepts `minimum_release_age_days` as an
+integer from 0 through 65,535. Scan defaults to three elapsed 24-hour days and
+omits the request parameter when configured to zero. The service uses the job's
+creation time and checks publication age during routine candidate selection.
+Security remediation, including changes required to apply it, can use a release
+inside the grace window.
+
+The detailed Outdated versions list keeps the registry's latest release as a
+fact. An optional routine target or hold is scoped to the files the service
+verified. When a qualified newer version is held, the report can show the date
+when it becomes eligible and suggest an older eligible target. If a target lacks
+a reliable publication date, the report says its grace period could not be
+applied. The presence and count of outdated findings apply to the observed
+releases independently of routine guidance.
+
+The executing worker records the effective release age in the native report.
+Scan checks it before output or save. An older endpoint can reject a positive
+setting at submission. A completed report with an unconfirmed setting fails
+with exit 3 and request context, without resubmitting. To run against a service
+that lacks this feature, explicitly set `minimum_release_age_days = 0`.
+Saved analysis retains the report's guidance and confirmation for offline replay.
+
 ## Local advisory policy
 
 `[[audit.ignore]]` in `githits-scan.toml` accepts `id` and mandatory nonblank

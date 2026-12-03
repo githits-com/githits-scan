@@ -135,9 +135,11 @@ impl HttpSbomApi {
             operation.kind(),
             operation.format()
         )));
-        if matches!(operation, Operation::Audit) {
-            url.query_pairs_mut()
-                .append_pair("report_version", &audit::SCHEMA_VERSION.to_string());
+        if let Operation::Audit(days) = operation {
+            let mut query = url.query_pairs_mut();
+            query.append_pair("report_version", &audit::SCHEMA_VERSION.to_string());
+            let positive_days = (days != 0).then(|| days.to_string());
+            query.extend_pairs(positive_days.map(|value| ("minimum_release_age_days", value)));
         }
         let response = send(self, retries, RequestStage::Submission, progress, || {
             let form = multipart(
@@ -167,7 +169,7 @@ impl HttpSbomApi {
     ) -> Result<T, ApiError> {
         let path = match operation {
             Operation::Licenses => format!("{LICENSES_PATH}/{}", job.id),
-            Operation::Sbom(_) | Operation::Audit | Operation::Diff => job.result_url.clone(),
+            Operation::Sbom(_) | Operation::Audit(_) | Operation::Diff => job.result_url.clone(),
         };
         let url = Accepted::resolve(&self.endpoint, &path)?;
         let response = send(self, retries, RequestStage::Result, progress, || {
@@ -202,11 +204,15 @@ impl AuditApi for HttpSbomApi {
     fn audit(
         &self,
         upload: UploadSet,
+        minimum_release_age_days: u16,
         progress: &mut dyn FnMut(&ProgressEvent) -> std::io::Result<()>,
     ) -> Result<audit::Report, ApiError> {
-        self.execute_upload(upload, Operation::Audit, progress, |bytes| {
-            audit::Report::from_bytes(&bytes)
-        })
+        self.execute_upload(
+            upload,
+            Operation::Audit(minimum_release_age_days),
+            progress,
+            |bytes| audit::Report::from_job(&bytes, minimum_release_age_days),
+        )
     }
 }
 
@@ -376,7 +382,7 @@ fn require_media(response: &Response, expected: &str) -> Result<(), ApiError> {
 
 const fn media(operation: Operation) -> &'static str {
     match operation {
-        Operation::Audit | Operation::Licenses | Operation::Diff => "application/json",
+        Operation::Audit(_) | Operation::Licenses | Operation::Diff => "application/json",
         Operation::Sbom(OutputFormat::CycloneDx) => "application/vnd.cyclonedx+json",
         Operation::Sbom(OutputFormat::Spdx) => "text/spdx",
         Operation::Sbom(OutputFormat::Text) => "text/plain",

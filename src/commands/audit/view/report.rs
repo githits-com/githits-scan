@@ -31,6 +31,7 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         let mut item = finding(&f.coordinate, &f.paths);
         item.latest = Some(f.latest_version.clone());
         item.change = Some(f.change_type.clone());
+        item.routine_update.clone_from(&f.routine_update);
         view.outdated.push(item);
     }
     for d in &r.findings.duplicates {
