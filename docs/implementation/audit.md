@@ -570,7 +570,10 @@ latest state, not replay history. Known terminal states close consumption.
 
 `assessing` displays measured assessment counters after work completes for any
 package. A zero-completed snapshot uses the audit phase-start wording described
-in the command contract.
+in the command contract. A `remediating` snapshot displays
+`checking remediation options...`. Completed assessment and enrichment counts
+from earlier phases are omitted during this stage. Short-lived stages can pass
+between snapshots.
 Unfamiliar phases display a generic stage, and unfamiliar failure codes use a static
 safe diagnostic. Unfamiliar job states stop with a protocol error because their
 terminal semantics are unknown. Each read has the established timeout; there is no

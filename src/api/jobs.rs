@@ -17,6 +17,8 @@ pub enum Phase {
     Enriching,
     /// Assessing vulnerability and metadata evidence.
     Assessing,
+    /// Checking possible ways to address audit findings.
+    Remediating,
     /// Rendering the document.
     Rendering,
     /// The document is available.
@@ -37,6 +39,7 @@ impl Phase {
             Self::Resolving => "resolving",
             Self::Enriching => "enriching",
             Self::Assessing => "assessing",
+            Self::Remediating => "remediating",
             Self::Unknown => "unknown",
             Self::Rendering => "rendering",
             Self::Succeeded => "succeeded",

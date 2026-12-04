@@ -271,8 +271,9 @@ with `kind=audit&format=json&report_version=3` and `application/json` result med
 Audit also sends `minimum_release_age_days` when its configured value is positive.
 The result must confirm the same effective value before output, including when
 the report contains no outdated findings. Scan accepts a legacy report without
-confirmation when the configured age is zero. Audit adds the
-`assessing` phase and optional assessment counters. Phases/failure codes are open:
+confirmation when the configured age is zero. Audit can report `assessing` with
+optional assessment counters and `remediating` during optional remediation planning.
+Phases and failure codes are open:
 unfamiliar phases get generic progress and unfamiliar failures get a static safe
 code/action. Unknown job states stop rather than infer terminal semantics.
 `SbomApi` and its output formats remain unchanged; `AuditApi` selects a different
