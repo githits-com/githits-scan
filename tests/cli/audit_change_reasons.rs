@@ -101,6 +101,39 @@ fn audit_change_reason_removal_and_advisory_effects_are_independent_and_scoped()
 }
 
 #[test]
+fn audit_change_reason_partial_update_names_unsatisfied_companion() {
+    let mut input = with_reasons(reasons()[2].clone(), 1);
+    let record = &mut input["remediation"]["recommendations"][0];
+    record["changes"] = json!([record["changes"][1].clone()]);
+    record["outcome"] = "partial".into();
+    record["addressed_finding_refs"] = json!([]);
+    record["remaining_finding_refs"] = json!([0]);
+    record["checks"]["requirements"] = "blocked".into();
+    record["blockers"] = json!([{
+        "owner":{"name":"parent","version":"2.1.0"}, "owner_role":"third_party",
+        "path":"package-lock.json", "kind":"dependency", "dependency_name":"parent-companion",
+        "requested_requirement":"=2.1.0", "requirement_status":"recorded",
+        "basis":"exact_parent", "context":{}, "reason":"required_request_excludes_target"
+    }]);
+    let output = execute_report(&input, &["--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let report = prose(&stdout(&output));
+    for expected in [
+        "Candidate (partial): npm:parent 2.0.0 -> 2.1.0",
+        "Why: removes a route to npm:demo@1.0.0.",
+        "Still unresolved: GHSA-example.",
+        "This partial candidate leaves the following requirements unsatisfied.",
+        "parent@2.1.0 requires parent-companion =2.1.0 [package-lock.json]",
+    ] {
+        assert!(report.contains(expected), "{report}");
+    }
+    assert!(
+        !report.contains("required_request_excludes_target"),
+        "{report}"
+    );
+}
+
+#[test]
 fn audit_change_reason_absence_future_and_unavailable_do_not_invent_summaries() {
     for reason in [
         reasons()[3].clone(),

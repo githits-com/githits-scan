@@ -6,12 +6,13 @@ use super::{
 use crate::api::audit::remediation::{
     reasons::Request,
     search::{
-        Detail,
+        Detail, Unavailable,
         witness::{SearchWitness, Source},
     },
 };
 use crate::commands::audit::view::remediation::Record;
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 pub(super) const UNBOUND_REQUEST: &str =
@@ -71,13 +72,112 @@ pub(super) fn explain(record: &Record, installer_note_pending: &mut bool) -> Vec
 }
 
 pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) -> Option<String> {
+    let details = record.search_details.iter().flatten();
+    if let Some(example) = details
+        .clone()
+        .find_map(|detail| candidate_request_example(record, detail))
+    {
+        return Some(example);
+    }
+
     explanations
         .iter()
-        .zip(record.search_details.iter().flatten())
-        .find_map(|(explanation, detail)| match detail {
-            Detail::AddedDependency(detail) => super::added::compact_search(detail),
-            _ => Some(explanation.summary.clone()),
+        .zip(details)
+        .filter_map(|(explanation, detail)| {
+            let (explained, scoped) = match detail {
+                Detail::Unavailable(d) => (
+                    operation_label(&d.operation).is_some()
+                        && d.reasons.iter().any(|reason| known_cause(reason).is_some()),
+                    !matches!(subject(&d.witness, Some(&d.operation)), Subject::None),
+                ),
+                Detail::Stopped(d)
+                    if super::remediation::search_only_limit(&d.reason)
+                        && record.limitations.contains(&d.reason) =>
+                {
+                    return None;
+                }
+                Detail::Stopped(d) => (
+                    stage_label(&d.stage).is_some() && known_cause(&d.reason).is_some(),
+                    !matches!(subject(&d.witness, None), Subject::None),
+                ),
+                Detail::AddedDependency(d) => {
+                    let text = super::added::compact_search(d)?;
+                    return Some((
+                        (true, true, Reverse(explanation.search_detail_index)),
+                        text.into(),
+                    ));
+                }
+                Detail::Unrecognized { .. } => (false, false),
+            };
+            Some((
+                (explained, scoped, Reverse(explanation.search_detail_index)),
+                std::borrow::Cow::Borrowed(explanation.summary.as_str()),
+            ))
         })
+        .max_by_key(|(priority, _)| *priority)
+        .map(|(_, text)| text.into_owned())
+}
+
+// Prefer a check of the displayed release and the same recorded blocker. A
+// package name alone could match a different version, requester or lockfile.
+fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String> {
+    let Detail::Unavailable(detail) = detail else {
+        return None;
+    };
+    if detail.operation != "membership" {
+        return None;
+    }
+    detail
+        .witness
+        .request_checks
+        .iter()
+        .flatten()
+        .filter(|check| {
+            record.changes.iter().any(|change| {
+                let change = &change.data;
+                check.target.registry == change.registry
+                    && check.target.name == change.name
+                    && check.target.version == change.target_version
+            })
+        })
+        .flat_map(|check| check.clauses.iter().map(|clause| (&check.target, clause)))
+        .filter(|(_, clause)| identifies_blocker(record, &clause.request))
+        .find_map(|(target, clause)| candidate_clause_example(detail, target, clause))
+}
+
+fn identifies_blocker(record: &Record, request: &Request) -> bool {
+    request.dependency_name.is_some()
+        && record.blockers.iter().any(|blocker| {
+            blocker.owner.name == request.owner.name
+                && blocker.owner.version == request.owner.version
+                && blocker.path == request.path
+                && blocker.dependency_name == request.dependency_name
+                && blocker.requested_requirement == request.requested_requirement
+                && blocker.kind == request.kind
+                && blocker.basis == request.basis
+        })
+}
+
+fn candidate_clause_example(
+    detail: &Unavailable,
+    target: &crate::api::audit::wire::Coordinate,
+    clause: &crate::api::audit::remediation::search::witness::Clause,
+) -> Option<String> {
+    let membership = &clause.effective_membership;
+    let reason = membership.reason.as_ref()?;
+    if membership.status != "unchecked" || !detail.reasons.contains(reason) {
+        return None;
+    }
+    known_cause(reason)?;
+    if reason == "native_applicability_not_checked" && clause.participation.status == "conditional"
+    {
+        return Some(format!(
+            "While checking {}, the service could not verify whether this conditional requirement applies. {}.",
+            safe(&target.to_string()),
+            request_text(&clause.request),
+        ));
+    }
+    Some(request_clause(clause, target))
 }
 
 fn explanation(index: usize, detail: &Detail, installer_note_pending: &mut bool) -> Explanation {
@@ -120,8 +220,8 @@ pub(super) fn retention(record: &Record) -> Option<String> {
     }
 }
 
-fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String {
-    let check = match operation {
+fn operation_label(operation: &str) -> Option<&'static str> {
+    Some(match operation {
         "source" => "Dependency source",
         "catalog" => "Available package versions",
         "release" => "Release metadata",
@@ -132,19 +232,23 @@ fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String
         "advisories" => "Advisory applicability",
         "ordering" => "Version comparison",
         "maven_policy" => "Maven dependency requirement",
-        _ => {
-            return format!(
-                "Scan cannot identify which check failed{}: {}. See JSON for the operation and reasons.",
-                subject(w, None).text(),
-                reasons
-                    .iter()
-                    .map(|r| known_cause(r).unwrap_or("Scan cannot explain the supplied reason"))
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            );
-        }
+        _ => return None,
+    })
+}
+
+fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String {
+    let Some(check) = operation_label(operation) else {
+        return format!(
+            "Scan cannot identify which check failed{}: {}. See JSON for the operation and reasons.",
+            subject(w, None).text(),
+            reasons
+                .iter()
+                .map(|r| known_cause(r).unwrap_or("Scan cannot explain the supplied reason"))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
     };
     let causes = reasons
         .iter()
@@ -163,8 +267,8 @@ fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String
     format!("{check}{scope}: {causes}.")
 }
 
-fn stopped(stage: &str, reason: &str, w: &SearchWitness) -> String {
-    let work = match stage {
+fn stage_label(stage: &str) -> Option<&'static str> {
+    Some(match stage {
         "leaf_evaluation" => "Checking candidate versions",
         "domain_construction" => "Collecting upgrade versions",
         "domain_sampling" => "Selecting upgrade versions",
@@ -172,13 +276,17 @@ fn stopped(stage: &str, reason: &str, w: &SearchWitness) -> String {
         "seed_admission" => "Starting upgrade combinations",
         "frontier_admission" => "Exploring upgrade combinations",
         "parent_evaluation" => "Checking upgrades",
-        _ => {
-            return format!(
-                "Scan cannot identify which part of the upgrade search stopped{}: {}. See JSON for the stage and reason.",
-                subject(w, None).text(),
-                known_cause(reason).unwrap_or("Scan cannot explain the supplied reason")
-            );
-        }
+        _ => return None,
+    })
+}
+
+fn stopped(stage: &str, reason: &str, w: &SearchWitness) -> String {
+    let Some(work) = stage_label(stage) else {
+        return format!(
+            "Scan cannot identify which part of the upgrade search stopped{}: {}. See JSON for the stage and reason.",
+            subject(w, None).text(),
+            known_cause(reason).unwrap_or("Scan cannot explain the supplied reason")
+        );
     };
     let scope = match w.budget_scope.as_deref() {
         Some("shared" | "local") => "",
@@ -259,8 +367,24 @@ fn cause(value: &str) -> &'static str {
 fn incomplete_cause(value: &str) -> &'static str {
     known_cause(value).unwrap_or("the check could not be completed; Scan cannot explain the supplied reason; see JSON for the original value")
 }
+
+pub(super) fn request_cause(value: &str) -> Option<&'static str> {
+    match value {
+        "request_binding_not_established" => {
+            Some("the service could not establish which dependency this requirement applies to")
+        }
+        "source_selector" => {
+            Some("the service could not verify this requirement from package versions alone")
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn known_cause(value: &str) -> Option<&'static str> {
     if let Some(reason) = crate::commands::evidence::reason(value) {
+        return Some(reason);
+    }
+    if let Some(reason) = request_cause(value) {
         return Some(reason);
     }
     Some(match value {

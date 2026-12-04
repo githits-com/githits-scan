@@ -158,11 +158,28 @@ fn compact_group(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
+    let leading_advisory = findings.first().copied().filter(|finding| {
+        findings.len() == 1
+            && finding.title.is_some()
+            && group
+                .alternatives
+                .iter()
+                .any(|a| a.record.remaining_findings.contains(finding))
+            && !group.alternatives.iter().any(|a| {
+                a.qualification.suggested() && a.record.addressed_findings.contains(finding)
+            })
+    });
+    if leading_advisory.is_some() {
+        compact_advisories(subject, findings, true, out)?;
+    }
     let mut search_limits = Vec::new();
     for a in &group.alternatives {
-        let (lines, limits) =
-            a.plan(&data.status, context)
-                .terminal(a.record, a.qualification, &data.limits.reasons);
+        let (lines, limits) = a.plan(&data.status, context).terminal(
+            a.record,
+            a.qualification,
+            &data.limits.reasons,
+            leading_advisory,
+        );
         super::lines(&lines, "    ", out)?;
         search_limits.extend(limits);
     }
@@ -170,10 +187,18 @@ fn compact_group(
     for limit in search_limits.iter().filter(|line| seen.insert(*line)) {
         super::line(limit, "    ", out)?;
     }
-    compact_advisories(subject, findings, out)
+    if leading_advisory.is_none() {
+        compact_advisories(subject, findings, false, out)?;
+    }
+    Ok(())
 }
 
-fn compact_advisories(subject: &str, findings: &[&Finding], out: &mut dyn Write) -> io::Result<()> {
+fn compact_advisories(
+    subject: &str,
+    findings: &[&Finding],
+    include_title: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let mut evidence: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for finding in findings {
         evidence
@@ -190,7 +215,7 @@ fn compact_advisories(subject: &str, findings: &[&Finding], out: &mut dyn Write)
         let source = paths(files);
         let advisories = advisories
             .iter()
-            .map(|finding| compact_advisory(finding))
+            .map(|finding| compact_advisory(finding, include_title))
             .collect::<Vec<_>>()
             .join(", ");
         super::line(
@@ -202,7 +227,7 @@ fn compact_advisories(subject: &str, findings: &[&Finding], out: &mut dyn Write)
     Ok(())
 }
 
-fn compact_advisory(finding: &Finding) -> String {
+fn compact_advisory(finding: &Finding, include_title: bool) -> String {
     let advisory = safe(&finding.advisory);
     let mut label = match &finding.severity {
         Some(severity) => format!("{advisory} ({})", safe(severity)),
@@ -210,6 +235,10 @@ fn compact_advisory(finding: &Finding) -> String {
     };
     if finding.malicious {
         label.push_str(" MALICIOUS");
+    }
+    if include_title && let Some(title) = &finding.title {
+        label.push_str(" — ");
+        label.push_str(&safe(title));
     }
     label
 }

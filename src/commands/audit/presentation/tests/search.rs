@@ -51,6 +51,52 @@ fn audit_search_explains_losing_release_without_changing_selected_fix() {
 }
 
 #[test]
+fn audit_search_explains_verified_unavailable_request_reasons() {
+    let witness: Value = serde_json::from_slice(include_bytes!(
+        "../../../../../tests/fixtures/audit/search-witness.json"
+    ))
+    .expect("witness");
+    let request = witness["request"].clone();
+    let reasons = [
+        (
+            "request_binding_not_established",
+            "the service could not establish which dependency this requirement applies to",
+        ),
+        (
+            "source_selector",
+            "the service could not verify this requirement from package versions alone",
+        ),
+    ];
+    let details: Vec<_> = reasons
+        .iter()
+        .map(|(reason, _)| {
+            json!({
+                "kind":"unavailable",
+                "operation":"request",
+                "reasons":[reason],
+                "witness":{"request":request.clone()}
+            })
+        })
+        .collect();
+    let value = with_search("retained", json!(details));
+    let doc = blocks(&value);
+    let summaries = doc["remediation"]["recommendations"][0]["search_explanations"]
+        .as_array()
+        .expect("search explanations");
+    let expected_request = "example-parent@2.0.0 requires authored-alias ^1 [Cargo.lock]";
+    for (index, (reason, cause)) in reasons.iter().enumerate() {
+        let summary = summaries[index]["summary"].as_str().expect("summary");
+        assert!(summary.contains(expected_request), "{summary}");
+        assert!(summary.contains(cause), "{summary}");
+        assert!(!summary.contains(reason), "{summary}");
+        assert_eq!(
+            doc["audit"]["remediation"]["recommendations"][0]["search_details"][index]["reasons"],
+            json!([reason])
+        );
+    }
+}
+
+#[test]
 fn audit_search_limits_for_other_candidates_do_not_qualify_a_supported_bump() {
     let mut value = with_search("retained", json!([]));
     let r = &mut value["remediation"]["recommendations"][0];
@@ -491,7 +537,9 @@ fn audit_added_dependencies_compact_names_obstacle_when_no_change_was_selected()
         assert_eq!(r["details_recommended"], true);
         assert_eq!(
             r["compact_summary"],
-            format!("The service could not determine a mitigation. {expected}")
+            format!(
+                "The service could not determine a mitigation. Upgrade search example — {expected}"
+            )
         );
         let searches = &r["search_explanations"];
         assert!(
@@ -757,6 +805,7 @@ fn audit_search_indeterminate_result_does_not_deny_supplied_search_evidence() {
         r["compact_summary"],
         concat!(
             "The service could not determine a mitigation. ",
+            "Upgrade search example — ",
             "Release metadata for cargo:example-parent@3.0.0: lookup failed."
         )
     );

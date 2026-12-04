@@ -85,7 +85,7 @@ fn audit_explain_binary_deduplicates_blockers_and_translates_limits() {
     assert!(!text.contains("project resolver/build not run"), "{text}");
     for expected in [
         "the service reached its limit for checking combinations of dependency upgrades",
-        "metadata needed to check upgrades of packages that depend on this dependency was unavailable; this limitation does not identify the affected packages",
+        "the service lacked evidence for some upgrades to requesting packages. This limit does not identify which checks were affected",
         "the service reached its limit for looking up metadata for packages that depend on this dependency",
         "how the dependency was introduced is not recorded",
         "dependency requirement could not be evaluated",

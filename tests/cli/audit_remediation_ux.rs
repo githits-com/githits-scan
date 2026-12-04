@@ -351,21 +351,28 @@ fn audit_ux_candidate_compresses_only_the_complete_displayed_advisory_set() {
 #[test]
 fn audit_ux_shared_search_limits_preserve_the_requiring_package_scope() {
     for (cause, detail) in [
-        ("parent_candidate_limit", "limit for checking"),
-        ("assignment_limit", "combinations"),
-        ("parent_evidence_incomplete", "metadata"),
-        ("parent_exact_lookup_limit", "looking up metadata"),
+        (
+            "parent_candidate_limit",
+            "the service reached its limit for checking upgrades of packages that depend on this dependency",
+        ),
+        (
+            "assignment_limit",
+            "the service reached its limit for checking combinations of dependency upgrades",
+        ),
+        (
+            "parent_evidence_incomplete",
+            "lacked evidence for some upgrades to requesting packages",
+        ),
+        (
+            "parent_exact_lookup_limit",
+            "the service reached its limit for looking up metadata for packages that depend on this dependency",
+        ),
     ] {
         let mut value = remediation_report();
         value["remediation"]["status"] = "limited".into();
         value["remediation"]["limits"]["reasons"] = json!([cause]);
         let text = human_report(&value);
         let shared = prose(text.split_once("planning limit:").expect("shared limit").1);
-        assert!(
-            (cause == "assignment_limit"
-                || shared.contains("packages that depend on this dependency")),
-            "{cause}: {shared}"
-        );
         assert!(
             shared.contains(detail) && !shared.contains(cause),
             "{cause}: {shared}"
