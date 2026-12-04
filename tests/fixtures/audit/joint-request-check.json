@@ -1,0 +1,25 @@
+{
+  "owner": { "name": "parent", "version": "2.1.0" },
+  "path": "package-lock.json",
+  "dependency_name": "alias",
+  "target": { "registry": "npm", "name": "demo", "version": "1.1.1" },
+  "result": "matched",
+  "clauses": [
+    {
+      "request": {
+        "owner": { "name": "parent", "version": "2.1.0" },
+        "owner_role": "third_party",
+        "dependency_name": "alias",
+        "path": "package-lock.json",
+        "kind": "dependency",
+        "requested_requirement": "^1.1.0",
+        "requirement_status": "recorded",
+        "basis": "exact_parent"
+      },
+      "binding": "bound",
+      "declaration_capture": "complete",
+      "participation": { "status": "required" },
+      "effective_membership": { "status": "matched", "strength": "required" }
+    }
+  ]
+}

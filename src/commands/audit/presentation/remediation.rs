@@ -8,6 +8,7 @@ use crate::commands::audit::view::remediation::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+mod joint;
 mod reasons;
 pub(in crate::commands::audit) mod terminal;
 pub(in crate::commands::audit) use reasons::ReasonDetail;
@@ -71,6 +72,9 @@ pub(in crate::commands::audit) struct Plan {
     pub changes: Vec<Change>,
     /// Common change paths not already expressed by the displayed finding context.
     pub files: BTreeSet<String>,
+    /// Checked replacement requirements for this joint action.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub checked_together: Vec<String>,
     /// Recorded requests needed to understand the changes.
     pub context: Vec<String>,
     /// Reported addressed and remaining advisory impact.
@@ -155,7 +159,11 @@ impl Plan {
         if let Some(message) = super::search::retention(r) {
             limitations.push(message);
         }
-        let checks = checks(r, false);
+        let mut checks = checks(r, false);
+        let joint_proofs = joint::proofs(r);
+        if detail == ReasonDetail::Evidence {
+            checks.extend(joint::details(r));
+        }
         let mut installer_note_pending = true;
         let changes = r
             .changes
@@ -169,7 +177,7 @@ impl Plan {
                     planning_known,
                     supported,
                     common.is_none(),
-                    detail,
+                    reasons::explain(c, r, detail, &joint_proofs),
                 );
                 let branches = added_branches(c);
                 change.details.extend(super::added::change_lines(branches));
@@ -194,6 +202,7 @@ impl Plan {
             .then(|| outcome(r, planning_known, has_details)),
             changes,
             files,
+            checked_together: joint::lines(&joint_proofs),
             context: recorded_requests(r),
             impact: impact(r, addressed_display(r, supported, context)),
             constraints,
@@ -216,6 +225,7 @@ impl Plan {
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
             sentences.push(changes);
         }
+        sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
         let mut target_warnings = action_target_warnings(r).peekable();
         let target_caveat = target_warnings.peek().is_some()
@@ -459,7 +469,7 @@ fn change(
     planning_known: bool,
     supported: bool,
     show_files: bool,
-    detail: ReasonDetail,
+    reasons: Vec<reasons::Explanation>,
 ) -> Change {
     let data = &c.data;
     let known = planning_known
@@ -523,7 +533,7 @@ fn change(
         summary: format!("{action} {version_change}{partial}"),
         details,
         files,
-        reasons: reasons::explain(c, r, detail),
+        reasons,
     }
 }
 

@@ -890,8 +890,9 @@ established by the presence of license checks, offline replay or remediation.
 ## Public schema publication
 
 Native audit v3 and lifecycle response schemas are published in the public
-OpenAPI. Remediation recommendation/blocker definitions remain partial stubs,
-and some qualified mismatch/remediation extensions are not fully described there.
+OpenAPI, including the source-local request checks on recommendations.
+Some recommendation, blocker and qualified mismatch fields remain partially
+described.
 Do not infer generated-client discovery from an outer type's presence. Before a
 contract-dependent change, verify the actual emitted fields and public schema at
 their owning boundaries; keep this qualification distinct from runtime support.
@@ -901,6 +902,24 @@ vulnerable coordinates from that report, ranking exact names and substrings
 before spelling distance with deterministic coordinate ties. Suggestions never
 select a component automatically; matching still requires the exact coordinate.
 
+### Checked requests in joint upgrades
+
+When the service checks a requirement from one proposed release against
+another proposed release, audit can show the checked range beside the changes.
+For example, `Checked together: parent@2.1.0 requires alias ^1.1.0 and
+npm:demo@1.1.1 matches [package-lock.json].` The authored alias comes from the
+request and the checked version names the canonical dependency.
+
+Scan requires a matched check, a recorded requirement from the replacement
+requester, complete declarations, an established binding, required
+participation and a matched required range. The requester release and target
+must be distinct proposed changes covering the recorded file. The line applies
+to that requirement and file. Other blockers or search limits can still qualify
+the option. Details name material limitations where the service could not
+establish a check. A checked effect that already names the same replacement
+request can share the new line while retaining the distinct original request
+evidence. The [JSON contract](json-output.md#checked-requests-in-recommendations)
+describes the retained facts and replay behavior.
 
 ### Explaining incomplete upgrade searches
 

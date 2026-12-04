@@ -90,12 +90,11 @@ pub(crate) struct AddedDependencyWitness {
 impl Detail {
     fn valid(&self) -> bool {
         match self {
-            Self::Unavailable(d) => !d.reasons.is_empty() && witness_valid(&d.witness),
+            Self::Unavailable(d) => !d.reasons.is_empty(),
             Self::Stopped(d) => {
                 d.used.is_some() == d.allowed.is_some()
                     && d.witness.coordinate.is_some()
                     && d.witness.budget_scope.is_some()
-                    && witness_valid(&d.witness)
             }
             Self::AddedDependency(_) | Self::Unrecognized { .. } => true,
         }
@@ -155,13 +154,3 @@ impl Serialize for Detail {
 
 #[cfg(test)]
 mod tests;
-
-fn witness_valid(w: &SearchWitness) -> bool {
-    w.request_checks
-        .iter()
-        .flatten()
-        .flat_map(|c| &c.clauses)
-        .all(|c| {
-            c.effective_membership.reason.is_some() || c.effective_membership.strength.is_some()
-        })
-}

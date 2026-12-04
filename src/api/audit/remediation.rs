@@ -9,6 +9,8 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 pub(crate) mod added;
 /// Checked reason DTOs used by recommendation changes.
 pub(crate) mod reasons;
+/// Source-local requirements checked against a specific target.
+pub(crate) mod request_checks;
 /// Typed search evidence consumed from recommendation details.
 pub(crate) mod search;
 /// The wire reason type attached to a recommendation change.
@@ -35,6 +37,13 @@ pub(crate) struct Recommendation {
     pub changes: Vec<Change>,
     pub blockers: Vec<Blocker>,
     pub checks: Checks,
+    /// Requirements checked for this recommendation. Older reports can omit them.
+    #[serde(
+        default,
+        deserialize_with = "request_checks::decode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub request_checks: Option<Vec<request_checks::RequestCheck>>,
     pub addressed_finding_refs: Vec<usize>,
     pub remaining_finding_refs: Vec<usize>,
     #[serde(
@@ -146,7 +155,7 @@ pub(crate) struct Blocker {
     pub other_target_versions: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Owner {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
