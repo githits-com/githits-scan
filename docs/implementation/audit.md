@@ -906,8 +906,8 @@ select a component automatically; matching still requires the exact coordinate.
 
 When the service checks a requirement from one proposed release against
 another proposed release, audit can show the checked range beside the changes.
-For example, `Checked together: parent@2.1.0 requires alias ^1.1.0 and
-npm:demo@1.1.1 matches [package-lock.json].` The authored alias comes from the
+For example, `Checked together: parent@2.1.0 requires alias ^1.1.0, which
+npm:demo@1.1.1 satisfies [package-lock.json].` The authored alias comes from the
 request and the checked version names the canonical dependency.
 
 Scan requires a matched check, a recorded third-party requirement from the

@@ -29,7 +29,7 @@ impl Proof<'_> {
             .or(self.check.dependency_name.as_deref())
             .unwrap_or(&self.check.target.name);
         format!(
-            "Checked together: {} requires {} {} and {} matches [{}].",
+            "Checked together: {} requires {} {}, which {} satisfies [{}].",
             owner(
                 &self.request.owner.name,
                 self.request.owner.version.as_deref()

@@ -66,7 +66,7 @@ fn audit_joint_request_check_preserves_facts_and_replays_the_checked_range() {
     );
     assert_eq!(saved.status.code(), Some(1), "{}", stderr(&saved));
     let document: Value = serde_json::from_slice(&saved.stdout).expect("presentation JSON");
-    let proof = "Checked together: parent@2.1.0 requires alias ^1.1.0 and npm:demo@1.1.1 matches [package-lock.json].";
+    let proof = "Checked together: parent@2.1.0 requires alias ^1.1.0, which npm:demo@1.1.1 satisfies [package-lock.json].";
     let recommendation = &document["remediation"]["recommendations"][0];
     assert_eq!(document["schema_version"], 1);
     assert_eq!(recommendation["checked_together"], json!([proof]));
