@@ -217,6 +217,7 @@ impl Plan {
                 );
             lines.extend(evidence.map(|line| format!("{evidence_indent}{line}")));
         }
+        lines.extend(self.checked_together.iter().cloned());
         if !qualification.suggested() || !self.constraints.is_empty() {
             return lines;
         }

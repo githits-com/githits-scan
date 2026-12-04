@@ -1,5 +1,5 @@
 //! Checked effects and supporting evidence at their owning change.
-use super::{owner, request_requirement, safe};
+use super::{joint::Proof, owner, request_requirement, safe};
 use crate::api::audit::remediation::reasons::Request;
 use crate::commands::audit::view::remediation::{Change, Finding, Record, reasons::Reason};
 use serde::Serialize;
@@ -23,13 +23,18 @@ pub(in crate::commands::audit) struct Explanation {
     pub evidence: Vec<String>,
 }
 
-pub(super) fn explain(change: &Change, record: &Record, detail: ReasonDetail) -> Vec<Explanation> {
+pub(super) fn explain(
+    change: &Change,
+    record: &Record,
+    detail: ReasonDetail,
+    proofs: &[Proof<'_>],
+) -> Vec<Explanation> {
     let mut seen = BTreeSet::new();
     change
         .reasons
         .iter()
         .flatten()
-        .filter_map(|r| explanation(r, change, record, detail))
+        .filter_map(|r| explanation(r, change, record, detail, proofs))
         .filter(|r| seen.insert((r.summary.clone(), r.evidence.clone())))
         .collect()
 }
@@ -39,6 +44,7 @@ fn explanation(
     change: &Change,
     record: &Record,
     detail: ReasonDetail,
+    proofs: &[Proof<'_>],
 ) -> Option<Explanation> {
     let mut requests = Vec::new();
     let summary = match reason {
@@ -62,16 +68,22 @@ fn explanation(
             replacement_requests,
         } => {
             requests.extend(evidence("original request", original_requests, detail));
-            requests.extend(evidence(
-                "replacement request",
-                replacement_requests,
-                detail,
-            ));
-            format!(
-                "why: accepts {}, which the current requested range excludes{}",
-                safe(&dependency.to_string()),
-                file(path, change)
-            )
+            let covered = |request: &Request| {
+                proofs
+                    .iter()
+                    .any(|proof| proof.covers(dependency, path, request))
+            };
+            let remaining = replacement_requests
+                .iter()
+                .filter(|request| !covered(request));
+            let target = safe(&dependency.to_string());
+            let source = file(path, change);
+            if !replacement_requests.is_empty() && replacement_requests.iter().all(covered) {
+                format!("why: the current requested range excludes {target}{source}")
+            } else {
+                requests.extend(evidence("replacement request", remaining, detail));
+                format!("why: accepts {target}, which the current requested range excludes{source}")
+            }
         }
         Reason::Removes {
             dependency,
@@ -110,12 +122,16 @@ fn file(path: &str, change: &Change) -> String {
         format!(" [{}]", safe(path))
     }
 }
-fn evidence(label: &str, requests: &[Request], detail: ReasonDetail) -> Vec<String> {
+fn evidence<'a>(
+    label: &str,
+    requests: impl IntoIterator<Item = &'a Request>,
+    detail: ReasonDetail,
+) -> Vec<String> {
     if detail != ReasonDetail::Evidence {
         return Vec::new();
     }
     requests
-        .iter()
+        .into_iter()
         .map(|request| {
             format!(
                 "{label}: {} {} [{}]",

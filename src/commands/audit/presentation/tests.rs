@@ -850,4 +850,5 @@ fn repeated_limit_explanations_keep_first_appearance_and_all_raw_codes() {
     assert_eq!(document["audit"]["remediation"]["limits"]["reasons"], codes);
 }
 
+mod joint;
 mod search;

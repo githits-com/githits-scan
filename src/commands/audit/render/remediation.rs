@@ -94,6 +94,7 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
         }
     }
     file_list("Change in", &plan.files, "    ", out)?;
+    lines(&plan.checked_together, "    ", out)?;
     lines(&plan.context, "    ", out)?;
     lines(&plan.impact, "    ", out)?;
     for constraint in &plan.constraints {

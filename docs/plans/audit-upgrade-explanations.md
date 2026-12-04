@@ -14,6 +14,11 @@ a selected action's requirements, distinct search limits, and a representative
 labeled example. Saved analyses replay through the same presentation paths.
 [Audit presentation contract](../implementation/audit.md#explaining-incomplete-upgrade-searches)
 
+Scan retains selected recommendation checks in facts and saved analyses.
+Joint guidance shows the checked replacement requirement for the proposed
+releases and file.
+[Joint upgrade evidence](../implementation/audit.md#checked-requests-in-joint-upgrades)
+
 ## Service evidence and release qualification
 
 The service owns the facts that explain which check could not be completed.
