@@ -129,6 +129,14 @@ fn audit_joint_request_check_keeps_distinct_ranges_and_paths() {
 #[test]
 fn audit_joint_request_check_explains_incomplete_comparison_with_its_source() {
     let mut report = joint_report();
+    let record = &mut report["remediation"]["recommendations"][0];
+    record["checks"]["deprecated_target"] = json!(false);
+    record["changes"][1]["deprecated_target"] = json!(false);
+    let initial = serde_json::to_value(Document::new(&project(&report))).expect("presentation");
+    assert_eq!(
+        initial["remediation"]["recommendations"][0]["details_recommended"],
+        false
+    );
     let check = &mut report["remediation"]["recommendations"][0]["request_checks"][0];
     check["result"] = json!("unchecked");
     let clause = &mut check["clauses"][0];
@@ -138,10 +146,19 @@ fn audit_joint_request_check_explains_incomplete_comparison_with_its_source() {
     clause["effective_membership"] = json!({
         "status":"unchecked", "reason":"request_binding_not_established",
     });
-    let plan = plan(&project(&report));
+    let checks = &mut report["remediation"]["recommendations"][0]["request_checks"];
+    let duplicate = checks[0].clone();
+    checks.as_array_mut().expect("checks").push(duplicate);
+    let view = project(&report);
+    let plan = plan(&view);
     assert_eq!(plan.checked_together, Vec::<String>::new());
     let details = plan.checks.join("\n");
-    assert!(details.contains("npm:demo@1.1.1 [package-lock.json]"));
+    assert_eq!(
+        details
+            .matches("npm:demo@1.1.1 [package-lock.json]")
+            .count(),
+        1
+    );
     assert!(details.contains("parent@2.1.0 requires alias ^1.1.0 [package-lock.json]"));
     assert_eq!(
         details
@@ -152,4 +169,55 @@ fn audit_joint_request_check_explains_incomplete_comparison_with_its_source() {
     assert!(details.contains("conditional request"));
     assert!(details.contains("dependency declarations for this request are incomplete"));
     assert!(!details.contains("request_binding_not_established"));
+    let document = serde_json::to_value(Document::new(&view)).expect("presentation");
+    assert_eq!(
+        document["remediation"]["recommendations"][0]["details_recommended"],
+        true
+    );
+    assert_eq!(
+        document["audit"]["remediation"]["recommendations"][0]["request_checks"],
+        report["remediation"]["recommendations"][0]["request_checks"]
+    );
+}
+
+#[test]
+fn audit_joint_request_check_uses_check_name_then_canonical_name_when_request_unnamed() {
+    let mut report = joint_report();
+    report["remediation"]["recommendations"][0]["request_checks"][0]["clauses"][0]["request"]
+        .as_object_mut()
+        .expect("request")
+        .remove("dependency_name");
+    let view = project(&report);
+    assert!(plan(&view).checked_together[0].contains("requires alias ^1.1.0"));
+    report["remediation"]["recommendations"][0]["request_checks"][0]["dependency_name"] =
+        Value::Null;
+    assert!(plan(&project(&report)).checked_together[0].contains("requires demo ^1.1.0"));
+}
+
+#[test]
+fn audit_joint_request_check_only_collapses_matching_replacement_evidence() {
+    let mut report = joint_report();
+    let reasons: Vec<Value> = serde_json::from_slice(include_bytes!(
+        "../../../../../tests/fixtures/audit/change-reasons.json"
+    ))
+    .expect("reasons");
+    let mut reason = reasons[1].clone();
+    let mut distinct = reason["replacement_requests"][0].clone();
+    distinct["requested_requirement"] = json!("~1.1.1");
+    reason["replacement_requests"]
+        .as_array_mut()
+        .expect("requests")
+        .push(distinct);
+    report["remediation"]["recommendations"][0]["changes"][1]["reasons"] = json!([reason]);
+    let plan = plan(&project(&report));
+    let explanation = &plan.changes[1].reasons[0];
+    assert!(explanation.summary.contains("accepts npm:demo@1.1.1"));
+    assert_eq!(plan.checked_together.len(), 1);
+    assert_eq!(
+        explanation.evidence,
+        [
+            "original request: parent@2.0.0 requires alias <1.1 [package-lock.json]",
+            "replacement request: parent@2.1.0 requires alias ~1.1.1 [package-lock.json]",
+        ]
+    );
 }

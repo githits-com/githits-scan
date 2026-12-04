@@ -125,6 +125,7 @@ pub(super) fn lines(proofs: &[Proof<'_>]) -> Vec<String> {
 
 pub(super) fn details(record: &Record) -> Vec<String> {
     let mut lines = Vec::new();
+    let mut seen = BTreeSet::new();
     for check in record.request_checks.iter().flatten() {
         let mut clauses = check
             .clauses
@@ -134,13 +135,16 @@ pub(super) fn details(record: &Record) -> Vec<String> {
         if check.result == "matched" && clauses.peek().is_none() {
             continue;
         }
-        lines.push(format!(
+        let mut block = vec![format!(
             "Dependency check for {} [{}]: {}.",
             safe(&check.target.to_string()),
             safe(&check.path),
             search::request_check_result(&check.result),
-        ));
-        lines.extend(clauses.map(|clause| qualified_clause_line(clause, &check.target)));
+        )];
+        block.extend(clauses.map(|clause| qualified_clause_line(clause, &check.target)));
+        if seen.insert(block.clone()) {
+            lines.extend(block);
+        }
     }
     lines
 }

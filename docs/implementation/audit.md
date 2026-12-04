@@ -910,10 +910,13 @@ For example, `Checked together: parent@2.1.0 requires alias ^1.1.0 and
 npm:demo@1.1.1 matches [package-lock.json].` The authored alias comes from the
 request and the checked version names the canonical dependency.
 
-Scan requires a matched check, a recorded requirement from the replacement
-requester, complete declarations, an established binding, required
-participation and a matched required range. The requester release and target
-must be distinct proposed changes covering the recorded file. The line applies
+Scan requires a matched check, a recorded third-party requirement from the
+exact replacement requester release (`exact_parent`), complete declarations,
+an established binding, required participation and a matched effective
+required range. The requester release and target
+must be distinct proposed changes covering the recorded file. If the requester
+name and version match changes from multiple registries in that file, Scan
+cannot attribute the check to a single release. The line applies
 to that requirement and file. Other blockers or search limits can still qualify
 the option. Details name material limitations where the service could not
 establish a check. A checked effect that already names the same replacement

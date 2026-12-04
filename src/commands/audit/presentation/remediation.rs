@@ -64,6 +64,8 @@ pub(in crate::commands::audit) struct Plan {
     qualification: Qualification,
     #[serde(skip)]
     clear_project_edit: bool,
+    #[serde(skip)]
+    has_request_limits: bool,
     /// Shared title for joint changes; a single change carries its own qualification.
     pub heading: Option<String>,
     /// Separate outcome explanation when the title cannot express it.
@@ -161,9 +163,9 @@ impl Plan {
         }
         let mut checks = checks(r, false);
         let joint_proofs = joint::proofs(r);
-        if detail == ReasonDetail::Evidence {
-            checks.extend(joint::details(r));
-        }
+        let request_limits = joint::details(r);
+        let has_request_limits = !request_limits.is_empty();
+        checks.extend(request_limits);
         let mut installer_note_pending = true;
         let changes = r
             .changes
@@ -196,6 +198,7 @@ impl Plan {
         Self {
             qualification,
             clear_project_edit,
+            has_request_limits,
             heading: heading(r, supported),
             outcome: (!matches!(r.outcome.as_str(), "proposed" | "partial")
                 || r.changes.is_empty())
@@ -247,6 +250,7 @@ impl Plan {
             || has_remaining_findings
             || (issue.is_some() && !clear_edit)
             || target_caveat
+            || self.has_request_limits
             || addition.is_some();
         sentences.extend(target_warnings.map(|label| format!("Includes a {label} target")));
         if clear_edit {

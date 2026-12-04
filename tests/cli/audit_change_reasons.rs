@@ -128,7 +128,13 @@ fn audit_joint_request_check_does_not_hide_blockers_or_search_limits() {
                 .expect("blocker")
         ]);
     let check = joint_request_check();
-    record["request_checks"] = json!([check]);
+    let mut unchecked = check.clone();
+    unchecked["result"] = json!("unchecked");
+    unchecked["clauses"][0]["binding"] = json!("possible");
+    unchecked["clauses"][0]["effective_membership"] = json!({
+        "status":"unchecked", "reason":"request_binding_not_established",
+    });
+    record["request_checks"] = json!([check, unchecked]);
     let output = execute_report(&input, &["--quiet", "--no-color"]);
     assert_eq!(output.status.code(), Some(1));
     let text = prose(&stdout(&output));
@@ -141,6 +147,9 @@ fn audit_joint_request_check_does_not_hide_blockers_or_search_limits() {
     ] {
         assert!(text.contains(expected), "{expected}: {text}");
     }
+    let detailed = prose(&human_report(&input));
+    assert!(detailed.contains("Dependency check for npm:demo@1.1.1 [package-lock.json]"));
+    assert!(detailed.contains("could not establish which dependency this requirement applies to"));
 }
 
 #[test]
