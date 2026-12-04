@@ -94,16 +94,27 @@ fn server(bytes: &[u8]) -> ScriptedServer {
 }
 
 fn raw_server(bytes: &[u8]) -> ScriptedServer {
-    let mut terminal = snapshot("succeeded", "succeeded", 1);
-    terminal["kind"] = "audit".into();
-    terminal["format"] = "json".into();
-    let mut progress = snapshot("running", "assessing", 0);
-    progress["kind"] = "audit".into();
-    progress["format"] = "json".into();
-    progress["counts"] = serde_json::json!({"assessments_done":0,"assessments_total":2});
+    let audit_snapshot = |state, phase, revision| {
+        let mut job = snapshot(state, phase, revision);
+        job["kind"] = "audit".into();
+        job["format"] = "json".into();
+        job
+    };
+    let mut assessing = audit_snapshot("running", "assessing", 0);
+    assessing["counts"] = serde_json::json!({"assessments_done": 0, "assessments_total": 2});
+    let mut remediating = audit_snapshot("running", "remediating", 1);
+    remediating["counts"] = serde_json::json!({
+        "assessments_done": 2,
+        "assessments_total": 2,
+        "coordinates_done": 2,
+        "coordinates_total": 2,
+    });
+    let mut rendering = audit_snapshot("running", "rendering", 2);
+    rendering["counts"] = remediating["counts"].clone();
+    let terminal = audit_snapshot("succeeded", "succeeded", 3);
     ScriptedServer::respond_with(vec![
         accept_response(),
-        events_response(&[progress, terminal]),
+        events_response(&[assessing, remediating, rendering, terminal]),
         response(
             "200 OK",
             &[
@@ -225,9 +236,15 @@ fn audit_binary_human_report_preserves_all_categories_attribution_and_progress()
         );
     }
     let err = stderr(&output);
-    assert!(err.contains("assessing advisories for 2 packages"), "{err}");
-    assert!(!err.contains("assessing audit evidence: 0 / 2 assessments"));
-    assert!(err.contains("audit report ready; downloading..."));
+    assert!(
+        err.contains(concat!(
+            "assessing advisories for 2 packages\n",
+            "checking remediation options...\n",
+            "rendering audit report...\n",
+            "audit report ready; downloading...\n",
+        )),
+        "{err}"
+    );
     assert!(!err.contains("SBOM ready"));
     assert!(!output.stdout.contains(&0x1b));
     assert_eq!(s.requests().len(), 3);
@@ -246,7 +263,7 @@ fn audit_binary_clean_report_and_compact_json_have_correct_streams_and_exits() {
             assert_eq!(result["summary"]["dependencies"], 2);
             assert_eq!(result["incomplete"], false);
             assert!(result.get("inputs").is_none() && result.get("occurrences").is_none());
-            assert!(!stderr(&output).contains("assessing"));
+            assert!(output.stderr.is_empty(), "{}", stderr(&output));
         } else {
             assert!(stdout(&output).starts_with("No audit findings in available evidence"));
         }

@@ -156,6 +156,7 @@ fn snapshot(progress: &Progress, audit: bool, out: &mut dyn Write) -> std::io::R
                 out,
             )?;
         }
+        Phase::Remediating => write!(out, "checking remediation options...")?,
         Phase::Unknown => write!(out, "analysis in progress...")?,
         Phase::Rendering => write!(
             out,

@@ -99,6 +99,13 @@ fn invalid_snapshot_semantics_fail_closed_without_raw_diagnostics() {
 }
 
 #[test]
+fn remediating_phase_has_a_distinct_public_name() {
+    let phase: Phase = serde_json::from_str(r#""remediating""#).expect("phase");
+    assert_eq!(phase, Phase::Remediating);
+    assert_eq!(phase.as_str(), "remediating");
+}
+
+#[test]
 fn unfamiliar_sbom_phase_is_display_only_and_terminal_state_still_controls_completion() {
     let value = snapshot("succeeded", "future_phase", 1);
     let parsed = parse(&value, "1", None).expect("open phase");
