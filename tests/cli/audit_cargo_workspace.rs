@@ -111,6 +111,15 @@ fn cargo_issue(cases: &Value, key: &str) -> Value {
     branch
 }
 
+fn outstanding_pin(report: &mut Value, pin_check: &Value) {
+    let r = report.pointer_mut(REC).expect("recommendation");
+    r["checks"]["requirements"] = "blocked".into();
+    let mut blocker = pin_check["clauses"][0]["request"].clone();
+    blocker["reason"] = "project_request_change".into();
+    blocker["context"] = json!({});
+    r["blockers"] = json!([blocker]);
+}
+
 #[test]
 fn audit_cargo_workspace_success_locates_pin_and_checked_lock_addition() {
     let cases = controls();
@@ -215,12 +224,7 @@ fn audit_cargo_workspace_refuted_addition_retains_exact_advisory() {
 fn audit_cargo_workspace_limited_edit_keeps_target_and_names_source_patch() {
     let cases = controls();
     let mut saved = archive("1.1.0");
-    let r = saved.pointer_mut(REC).expect("recommendation");
-    r["checks"]["requirements"] = "blocked".into();
-    let mut blocker = cases["pin_check"]["clauses"][0]["request"].clone();
-    blocker["reason"] = "project_request_change".into();
-    blocker["context"] = json!({});
-    r["blockers"] = json!([blocker]);
+    outstanding_pin(&mut saved, &cases["pin_check"]);
     search_evidence(&mut saved, "1.1.0", &cargo_issue(&cases, "patch"));
     check_human(
         &saved,
@@ -239,6 +243,33 @@ fn audit_cargo_workspace_limited_edit_keeps_target_and_names_source_patch() {
             "CARGO_SOURCE_POLICY_INPUT_PRESENT",
         ],
     );
+}
+
+#[test]
+fn audit_cargo_workspace_unchecked_addition_keeps_member_pin_edit_conditional() {
+    // Both results can be carried by a schema 3 archive. An unchecked Cargo
+    // addition must qualify the candidate even when its only blocker is a pin.
+    let cases = controls();
+    let mut branch = cases["addition"].clone();
+    branch["coordinates"][0]["advisory_status"] = "unknown".into();
+    let mut saved = proposed("1.1.0", branch, cases["pin_check"].clone());
+    outstanding_pin(&mut saved, &cases["pin_check"]);
+    let output = replay(&saved, &["--presentation-json"]);
+    let presentation: Value = serde_json::from_slice(&output.stdout).expect("presentation");
+    let summary = presentation["remediation"]["recommendations"][0]["compact_summary"]
+        .as_str()
+        .expect("compact summary");
+    assert!(
+        summary.contains("Applying the proposal requires updating"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains(
+            "Advisory check for crates:accelerator@1.0.0 could not determine which advisories apply"
+        ),
+        "{summary}"
+    );
+    assert!(!summary.contains("Update version constraint"), "{summary}");
 }
 
 #[test]
