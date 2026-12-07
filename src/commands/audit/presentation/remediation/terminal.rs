@@ -86,7 +86,11 @@ impl Plan {
             .flatten();
         let explains_unbound = declaration.is_some();
         if !show_wider_search || !(show_aggregate || unbound) {
-            return (Vec::new(), declaration, explains_unbound);
+            return (
+                self.cargo_stop.iter().cloned().collect(),
+                declaration,
+                explains_unbound,
+            );
         }
         let mut lines: Vec<_> = record
             .limitations
@@ -107,8 +111,12 @@ impl Plan {
             Some(declaration) => {
                 lines.push(format!("Upgrade search example — {declaration}"));
             }
-            None => lines.extend(self.wider_search_example(record, report_limits)),
+            None if self.cargo_stop.is_none() => {
+                lines.extend(self.wider_search_example(record, report_limits));
+            }
+            None => {}
         }
+        lines.extend(self.cargo_stop.iter().cloned());
         if limited && lines.is_empty() && !explains_unbound {
             lines.push("The service could not finish checking upgrades to requesting packages and supplied no reason for the stop.".into());
         }
@@ -210,9 +218,11 @@ impl Plan {
                         .iter()
                         .map(|reason| sentence(capitalize(reason.summary.clone()))),
                 )
+                .chain(change.cargo.iter().cloned())
                 .chain(
                     added_branches(supplied)
                         .iter()
+                        .filter(|branch| !added::cargo_project_branch(branch))
                         .flat_map(added::problem_lines),
                 );
             lines.extend(evidence.map(|line| format!("{evidence_indent}{line}")));

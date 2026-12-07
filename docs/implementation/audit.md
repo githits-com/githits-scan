@@ -332,6 +332,24 @@ recorded project constraint edit with otherwise supported evidence names the
 dependency, manifest and current range directly. The details flag gives the
 consumer a signal to link to the full blocks for qualified or unclear guidance.
 Detailed guidance retains any potential benefit reported for a candidate.
+
+For Cargo workspace changes, the service's project-resolution additions name the
+exact releases entering the audited dependency groups in the workspace lock.
+Default and detailed output show those versions and their advisory results.
+Details also show the recorded declaration's authored name, requirement and
+scope. When the recommendation supports an exact member pin edit, its original
+request check supplies the manifest, dependency name and current pin. The
+recommendation supplies the replacement version. The original pin can conflict
+with the replacement before the edit is applied.
+
+Search evidence for a blocked or interrupted Cargo replay names the candidate
+and affected source. An affected new release or an affected release retained by
+another requester remains visible with the reason it prevents the edit. A stop
+can coexist with an independently supported candidate and an outstanding member
+pin. Advisory checks completed independently of the replay retain their own
+results. Scan takes the selected groups and the decision about an edit from the
+service.
+
 The same model qualifies concise upgrades and detailed guidance. Checked
 effects, supporting requests and search evidence remain in the full blocks.
 The default layout assigns related finding context to the first displayed

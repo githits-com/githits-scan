@@ -131,6 +131,14 @@ pub(crate) struct Change {
     pub added_dependencies: Option<Vec<added::Branch>>,
 }
 
+impl Change {
+    /// Match the exact release proposed by this change.
+    pub(crate) fn matches_target(&self, coordinate: &Coordinate) -> bool {
+        (&self.registry, &self.name, &self.target_version)
+            == (&coordinate.registry, &coordinate.name, &coordinate.version)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Blocker {
     #[serde(flatten, skip_serializing)]

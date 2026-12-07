@@ -119,6 +119,28 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
         .map(|(_, text)| text.into_owned())
 }
 
+pub(super) fn cargo_edit_obstacle(record: &Record) -> Option<String> {
+    record.search_details.iter().flatten().find_map(|detail| {
+        let Detail::AddedDependency(detail) = detail else {
+            return None;
+        };
+        let candidate = detail.witness.coordinate.as_ref()?;
+        (super::added::cargo_project_branch(&detail.branch)
+            && detail
+                .branch
+                .issues
+                .iter()
+                .any(|issue| issue.operation == "cargo_project")
+            && record.changes.iter().any(|change| {
+                let change = &change.data;
+                change.matches_target(candidate)
+                    && change.paths.contains(&detail.witness.source.path)
+            }))
+        .then(|| super::added::compact_search(detail))
+        .flatten()
+    })
+}
+
 // Prefer a check of the displayed release and the same recorded blocker. A
 // package name alone could match a different version, requester or lockfile.
 fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String> {
@@ -134,12 +156,10 @@ fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String>
         .iter()
         .flatten()
         .filter(|check| {
-            record.changes.iter().any(|change| {
-                let change = &change.data;
-                check.target.registry == change.registry
-                    && check.target.name == change.name
-                    && check.target.version == change.target_version
-            })
+            record
+                .changes
+                .iter()
+                .any(|change| change.data.matches_target(&check.target))
         })
         .flat_map(|check| check.clauses.iter().map(|clause| (&check.target, clause)))
         .filter(|(_, clause)| identifies_blocker(record, &clause.request))
