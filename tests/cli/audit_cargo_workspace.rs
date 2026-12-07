@@ -136,6 +136,47 @@ fn audit_cargo_workspace_success_locates_pin_and_checked_lock_addition() {
 }
 
 #[test]
+fn audit_cargo_workspace_displays_each_production_lock_addition() {
+    let cases = controls();
+    let mut saved = proposed(
+        "1.1.0",
+        cases["addition"].clone(),
+        cases["pin_check"].clone(),
+    );
+    // The production time upgrade supplied three independent additions. Replay
+    // their fields together to verify compact output keeps every exact release.
+    let branches = [
+        ("deranged", "0.5.9", "^0.5.2"),
+        ("num-conv", "0.2.2", "^0.2.0"),
+        ("time-core", "0.1.8", "=0.1.8"),
+    ]
+    .map(|(name, version, requirement)| {
+        let mut branch = cases["addition"].clone();
+        branch["name"] = name.into();
+        branch["authored_name"] = name.into();
+        branch["requested_requirement"] = requirement.into();
+        branch["selected_version"] = version.into();
+        branch["coordinates"][0]["name"] = name.into();
+        branch["coordinates"][0]["version"] = version.into();
+        branch
+    });
+    saved.pointer_mut(REC).expect("recommendation")["changes"][0]["added_dependencies"] =
+        Value::Array(Vec::from(branches));
+    check_human(
+        &saved,
+        &[
+            "adds deranged 0.5.9 to the audited dependencies in Cargo.lock",
+            "No affecting advisory was found for deranged 0.5.9",
+            "adds num-conv 0.2.2 to the audited dependencies in Cargo.lock",
+            "No affecting advisory was found for num-conv 0.2.2",
+            "adds time-core 0.1.8 to the audited dependencies in Cargo.lock",
+            "No affecting advisory was found for time-core 0.1.8",
+        ],
+        &["as a new dependency", "cannot explain the selection basis"],
+    );
+}
+
+#[test]
 fn audit_cargo_workspace_refuted_addition_retains_exact_advisory() {
     let cases = controls();
     let mut branch = cases["addition"].clone();
