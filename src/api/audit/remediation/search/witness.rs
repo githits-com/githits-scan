@@ -2,8 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::super::Owner;
-use super::super::reasons::Request;
+use super::super::{
+    reasons::Request,
+    request_checks::{self, RequestCheck},
+};
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional, present_nullable};
 
 /// The consumed portion of a whole-search witness.
@@ -82,7 +84,7 @@ pub(crate) struct SearchWitness {
     /// Request-level checks associated with this witness, when supplied.
     #[serde(
         default,
-        deserialize_with = "optional",
+        deserialize_with = "request_checks::decode",
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) request_checks: Option<Vec<RequestCheck>>,
@@ -216,75 +218,6 @@ pub(crate) struct Condition {
     /// The condition expression, which may be explicitly unavailable.
     #[serde(deserialize_with = "nullable")]
     pub(crate) expression: Option<String>,
-}
-
-/// A requirement check for one recorded package request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct RequestCheck {
-    /// Fields outside Scan's consumed subset.
-    #[serde(flatten, skip_serializing)]
-    pub(crate) _additional: Additional,
-    /// The package that owns the request.
-    pub(crate) owner: Owner,
-    /// The path containing the request.
-    pub(crate) path: String,
-    /// The authored dependency name, which may be explicitly unavailable.
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) dependency_name: Option<String>,
-    /// The package coordinate checked for the request.
-    pub(crate) target: Coordinate,
-    /// The check result.
-    pub(crate) result: String,
-    /// The request clauses checked for this target.
-    pub(crate) clauses: Vec<Clause>,
-}
-
-/// A clause and its membership and participation results.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct Clause {
-    /// Fields outside Scan's consumed subset.
-    #[serde(flatten, skip_serializing)]
-    pub(crate) _additional: Additional,
-    /// The request represented by this clause.
-    pub(crate) request: Request,
-    /// Membership result for the request.
-    pub(crate) effective_membership: EffectiveMembership,
-    /// Participation result for the request.
-    pub(crate) participation: Participation,
-}
-
-/// Membership evidence for a request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct EffectiveMembership {
-    /// Fields outside Scan's consumed subset.
-    #[serde(flatten, skip_serializing)]
-    pub(crate) _additional: Additional,
-    /// The membership result.
-    pub(crate) status: String,
-    /// The membership strength, when supplied.
-    #[serde(
-        default,
-        deserialize_with = "optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub(crate) strength: Option<String>,
-    /// The reason for the membership result, when supplied.
-    #[serde(
-        default,
-        deserialize_with = "optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub(crate) reason: Option<String>,
-}
-
-/// Participation evidence for a request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct Participation {
-    /// Fields outside Scan's consumed subset.
-    #[serde(flatten, skip_serializing)]
-    pub(crate) _additional: Additional,
-    /// The participation result.
-    pub(crate) status: String,
 }
 
 /// Coverage state for a dependency search.

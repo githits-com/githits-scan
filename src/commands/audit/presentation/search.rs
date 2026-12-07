@@ -5,6 +5,7 @@ use super::{
 };
 use crate::api::audit::remediation::{
     reasons::Request,
+    request_checks::Clause,
     search::{
         Detail, Unavailable,
         witness::{SearchWitness, Source},
@@ -161,7 +162,7 @@ fn identifies_blocker(record: &Record, request: &Request) -> bool {
 fn candidate_clause_example(
     detail: &Unavailable,
     target: &crate::api::audit::wire::Coordinate,
-    clause: &crate::api::audit::remediation::search::witness::Clause,
+    clause: &Clause,
 ) -> Option<String> {
     let membership = &clause.effective_membership;
     let reason = membership.reason.as_ref()?;
@@ -585,13 +586,7 @@ fn qualification(w: &SearchWitness, lines: &mut Vec<String>) {
 
 fn request_checks(w: &SearchWitness, lines: &mut Vec<String>) {
     for check in w.request_checks.iter().flatten() {
-        let result = match check.result.as_str() {
-            "matched" => "requirements match",
-            "blocked" => "requirements conflict",
-            "unchecked" => "requirements were not fully compared",
-            "preference_differs" => "dependency preferences differ",
-            _ => "Scan cannot interpret the supplied requirement check result; see JSON",
-        };
+        let result = request_check_result(&check.result);
         lines.push(format!(
             "Requirement check for {}: {result}.",
             safe(&check.target.to_string())
@@ -604,8 +599,19 @@ fn request_checks(w: &SearchWitness, lines: &mut Vec<String>) {
         );
     }
 }
-fn request_clause(
-    clause: &crate::api::audit::remediation::search::witness::Clause,
+
+pub(super) fn request_check_result(value: &str) -> &'static str {
+    match value {
+        "matched" => "requirements match",
+        "blocked" => "requirements conflict",
+        "unchecked" => "requirements were not fully compared",
+        "preference_differs" => "dependency preferences differ",
+        _ => "Scan cannot interpret the supplied requirement check result; see JSON",
+    }
+}
+
+pub(super) fn request_clause(
+    clause: &Clause,
     target: &crate::api::audit::wire::Coordinate,
 ) -> String {
     let m = &clause.effective_membership;
@@ -635,7 +641,7 @@ fn request_clause(
     )
 }
 
-fn declaration_capture(value: &str) -> Option<&'static str> {
+pub(super) fn declaration_capture(value: &str) -> Option<&'static str> {
     match value {
         "complete" => None,
         "incomplete" => Some("The dependency declarations for this request are incomplete."),

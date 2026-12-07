@@ -42,6 +42,49 @@ fn serialize_projection(bytes: &[u8]) -> serde_json::Value {
 }
 
 #[test]
+fn audit_selected_request_checks_preserve_wire_presence_and_validation() {
+    use serde_json::{Value, json};
+
+    let mut report: Value =
+        serde_json::from_slice(include_bytes!("../../../tests/fixtures/audit/graph.json"))
+            .expect("graph");
+    let witness: Value = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/audit/search-witness.json"
+    ))
+    .expect("witness");
+    let project = |input: &Value| {
+        serialize_projection(&serde_json::to_vec(input).expect("report"))["remediation"]
+            ["recommendations"][0]
+            .clone()
+    };
+    let key = "/remediation/recommendations/0/request_checks";
+    assert!(project(&report).get("request_checks").is_none());
+    report["remediation"]["recommendations"][0]["request_checks"] = json!([]);
+    assert_eq!(project(&report)["request_checks"], json!([]));
+
+    *report.pointer_mut(key).expect("checks") = witness["request_checks"].clone();
+    assert_eq!(
+        project(&report)["request_checks"],
+        witness["request_checks"]
+    );
+    let check = &mut report.pointer_mut(key).expect("checks")[0];
+    check["result"] = json!("future_result");
+    check["clauses"][0]["binding"] = json!("bound");
+    check["clauses"][0]["declaration_capture"] = json!("complete");
+    check["clauses"][0]["unused_detail"] = json!(true);
+    let projected = &project(&report)["request_checks"][0];
+    assert_eq!(projected["result"], "future_result");
+    let clause = &projected["clauses"][0];
+    assert_eq!(clause["binding"], "bound");
+    assert_eq!(clause["declaration_capture"], "complete");
+    assert!(clause.get("unused_detail").is_none());
+
+    report.pointer_mut(key).expect("checks")[0]["clauses"][0]["effective_membership"] =
+        json!({"status":"unchecked"});
+    assert!(Report::from_bytes(&serde_json::to_vec(&report).expect("report")).is_err());
+}
+
+#[test]
 fn audit_saved_wire_projection_round_trips() {
     let remediation: serde_json::Value = serde_json::from_slice(include_bytes!(
         "../../../tests/fixtures/audit/remediation.json"

@@ -41,6 +41,144 @@ fn explain(input: &Value, json: bool) -> Output {
     out
 }
 
+fn joint_request_check() -> Value {
+    serde_json::from_slice(include_bytes!("../fixtures/audit/joint-request-check.json"))
+        .expect("joint request check")
+}
+
+#[test]
+fn audit_joint_request_check_preserves_facts_and_replays_the_checked_range() {
+    let mut input = with_reasons(reasons()[1].clone(), 1);
+    let check = joint_request_check();
+    let checks = json!([check, check]);
+    input["remediation"]["recommendations"][0]["request_checks"] = checks.clone();
+    let root = repo();
+    let archive = root.path().join("analysis.json");
+    let mock = server(&serde_json::to_vec(&input).expect("report"));
+    let saved = run(
+        root.path(),
+        Some(&mock.origin()),
+        &[
+            "--presentation-json",
+            "--save-analysis",
+            archive.to_str().expect("path"),
+        ],
+    );
+    assert_eq!(saved.status.code(), Some(1), "{}", stderr(&saved));
+    let document: Value = serde_json::from_slice(&saved.stdout).expect("presentation JSON");
+    let proof = "Checked together: parent@2.1.0 requires alias ^1.1.0, which npm:demo@1.1.1 satisfies [package-lock.json].";
+    let recommendation = &document["remediation"]["recommendations"][0];
+    assert_eq!(document["schema_version"], 1);
+    assert_eq!(recommendation["checked_together"], json!([proof]));
+    assert!(
+        recommendation["compact_summary"]
+            .as_str()
+            .expect("summary")
+            .contains(proof)
+    );
+    let pointer = "/remediation/recommendations/0/request_checks";
+    assert_eq!(document["audit"]["schema_version"], 2);
+    assert_eq!(document["audit"].pointer(pointer), Some(&checks));
+    assert_eq!(mock.requests().len(), 3);
+
+    let online = execute_report(&input, &["--quiet", "--no-color"]);
+    assert_eq!(online.status.code(), Some(1));
+    let text = prose(&stdout(&online));
+    assert_eq!(text.matches(proof).count(), 1, "{text}");
+    assert!(
+        text.contains("Why: the current requested range excludes npm:demo@1.1.1"),
+        "{text}"
+    );
+    for flags in [
+        &["--no-color"][..],
+        &["--details", "--no-color"],
+        &["--explain", "npm:demo@1.0.0"],
+    ] {
+        let output = offline(&archive, flags);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let text = prose(&stdout(&output));
+        assert_eq!(text.matches(proof).count(), 1, "{text}");
+        assert!(
+            !text.contains("replacement request: parent@2.1.0 requires alias ^1.1.0"),
+            "{text}"
+        );
+    }
+    for flags in [&["--json"][..], &["--explain", "npm:demo@1.0.0", "--json"]] {
+        let output = offline(&archive, flags);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let document: Value = serde_json::from_slice(&output.stdout).expect("facts");
+        assert_eq!(document["schema_version"], 2);
+        assert_eq!(document.pointer(pointer), Some(&checks));
+    }
+}
+
+#[test]
+fn audit_joint_request_check_does_not_hide_blockers_or_search_limits() {
+    let mut input = graph();
+    let record = &mut input["remediation"]["recommendations"][0];
+    record["outcome"] = "partial".into();
+    record["checks"]["requirements"] = "blocked".into();
+    record["checks"]["parent_search"] = "limited".into();
+    record["addressed_finding_refs"] = json!([]);
+    record["remaining_finding_refs"] = json!([0]);
+    record["limitations"] = json!(["parent_candidate_limit"]);
+    record["blockers"] =
+        json!([
+            serde_json::from_slice::<Value>(include_bytes!("../fixtures/audit/blocker.json"))
+                .expect("blocker")
+        ]);
+    let check = joint_request_check();
+    let mut unchecked = check.clone();
+    unchecked["result"] = json!("unchecked");
+    unchecked["clauses"][0]["binding"] = json!("possible");
+    unchecked["clauses"][0]["effective_membership"] = json!({
+        "status":"unchecked", "reason":"request_binding_not_established",
+    });
+    record["request_checks"] = json!([check, unchecked]);
+    let output = execute_report(&input, &["--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = prose(&stdout(&output));
+    for expected in [
+        "Candidate together (partial)",
+        "Checked together: parent@2.1.0",
+        "Still unresolved",
+        "requirements unsatisfied",
+        "limit for checking",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    let detailed = prose(&human_report(&input));
+    assert!(detailed.contains("Dependency check for npm:demo@1.1.1 [package-lock.json]"));
+    assert!(detailed.contains("could not establish which dependency this requirement applies to"));
+}
+
+#[test]
+fn audit_joint_request_check_replays_older_archive_witness_without_new_clause_fields() {
+    let mut input = graph();
+    let witness: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/search-witness.json"))
+            .expect("older consumed witness");
+    let record = &mut input["remediation"]["recommendations"][0];
+    record["search_detail_status"] = "retained".into();
+    record["search_details"] = json!([{
+        "kind": "unavailable", "operation": "membership", "reasons": ["membership_unavailable"],
+        "witness": witness,
+    }]);
+    let root = repo();
+    let archive = root.path().join("analysis.json");
+    let bytes = serde_json::to_vec(&json!({
+        "format": "githits-scan-analysis", "schema_version": 2, "writer_version": "0.7.0",
+        "producer_report": input, "selected_manifests": ["package.json"],
+    }))
+    .expect("legacy archive");
+    std::fs::write(&archive, bytes).expect("save old consumed report");
+    let output = offline(&archive, &["--details", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = prose(&stdout(&output));
+    assert!(text.contains("authored-alias"), "{text}");
+    assert!(!text.contains("Checked together:"), "{text}");
+}
+
 #[test]
 fn audit_change_reason_summary_explains_parent_target_without_request_dump() {
     let mut input = with_reasons(reasons()[1].clone(), 1);

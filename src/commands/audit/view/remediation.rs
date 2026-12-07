@@ -87,6 +87,8 @@ pub(in crate::commands::audit) struct Record {
     pub changes: Vec<Change>,
     pub blockers: Vec<wire::Blocker>,
     pub checks: wire::Checks,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_checks: Option<Vec<wire::request_checks::RequestCheck>>,
     pub addressed_findings: Vec<Finding>,
     pub remaining_findings: Vec<Finding>,
     pub limitations: Vec<String>,
@@ -155,6 +157,7 @@ impl Record {
                 .collect(),
             blockers: r.blockers.clone(),
             checks: r.checks.clone(),
+            request_checks: r.request_checks.clone(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),
             remaining_findings: resolve(&r.remaining_finding_refs, findings),
             limitations: r.limitations.clone(),

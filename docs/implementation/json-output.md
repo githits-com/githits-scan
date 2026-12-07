@@ -132,6 +132,25 @@ the code only; their opaque evidence is preserved solely in saved analyses for
 future replay. Causes describe checked effects with represented scope, not
 unique necessity or successful native installation. Examples are synthetic.
 
+### Checked requests in recommendations
+
+Audit and `audit_explanation` schema 2 expose the optional
+`remediation.recommendations[].request_checks` array. The same facts are in
+`audit` in presentation JSON and in the consumed producer report in a saved
+analysis. A supplied empty array stays empty and an absent array stays omitted.
+
+Each check carries `owner`, `path`, nullable `dependency_name`, the canonical
+`target`, open `result` and its `clauses`. The consumed clause contains `request`,
+`participation.status`, `effective_membership` and optional `binding` and
+`declaration_capture`. Older archives can omit those last two fields on
+search-witness clauses. Open values stay in facts. Recommendation checks and
+search-witness checks keep their separate scope and original order.
+
+Presentation schema 1 adds an optional `checked_together` array of scoped lines
+under each recommendation. The same verified lines can appear in the inline
+summary, detailed output and saved explanations. A line represents the checked
+requirement in one file, with any separate blockers or limits still visible.
+
 ## License report and SBOM documents
 
 `license report --json` emits the exact experimental public API report, preserving

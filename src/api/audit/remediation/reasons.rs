@@ -161,7 +161,7 @@ pub(crate) struct Removes {
 }
 
 /// A recorded request associated with a dependency change.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Request {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
