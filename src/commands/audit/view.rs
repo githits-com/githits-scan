@@ -12,6 +12,7 @@ use crate::api::audit::{
 use crate::audit::Assessment;
 use crate::coverage::Attention;
 
+pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
 
@@ -36,6 +37,8 @@ pub(super) struct View {
     pub manifest_lock_mismatches: Vec<ManifestLockMismatch>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<Issue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub composer_platform: Vec<composer_platform::Platform>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub manifests: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -129,6 +132,10 @@ pub(super) struct Issue {
     pub attention: Attention,
     #[serde(skip)]
     pub details_only: bool,
+    #[serde(skip)]
+    pub human_platform_packages: Option<BTreeSet<String>>,
+    #[serde(skip)]
+    has_unnamed_human_row: bool,
     pub check: String,
     pub status: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -147,6 +154,22 @@ pub(super) struct Issue {
     pub package_count: Option<usize>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub registries: BTreeSet<String>,
+}
+
+impl Issue {
+    pub(super) fn has_human_issue(&self) -> bool {
+        self.has_unnamed_human_row
+            || self
+                .human_platform_packages
+                .as_ref()
+                .is_none_or(|packages| !packages.is_empty())
+    }
+
+    pub(super) fn human_packages(&self) -> &BTreeSet<String> {
+        self.human_platform_packages
+            .as_ref()
+            .unwrap_or(&self.packages)
+    }
 }
 
 #[derive(Serialize)]
@@ -209,6 +232,19 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
         issue.files.clone(),
     );
     let group = groups.entry(key).or_default();
+    group.has_unnamed_human_row |=
+        issue.human_platform_packages.is_none() && issue.packages.is_empty();
+    if group.human_platform_packages.is_some() || issue.human_platform_packages.is_some() {
+        group
+            .human_platform_packages
+            .get_or_insert_with(|| group.packages.clone())
+            .extend(
+                issue
+                    .human_platform_packages
+                    .take()
+                    .unwrap_or_else(|| issue.packages.clone()),
+            );
+    }
     group.attention = issue.attention;
     group.details_only = issue.details_only;
     group.check = issue.check;
@@ -251,6 +287,12 @@ impl View {
             duplicates: Vec::new(),
             manifest_lock_mismatches: Vec::new(),
             issues: Vec::new(),
+            composer_platform: report
+                .data
+                .composer_platform
+                .iter()
+                .map(|platform| composer_platform::Platform::new(platform, &manifests))
+                .collect(),
             manifests: manifests.into_iter().collect(),
             limitations: coverage_notices(report),
             remediation: remediation::State::Unavailable,
