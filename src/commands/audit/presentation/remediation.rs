@@ -196,13 +196,13 @@ impl Plan {
                 change
                     .cargo
                     .extend(cargo_pin.as_ref().map(|pin| pin.line(&c.data)));
-                change
-                    .cargo
-                    .extend(super::added::cargo_changes(branches, path));
                 change.details.extend(change.cargo.iter().cloned());
                 change
+                    .cargo
+                    .extend(super::added::cargo_summary(branches, path));
+                change
                     .details
-                    .extend(super::added::cargo_declarations(branches));
+                    .extend(super::added::cargo_changes(branches, path));
                 change.details.extend(super::added::change_lines(branches));
                 change.details.extend(super::added::installer_note(
                     branches,
@@ -245,7 +245,10 @@ impl Plan {
                 .filter_map(|c| c.data.added_dependencies.as_deref())
                 .flatten(),
         );
-        let added_problem = addition.as_ref().is_some_and(CompactAddition::is_problem);
+        let added_problem = addition.as_ref().is_some_and(CompactAddition::is_problem)
+            || r.changes.iter().flat_map(added_branches).any(|branch| {
+                super::added::cargo_project_branch(branch) && super::added::has_problem(branch)
+            });
         let mut sentences = Vec::new();
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
             sentences.push(changes);

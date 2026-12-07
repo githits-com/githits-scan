@@ -162,18 +162,35 @@ fn audit_cargo_workspace_displays_each_production_lock_addition() {
     });
     saved.pointer_mut(REC).expect("recommendation")["changes"][0]["added_dependencies"] =
         Value::Array(Vec::from(branches));
-    check_human(
-        &saved,
-        &[
-            "adds deranged 0.5.9 to the audited dependencies in Cargo.lock",
-            "No affecting advisory was found for deranged 0.5.9",
-            "adds num-conv 0.2.2 to the audited dependencies in Cargo.lock",
-            "No affecting advisory was found for num-conv 0.2.2",
-            "adds time-core 0.1.8 to the audited dependencies in Cargo.lock",
-            "No affecting advisory was found for time-core 0.1.8",
-        ],
-        &["as a new dependency", "cannot explain the selection basis"],
+    let compact = prose(&stdout(&replay(&saved, &[])));
+    let releases = "deranged 0.5.9, num-conv 0.2.2, time-core 0.1.8";
+    assert!(
+        compact.contains(&format!(
+            "adds {releases} to the audited dependencies in Cargo.lock"
+        )),
+        "{compact}"
     );
+    assert!(
+        compact.contains(&format!("No affecting advisory was found for {releases}")),
+        "{compact}"
+    );
+    assert_eq!(
+        compact.matches("No affecting advisory was found").count(),
+        1
+    );
+    let detailed = prose(&stdout(&replay(&saved, &["--details"])));
+    for release in releases.split(", ") {
+        assert!(
+            detailed.contains(&format!(
+                "adds {release} to the audited dependencies in Cargo.lock"
+            )),
+            "{detailed}"
+        );
+        assert!(
+            detailed.contains(&format!("No affecting advisory was found for {release}")),
+            "{detailed}"
+        );
+    }
 }
 
 #[test]
@@ -233,7 +250,7 @@ fn audit_cargo_workspace_retained_release_names_requester_and_independent_check(
         &[
             "leave the affected upgrade-route 1.0.0 locked",
             "stable-anchor@1.0.0 still requires it (>=1.0.0)",
-            "Independent check",
+            "The service checked advisories separately from the Cargo edit",
             CHECK,
         ],
         &[PIN, "Suggested fix", "Suggested updates", ADDITION],

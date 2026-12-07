@@ -9,6 +9,7 @@ use crate::api::audit::remediation::{
 mod cargo;
 
 pub(super) use cargo::project_branch as cargo_project_branch;
+pub(super) use cargo::summary as cargo_summary;
 
 pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
     branches
@@ -31,13 +32,6 @@ pub(super) fn cargo_changes<'a>(
         .flat_map(move |branch| cargo_lines(branch, path, false))
 }
 
-pub(super) fn cargo_declarations(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
-    branches
-        .iter()
-        .filter(|branch| cargo_project_branch(branch) && branch.selected_version.is_some())
-        .map(cargo::declaration)
-}
-
 fn cargo_lines<'a>(
     branch: &'a Branch,
     path: &str,
@@ -53,6 +47,12 @@ fn cargo_lines<'a>(
                 .map(cargo::check),
         )
         .chain(problem_lines(branch))
+        .chain(
+            branch
+                .selected_version
+                .is_some()
+                .then(|| cargo::declaration(branch)),
+        )
 }
 
 fn role(branch: &Branch) -> &'static str {
@@ -143,9 +143,7 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
     if cargo_project_branch(&detail.branch) {
         let branch = &detail.branch;
         let summary = format!("{candidate} [{path}] was checked for a Cargo workspace edit.");
-        let lines = cargo_lines(branch, &detail.witness.source.path, true)
-            .chain(cargo_declarations(std::slice::from_ref(branch)))
-            .collect();
+        let lines = cargo_lines(branch, &detail.witness.source.path, true).collect();
         return (summary, lines);
     }
     let request = request(&detail.branch);
@@ -173,7 +171,7 @@ pub(super) fn compact_search(detail: &AddedDependency) -> Option<String> {
         let path = safe(&detail.witness.source.path);
         let evidence = match problem {
             SearchProblem::Issue(issue) if issue.operation == "cargo_project" => {
-                cargo::issue_lines(issue, branch).join(" ")
+                cargo::issue_lines(issue).join(" ")
             }
             _ => cargo::addition(branch, &detail.witness.source.path, true)
                 .into_iter()
@@ -352,7 +350,7 @@ fn reported_by_advisory_check(issue: &Issue, coordinates: &[CheckedCoordinate]) 
 
 fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
     if issue.operation == "cargo_project" {
-        return cargo::issue_lines(issue, branch);
+        return cargo::issue_lines(issue);
     }
     let mut lines = vec![issue_summary(issue, branch)];
     version_conflict(issue, &mut lines);

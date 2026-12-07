@@ -1,19 +1,60 @@
 //! Cargo workspace lock changes and the evidence from an unsuccessful replay.
-use super::{Branch, CheckedCoordinate, Issue, advisory_check, package, request, safe};
+use super::{Branch, CheckedCoordinate, Issue, advisory_check, problem_lines, request, safe};
 use crate::api::audit::remediation::added::CargoPackage;
+use std::collections::BTreeSet;
 
 pub(in crate::commands::audit::presentation) fn project_branch(branch: &Branch) -> bool {
     branch.registry == "crates" && branch.selection_basis == "project_resolution"
 }
 
 pub(super) fn addition(branch: &Branch, path: &str, candidate: bool) -> Option<String> {
-    let version = branch.selected_version.as_deref()?;
-    let release = format!("{} {}", safe(&branch.name), safe(version));
-    let verb = if candidate { "would add" } else { "adds" };
+    Some(lock_additions(&selected_release(branch)?, path, candidate))
+}
+
+fn selected_release(branch: &Branch) -> Option<String> {
     Some(format!(
-        "This edit {verb} {release} to the audited dependencies in {}.",
-        safe(path)
+        "{} {}",
+        safe(&branch.name),
+        safe(branch.selected_version.as_deref()?)
     ))
+}
+
+fn lock_additions(releases: &str, path: &str, candidate: bool) -> String {
+    let verb = if candidate { "would add" } else { "adds" };
+    format!(
+        "This edit {verb} {releases} to the audited dependencies in {}.",
+        safe(path)
+    )
+}
+
+pub(in crate::commands::audit::presentation) fn summary(
+    branches: &[Branch],
+    path: &str,
+) -> Vec<String> {
+    let branches = branches.iter().filter(|branch| project_branch(branch));
+    let releases: BTreeSet<_> = branches.clone().filter_map(selected_release).collect();
+    let clean: BTreeSet<_> = branches
+        .clone()
+        .flat_map(|branch| &branch.coordinates)
+        .filter(|checked| checked.advisory_status == "non_affecting")
+        .map(checked_release)
+        .collect();
+    let mut lines = Vec::new();
+    if !releases.is_empty() {
+        lines.push(lock_additions(&join(releases), path, false));
+    }
+    if !clean.is_empty() {
+        lines.push(format!(
+            "No affecting advisory was found for {}.",
+            join(clean)
+        ));
+    }
+    lines.extend(branches.flat_map(problem_lines));
+    lines
+}
+
+fn join(releases: BTreeSet<String>) -> String {
+    releases.into_iter().collect::<Vec<_>>().join(", ")
 }
 
 pub(super) fn declaration(branch: &Branch) -> String {
@@ -29,27 +70,33 @@ pub(super) fn declaration(branch: &Branch) -> String {
 pub(super) fn check(checked: &CheckedCoordinate) -> String {
     if checked.advisory_status == "non_affecting" {
         return format!(
-            "No affecting advisory was found for {} {}.",
-            safe(&checked.coordinate.name),
-            safe(&checked.coordinate.version),
+            "No affecting advisory was found for {}.",
+            checked_release(checked)
         );
     }
     advisory_check(checked)
 }
 
-pub(super) fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
-    let mut lines = vec![issue_line(issue, branch)];
-    lines.extend(
-        issue
-            .independent_checks
-            .iter()
-            .flatten()
-            .map(|checked| format!("Independent check. {}", check(checked))),
-    );
+fn checked_release(checked: &CheckedCoordinate) -> String {
+    format!(
+        "{} {}",
+        safe(&checked.coordinate.name),
+        safe(&checked.coordinate.version)
+    )
+}
+
+pub(super) fn issue_lines(issue: &Issue) -> Vec<String> {
+    let mut lines = vec![issue_line(issue)];
+    lines.extend(issue.independent_checks.iter().flatten().map(|checked| {
+        format!(
+            "The service checked advisories separately from the Cargo edit. {}",
+            check(checked)
+        )
+    }));
     lines
 }
 
-fn issue_line(issue: &Issue, branch: &Branch) -> String {
+fn issue_line(issue: &Issue) -> String {
     let package_name = match &issue.package {
         Some(CargoPackage::Release(coordinate)) => Some(format!(
             "{} {}",
@@ -82,7 +129,7 @@ fn issue_line(issue: &Issue, branch: &Branch) -> String {
         ("cargo_exact_metadata_unavailable", _) => "Reading Cargo release metadata",
         _ => "Checking the Cargo workspace edit",
     };
-    let cause = cause(issue, branch);
+    let cause = cause(issue);
     let request = match (requester, requirement) {
         (Some(owner), Some(requirement)) => {
             format!(" Requester {} requires {}.", safe(owner), safe(requirement))
@@ -93,7 +140,7 @@ fn issue_line(issue: &Issue, branch: &Branch) -> String {
     format!("{operation}{subject} stopped{path}. {cause}{request}")
 }
 
-fn cause(issue: &Issue, branch: &Branch) -> String {
+fn cause(issue: &Issue) -> String {
     let observed = issue.observed.as_ref().and_then(serde_json::Value::as_str);
     let message = match issue.reason.as_str() {
         "cargo_workspace_policy_unsupported" => return workspace_policy(issue),
@@ -177,12 +224,7 @@ fn cause(issue: &Issue, branch: &Branch) -> String {
         "cargo_authored_edit_lock_edge_unproven" => {
             "The check could not link the member requirement to its locked release."
         }
-        _ => {
-            return format!(
-                "Scan cannot explain the reported cause for {}. See JSON for the supplied reason.",
-                package(branch)
-            );
-        }
+        _ => "The service supplied a cause Scan cannot explain. See JSON for the supplied reason.",
     };
     message.into()
 }

@@ -29,6 +29,46 @@ fn branch(registry: &str, issue: &Value) -> Branch {
 }
 
 #[test]
+fn audit_cargo_workspace_replay_explains_observed_inputs_and_future_causes() {
+    for (issue, expected) in [
+        (
+            json!({
+                "operation": "cargo_project", "reason": "cargo_baseline_lock_edge_missing",
+                "phase": "baseline", "path": "Cargo.lock",
+                "package": {"registry": "crates", "name": "hub", "version": "1.0.0"}
+            }),
+            "Checking the original Cargo lock for hub 1.0.0 stopped in Cargo.lock. A dependency required by the original manifests is missing from the captured lock.",
+        ),
+        (
+            json!({
+                "operation": "cargo_project", "reason": "cargo_manifest_requirement_absent_from_lock",
+                "path": "member-a/Cargo.toml", "observed": ["stable-anchor", ">=2"]
+            }),
+            "Checking the Cargo workspace edit stopped in member-a/Cargo.toml. The existing lock has no release satisfying stable-anchor >=2.",
+        ),
+        (
+            json!({
+                "operation": "cargo_project", "reason": "future_cargo_cause",
+                "path": "Cargo.lock", "package": {"path": "member-b/Cargo.toml"}
+            }),
+            "Checking the Cargo workspace edit for member-b/Cargo.toml stopped in Cargo.lock. The service supplied a cause Scan cannot explain. See JSON for the supplied reason.",
+        ),
+    ] {
+        let branch = branch("crates", &issue);
+        assert_eq!(issue_lines(&branch.issues[0], &branch), [expected]);
+    }
+    let mut branch = branch(
+        "crates",
+        &json!({"operation":"advisories", "reason":"future"}),
+    );
+    branch.scope = "future_scope".into();
+    assert_eq!(
+        cargo::declaration(&branch),
+        "The recorded declaration requires added-root ^1."
+    );
+}
+
+#[test]
 fn audit_added_dependencies_explains_cargo_activation_inputs() {
     for (reason, context, expected) in [
         (
