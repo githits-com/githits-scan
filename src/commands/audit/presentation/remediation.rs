@@ -66,6 +66,8 @@ pub(in crate::commands::audit) struct Plan {
     clear_project_edit: bool,
     #[serde(skip)]
     has_request_limits: bool,
+    #[serde(skip)]
+    cargo_stop: Option<String>,
     /// Shared title for joint changes; a single change carries its own qualification.
     pub heading: Option<String>,
     /// Separate outcome explanation when the title cannot express it.
@@ -100,6 +102,8 @@ pub(in crate::commands::audit) struct Change {
     application_issue: Option<String>,
     #[serde(skip)]
     target_caveat: bool,
+    #[serde(skip)]
+    cargo: Vec<String>,
     /// Position in the owning fact record’s changes array.
     #[serde(rename = "change_index")]
     pub index: usize,
@@ -153,8 +157,10 @@ impl Plan {
             .filter(|files| files != &context.files() || files != &Context::record(r).files())
             .unwrap_or_default();
         let constraints = constraints(r, detail);
-        let clear_project_edit =
-            qualification.checked_upgrade && clear_project_edit(r, &constraints);
+        let cargo_stop = super::search::cargo_edit_obstacle(r);
+        let clear_project_edit = qualification.checked_upgrade
+            && cargo_stop.is_none()
+            && clear_project_edit(r, &constraints);
         let mut limitations: Vec<_> = limitations(r, &constraints)
             .map(|(_, message)| format!("limit: {message}"))
             .collect();
@@ -163,7 +169,8 @@ impl Plan {
         }
         let mut checks = checks(r, false);
         let joint_proofs = joint::proofs(r);
-        let request_limits = joint::details(r);
+        let cargo_pin = supported.then(|| joint::cargo_pin(r)).flatten();
+        let request_limits = joint::details(r, cargo_pin.as_ref());
         let has_request_limits = !request_limits.is_empty();
         checks.extend(request_limits);
         let mut installer_note_pending = true;
@@ -182,6 +189,20 @@ impl Plan {
                     reasons::explain(c, r, detail, &joint_proofs),
                 );
                 let branches = added_branches(c);
+                let path = match c.data.paths.as_slice() {
+                    [path] => path.as_str(),
+                    _ => "the workspace lock",
+                };
+                change
+                    .cargo
+                    .extend(cargo_pin.as_ref().map(|pin| pin.line(&c.data)));
+                change
+                    .cargo
+                    .extend(super::added::cargo_changes(branches, path));
+                change.details.extend(change.cargo.iter().cloned());
+                change
+                    .details
+                    .extend(super::added::cargo_declarations(branches));
                 change.details.extend(super::added::change_lines(branches));
                 change.details.extend(super::added::installer_note(
                     branches,
@@ -199,6 +220,7 @@ impl Plan {
             qualification,
             clear_project_edit,
             has_request_limits,
+            cargo_stop,
             heading: heading(r, supported),
             outcome: (!matches!(r.outcome.as_str(), "proposed" | "partial")
                 || r.changes.is_empty())
@@ -228,6 +250,11 @@ impl Plan {
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
             sentences.push(changes);
         }
+        sentences.extend(
+            self.changes
+                .iter()
+                .flat_map(|change| change.cargo.iter().cloned()),
+        );
         sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
         let mut target_warnings = action_target_warnings(r).peekable();
@@ -238,7 +265,7 @@ impl Plan {
         let confirmed_problem = added_problem || target_problems.peek().is_some();
         let has_changes = !self.changes.is_empty();
         let (search_notes, _, explains_unbound) = if has_changes {
-            (Vec::new(), None, false)
+            (self.cargo_stop.iter().cloned().collect(), None, false)
         } else {
             self.compact_search_notes(r, report_limits)
         };
@@ -251,6 +278,7 @@ impl Plan {
             || (issue.is_some() && !clear_edit)
             || target_caveat
             || self.has_request_limits
+            || self.changes.iter().any(|change| !change.cargo.is_empty())
             || addition.is_some();
         sentences.extend(target_warnings.map(|label| format!("Includes a {label} target")));
         if clear_edit {
@@ -534,6 +562,7 @@ fn change(
         application_issue: qualification
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
         target_caveat: !details.is_empty(),
+        cargo: Vec::new(),
         summary: format!("{action} {version_change}{partial}"),
         details,
         files,

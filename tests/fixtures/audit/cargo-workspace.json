@@ -1,0 +1,80 @@
+{
+  "addition": {
+    "registry": "crates",
+    "name": "accelerator",
+    "authored_name": "accelerator",
+    "requested_requirement": "1",
+    "requirement_status": "recorded",
+    "scope": "runtime",
+    "selection_basis": "project_resolution",
+    "selected_version": "1.0.0",
+    "coordinates": [
+      {
+        "registry": "crates",
+        "name": "accelerator",
+        "version": "1.0.0",
+        "advisory_status": "non_affecting",
+        "advisory_ids": []
+      }
+    ],
+    "issues": []
+  },
+  "pin_check": {
+    "owner": { "name": "member-b", "version": "0.1.0" },
+    "path": "member-b/Cargo.toml",
+    "dependency_name": "upgrade-route",
+    "target": { "registry": "crates", "name": "upgrade-route", "version": "1.1.0" },
+    "result": "blocked",
+    "clauses": [
+      {
+        "request": {
+          "owner": { "name": "member-b", "version": "0.1.0" },
+          "path": "member-b/Cargo.toml",
+          "basis": "manifest",
+          "owner_role": "project",
+          "kind": "UNCLASSIFIED",
+          "dependency_name": "upgrade-route",
+          "requested_requirement": "=1.0.0",
+          "requirement_status": "recorded"
+        },
+        "binding": "bound",
+        "declaration_capture": "complete",
+        "participation": { "status": "required" },
+        "effective_membership": { "status": "mismatched", "strength": "required" }
+      }
+    ]
+  },
+  "affected": {
+    "operation": "advisories",
+    "reason": "added_coordinate_affected",
+    "coordinate": { "registry": "crates", "name": "accelerator", "version": "1.0.0" },
+    "advisory_ids": ["CARGO-WORKSPACE-ACCELERATOR"]
+  },
+  "patch": {
+    "operation": "cargo_project",
+    "reason": "cargo_workspace_policy_unsupported",
+    "path": "Cargo.toml",
+    "requirement": "=1.0.0",
+    "package": null,
+    "owner": null,
+    "observed": ["patch", "CARGO_SOURCE_POLICY_INPUT_PRESENT"]
+  },
+  "retained": {
+    "operation": "cargo_project",
+    "reason": "cargo_exact_edit_retained_affected_release",
+    "path": "Cargo.toml",
+    "package": { "registry": "crates", "name": "upgrade-route", "version": "1.0.0" },
+    "owner": "stable-anchor@1.0.0",
+    "requirement": ">=1.0.0",
+    "observed": null,
+    "independent_checks": [
+      {
+        "registry": "crates",
+        "name": "accelerator",
+        "version": "1.0.0",
+        "advisory_status": "non_affecting",
+        "advisory_ids": []
+      }
+    ]
+  }
+}

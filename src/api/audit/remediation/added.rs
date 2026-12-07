@@ -1,10 +1,10 @@
-//! Curated registry branch evidence shared by changes and search details.
+//! Curated dependency selection evidence shared by changes and search details.
 
 use serde::{Deserialize, Serialize};
 
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional, present_nullable};
 
-/// The authored request and exact coordinates considered under registry resolution.
+/// The authored request and exact coordinates considered under registry or project resolution.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Branch {
     #[serde(flatten, skip_serializing)]
@@ -167,4 +167,67 @@ pub(crate) struct Issue {
         skip_serializing_if = "Option::is_none"
     )]
     pub requested_extras: Option<Vec<String>>,
+    /// File associated with a Cargo workspace check.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub path: Option<String>,
+    /// Whether a Cargo check stopped while validating the original lock.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub phase: Option<String>,
+    /// Package or workspace member at the point where Cargo replay stopped.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub package: Option<CargoPackage>,
+    /// Authored requirement associated with the Cargo replay issue.
+    #[serde(
+        default,
+        deserialize_with = "present_nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[expect(
+        clippy::option_option,
+        reason = "The wire field can be omitted or explicitly null"
+    )]
+    pub requirement: Option<Option<String>>,
+    /// Reason-specific evidence for the Cargo replay stop.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub observed: Option<serde_json::Value>,
+    /// Exact advisory checks completed independently of the unsuccessful replay.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub independent_checks: Option<Vec<CheckedCoordinate>>,
+}
+
+/// Subjects of Cargo replay issues range from catalog names to exact locked releases.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+pub(crate) enum CargoPackage {
+    /// Exact release involved in the replay stop.
+    Release(Coordinate),
+    /// Workspace member involved in the replay stop.
+    Member {
+        /// Repository-relative path to the member manifest.
+        path: String,
+    },
+    /// Package whose candidate version could not be determined.
+    Name(String),
+    /// The replay stopped without identifying a package.
+    Unspecified,
 }

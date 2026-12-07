@@ -3,6 +3,8 @@
 mod audit_added_dependencies;
 #[path = "audit_applicability.rs"]
 mod audit_applicability;
+#[path = "audit_cargo_workspace.rs"]
+mod audit_cargo_workspace;
 #[path = "audit_compact_replay.rs"]
 mod audit_compact_replay;
 #[path = "audit_composer_platform.rs"]

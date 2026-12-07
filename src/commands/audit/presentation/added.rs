@@ -6,12 +6,53 @@ use crate::api::audit::remediation::{
     added::{Branch, CheckedCoordinate, Issue},
     search::AddedDependency,
 };
+mod cargo;
+
+pub(super) use cargo::project_branch as cargo_project_branch;
 
 pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
-    branches.iter().flat_map(|branch| {
-        let request = request(branch);
-        std::iter::once(format!("This release {request} {}.", role(branch))).chain(lines(branch))
-    })
+    branches
+        .iter()
+        .filter(|branch| !cargo_project_branch(branch))
+        .flat_map(|branch| {
+            let request = request(branch);
+            std::iter::once(format!("This release {request} {}.", role(branch)))
+                .chain(lines(branch))
+        })
+}
+
+pub(super) fn cargo_changes<'a>(
+    branches: &'a [Branch],
+    path: &'a str,
+) -> impl Iterator<Item = String> + 'a {
+    branches
+        .iter()
+        .filter(|branch| cargo_project_branch(branch))
+        .flat_map(move |branch| cargo_lines(branch, path, false))
+}
+
+pub(super) fn cargo_declarations(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
+    branches
+        .iter()
+        .filter(|branch| cargo_project_branch(branch) && branch.selected_version.is_some())
+        .map(cargo::declaration)
+}
+
+fn cargo_lines<'a>(
+    branch: &'a Branch,
+    path: &str,
+    candidate: bool,
+) -> impl Iterator<Item = String> + 'a {
+    cargo::addition(branch, path, candidate)
+        .into_iter()
+        .chain(
+            branch
+                .coordinates
+                .iter()
+                .filter(|checked| checked.advisory_status == "non_affecting")
+                .map(cargo::check),
+        )
+        .chain(problem_lines(branch))
 }
 
 fn role(branch: &Branch) -> &'static str {
@@ -43,6 +84,7 @@ pub(super) fn compact_changes<'a>(
 ) -> Option<CompactAddition> {
     let mut count = 0;
     let (branch, problem) = branches
+        .filter(|branch| !cargo_project_branch(branch))
         .inspect(|_| count += 1)
         .map(|branch| (branch, search_problem(branch)))
         .min_by_key(|(_, problem)| match problem {
@@ -98,6 +140,14 @@ pub(super) fn compact_changes<'a>(
 pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
     let path = safe(&detail.witness.source.path);
     let candidate = candidate(detail);
+    if cargo_project_branch(&detail.branch) {
+        let branch = &detail.branch;
+        let summary = format!("{candidate} [{path}] was checked for a Cargo workspace edit.");
+        let lines = cargo_lines(branch, &detail.witness.source.path, true)
+            .chain(cargo_declarations(std::slice::from_ref(branch)))
+            .collect();
+        return (summary, lines);
+    }
     let request = request(&detail.branch);
     let result = match search_problem(&detail.branch) {
         Some(SearchProblem::Affected(_)) => " An advisory affects a selected version.",
@@ -118,7 +168,22 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
 
 pub(super) fn compact_search(detail: &AddedDependency) -> Option<String> {
     let branch = &detail.branch;
-    let obstacle = search_problem(branch)?.explain(branch);
+    let problem = search_problem(branch)?;
+    if cargo_project_branch(branch) {
+        let path = safe(&detail.witness.source.path);
+        let evidence = match problem {
+            SearchProblem::Issue(issue) if issue.operation == "cargo_project" => {
+                cargo::issue_lines(issue, branch).join(" ")
+            }
+            _ => cargo::addition(branch, &detail.witness.source.path, true)
+                .into_iter()
+                .chain(std::iter::once(problem.explain(branch)))
+                .collect::<Vec<_>>()
+                .join(" "),
+        };
+        return Some(format!("{} [{path}]. {evidence}", candidate(detail)));
+    }
+    let obstacle = problem.explain(branch);
     Some(format!(
         "{} {} {}. {obstacle}",
         candidate(detail),
@@ -286,6 +351,9 @@ fn reported_by_advisory_check(issue: &Issue, coordinates: &[CheckedCoordinate]) 
 }
 
 fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
+    if issue.operation == "cargo_project" {
+        return cargo::issue_lines(issue, branch);
+    }
     let mut lines = vec![issue_summary(issue, branch)];
     version_conflict(issue, &mut lines);
     activation_input(issue, &mut lines);
