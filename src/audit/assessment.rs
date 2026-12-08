@@ -16,7 +16,10 @@ pub(crate) fn assess(
     coverage(r, &mut unverified);
     counts(r, &mut unverified);
     attribution(r, &mut unverified);
-    if !super::lifecycle::verified(&r.lifecycle, r.summary.dependencies) {
+    if r.lifecycle
+        .as_ref()
+        .is_some_and(|lifecycle| !super::lifecycle::verified(lifecycle, r.summary.dependencies))
+    {
         unverified.insert("native lifecycle coverage or attribution is inconsistent");
     }
     if !super::remediation::verified(r) {
@@ -27,8 +30,11 @@ pub(crate) fn assess(
     let summary = Summary {
         dependencies: r.summary.dependencies,
         vulnerabilities: r.findings.vulnerabilities.len() as u64,
-        lifecycle: r.lifecycle.findings.len() as u64,
-        retained_lifecycle_warnings: r.lifecycle.retained_warnings.len() as u64,
+        lifecycle: r.lifecycle.as_ref().map_or(0, |l| l.findings.len() as u64),
+        retained_lifecycle_warnings: r
+            .lifecycle
+            .as_ref()
+            .map_or(0, |l| l.retained_warnings.len() as u64),
         outdated: r.findings.outdated.len() as u64,
         duplicates: r.findings.duplicates.len() as u64,
     };
@@ -39,6 +45,10 @@ pub(crate) fn assess(
             .any(|finding| super::ignored(policy, &finding.advisory_id).is_none())
         || summary.lifecycle != 0
         || summary.retained_lifecycle_warnings != 0
+        || r.findings
+            .deprecated
+            .as_ref()
+            .is_some_and(|rows| !rows.is_empty())
         || summary.outdated != 0
         || summary.duplicates != 0
         || !r.findings.manifest_lock_mismatches.is_empty();
@@ -54,7 +64,9 @@ pub(crate) fn assess(
 fn has_gaps(r: &Data, include_expected: bool) -> bool {
     let u = &r.unknowns;
     !u.vulnerabilities.is_empty()
-        || !u.metadata.is_empty()
+        || u.metadata
+            .iter()
+            .any(|gap| !gap.deprecation_not_collected())
         || u.sources
             .iter()
             .any(|g| include_expected || !crate::coverage::source_limits_only(&g.reasons))
@@ -68,7 +80,11 @@ fn has_gaps(r: &Data, include_expected: bool) -> bool {
             .any(|g| include_expected || !crate::coverage::expected_exclusion(&g.reason))
         || r.coverage.vulnerabilities.checked_count != r.coverage.vulnerabilities.candidates_count
         || !r.coverage.vulnerabilities.unsupported_registries.is_empty()
-        || !r.lifecycle.unknowns.is_empty()
+        || r.lifecycle.as_ref().is_some_and(|l| !l.unknowns.is_empty())
+        || r.coverage
+            .deprecation
+            .as_ref()
+            .is_some_and(|c| c.metadata.unknown_count != 0)
         || metadata_gap(&r.coverage.outdated)
 }
 
@@ -86,6 +102,14 @@ fn coverage(r: &Data, warnings: &mut Warnings) {
     if c.candidates_count != r.summary.dependencies || total != Some(c.candidates_count) {
         warnings.insert("metadata coverage does not account for eligible packages");
     }
+    if let Some(deprecation) = &r.coverage.deprecation {
+        let c = &deprecation.metadata;
+        let total = super::metadata_total(c)
+            .and_then(|n| n.checked_add(deprecation.not_applicable_count.unwrap_or(0)));
+        if c.candidates_count != r.summary.dependencies || total != Some(c.candidates_count) {
+            warnings.insert("deprecation coverage does not account for eligible packages");
+        }
+    }
 }
 
 fn counts(r: &Data, warnings: &mut Warnings) {
@@ -99,14 +123,17 @@ fn counts(r: &Data, warnings: &mut Warnings) {
         .map(|g| (&g.name, &g.version, &g.reason))
         .collect();
     let v = &r.coverage.vulnerabilities;
+    let lifecycle = r.lifecycle.as_ref();
+    let deprecated = r.findings.deprecated.as_ref().map(|rows| rows.len() as u64);
     let checks = v
         .unknown_count
         .checked_add(v.unsupported_count)
         .and_then(|n| n.checked_add(r.unknowns.metadata.len() as u64))
-        .and_then(|n| n.checked_add(r.lifecycle.unknowns.len() as u64));
+        .and_then(|n| n.checked_add(lifecycle.map_or(0, |l| l.unknowns.len() as u64)));
     if s.vulnerabilities != f.vulnerabilities.len() as u64
-        || s.lifecycle != r.lifecycle.findings.len() as u64
-        || s.retained_lifecycle_warnings != r.lifecycle.retained_warnings.len() as u64
+        || s.lifecycle != lifecycle.map(|l| l.findings.len() as u64)
+        || s.retained_lifecycle_warnings != lifecycle.map(|l| l.retained_warnings.len() as u64)
+        || s.deprecated != deprecated
         || s.outdated != f.outdated.len() as u64
         || s.duplicates != f.duplicates.len() as u64
         || s.manifest_lock_mismatches
@@ -135,6 +162,7 @@ fn attribution(r: &Data, warnings: &mut Warnings) {
         .iter()
         .map(|x| &x.paths)
         .chain(f.outdated.iter().map(|x| &x.paths))
+        .chain(f.deprecated.iter().flatten().map(|x| &x.paths))
         .chain(u.vulnerabilities.iter().map(|x| &x.paths))
         .chain(u.metadata.iter().map(|x| &x.paths))
         .chain(u.excluded_dependencies.iter().map(|x| &x.paths));
@@ -174,11 +202,17 @@ fn attribution(r: &Data, warnings: &mut Warnings) {
         .iter()
         .map(|x| &x.coordinate)
         .chain(f.outdated.iter().map(|x| &x.coordinate))
+        .chain(f.deprecated.iter().flatten().map(|x| &x.coordinate))
         .chain(u.vulnerabilities.iter().map(|x| &x.coordinate))
         .chain(u.metadata.iter().map(|x| &x.coordinate))
         .map(key)
         .collect();
-    coordinates.extend(super::lifecycle::coordinates(&r.lifecycle).map(key));
+    coordinates.extend(
+        r.lifecycle
+            .iter()
+            .flat_map(super::lifecycle::coordinates)
+            .map(key),
+    );
     for d in &f.duplicates {
         coordinates.extend(
             d.versions

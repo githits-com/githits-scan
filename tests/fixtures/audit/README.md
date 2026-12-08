@@ -47,3 +47,8 @@ uses the checked x/net target, required Go directive, and selected module
 versions from the service's Go replay. The project path and advisory label are
 fixture values. CLI tests vary the recommendations and witnesses to cover
 competing edits, incomplete evidence, and older archives.
+
+`go-remediation-v4.json` contains the same checked Go upgrade as a raw version 4
+producer result. Its stopped search is a scoped decision with the exact input
+and measured budget. Tests exercise direct replay and a Scan archive containing
+this producer version, plus candidate paths, next actions and deprecation.

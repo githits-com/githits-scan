@@ -115,6 +115,11 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
         add_issue(
             &mut groups,
             Issue {
+                attention: if g.deprecation_not_collected() {
+                    Attention::Informational
+                } else {
+                    Attention::Actionable
+                },
                 check: g.check.clone(),
                 status: g.status.clone(),
                 reason: g
@@ -155,7 +160,21 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
             },
         );
     }
-    lifecycle_issues(&r.lifecycle, &mut groups);
+    if let Some(lifecycle) = &r.lifecycle {
+        lifecycle_issues(lifecycle, &mut groups);
+    }
+    if let Some(c) = &r.coverage.deprecation {
+        let metadata = &c.metadata;
+        super::coverage_issue(
+            "deprecation",
+            metadata.checked_count,
+            metadata
+                .candidates_count
+                .saturating_sub(c.not_applicable_count.unwrap_or(0)),
+            metadata.unknown_count != 0,
+            &mut groups,
+        );
+    }
     coverage_issues(
         &r.coverage.vulnerabilities,
         &r.coverage.outdated,

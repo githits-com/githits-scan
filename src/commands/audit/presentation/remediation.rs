@@ -106,6 +106,9 @@ pub(in crate::commands::audit) struct Plan {
     pub checks: Vec<String>,
     /// Whole-search obstacles, associated with the fact record independently of changes.
     pub search_explanations: Vec<super::search::Explanation>,
+    /// Decisive checks retained with this recommendation by a compact report.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decision_causes: Vec<super::search::Decision>,
     /// Per-plan planning limitations.
     pub limitations: Vec<String>,
 }
@@ -121,6 +124,8 @@ pub(in crate::commands::audit) struct Change {
     target_caveat: bool,
     #[serde(skip)]
     cargo: Vec<String>,
+    #[serde(skip)]
+    go: Vec<String>,
     /// Position in the owning fact record’s changes array.
     #[serde(rename = "change_index")]
     pub index: usize,
@@ -187,7 +192,9 @@ impl Plan {
         let mut limitations: Vec<_> = limitations(r, &constraints)
             .map(|(_, message)| format!("limit: {message}"))
             .collect();
-        if let Some(message) = super::search::retention(r) {
+        if r.causes.is_none()
+            && let Some(message) = super::search::retention(r)
+        {
             limitations.push(message);
         }
         let mut checks = checks(r, false);
@@ -221,6 +228,8 @@ impl Plan {
                 change
                     .details
                     .extend(super::added::cargo_changes(branches, path));
+                change.go = super::added::go_changes(branches, &c.data.paths);
+                change.details.extend(change.go.iter().cloned());
                 change.details.extend(super::added::change_lines(branches));
                 change.details.extend(super::added::installer_note(
                     branches,
@@ -230,7 +239,14 @@ impl Plan {
             })
             .collect();
         let search_explanations = super::search::explain(r, &mut installer_note_pending);
-        let has_details = !constraints.is_empty()
+        let decision_causes: Vec<_> = r
+            .causes
+            .iter()
+            .flatten()
+            .map(super::search::decision)
+            .collect();
+        let has_details = !decision_causes.is_empty()
+            || !constraints.is_empty()
             || !checks.is_empty()
             || !limitations.is_empty()
             || !search_explanations.is_empty();
@@ -253,6 +269,7 @@ impl Plan {
             checks,
             limitations,
             search_explanations,
+            decision_causes,
         }
     }
 
@@ -266,9 +283,7 @@ impl Plan {
         );
         let added_problem = addition.as_ref().is_some_and(CompactAddition::is_problem)
             || r.changes.iter().flat_map(added_branches).any(|branch| {
-                (super::added::cargo_project_branch(branch)
-                    || super::added::go_project_branch(branch))
-                    && super::added::has_problem(branch)
+                super::added::project_replay_branch(branch) && super::added::has_problem(branch)
             });
         let mut sentences = Vec::new();
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
@@ -277,14 +292,8 @@ impl Plan {
         sentences.extend(
             self.changes
                 .iter()
-                .flat_map(|change| change.cargo.iter().cloned()),
+                .flat_map(|change| change.cargo.iter().chain(&change.go).cloned()),
         );
-        let go_branches = r
-            .changes
-            .iter()
-            .flat_map(added_branches)
-            .filter(|branch| super::added::go_project_branch(branch));
-        sentences.extend(go_branches.clone().flat_map(super::added::terminal_lines));
         sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
         let mut target_warnings = action_target_warnings(r).peekable();
@@ -309,8 +318,9 @@ impl Plan {
             || target_caveat
             || self.has_request_limits
             || self.changes.iter().any(|change| !change.cargo.is_empty())
+            || !self.decision_causes.is_empty()
             || addition.is_some()
-            || go_branches.count() != 0
+            || self.changes.iter().any(|change| !change.go.is_empty())
             || r.project_verification
                 .as_ref()
                 .is_some_and(project_verification::has_details)
@@ -357,6 +367,12 @@ impl Plan {
                 .map(|result| result.summary.clone()),
         );
         sentences.extend(search_notes);
+        sentences.extend(self.decision_causes.iter().map(|cause| {
+            std::iter::once(cause.summary.as_str())
+                .chain(cause.details.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ")
+        }));
         let summary = sentences
             .into_iter()
             .map(sentence)
@@ -625,6 +641,7 @@ fn change(
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
         target_caveat: !details.is_empty(),
         cargo: Vec::new(),
+        go: Vec::new(),
         summary: format!("{action} {version_change}{partial}{edit}"),
         details,
         files,
@@ -931,7 +948,7 @@ fn checks(r: &Record, compact: bool) -> Vec<String> {
     let mut lines: Vec<_> = target_checks(r)
         .map(|(label, value)| check_line(label, value, compact))
         .collect();
-    lines.extend(other_checks(r, compact, true));
+    lines.extend(other_checks(r, compact, r.causes.is_none()));
     lines
 }
 
@@ -1012,6 +1029,9 @@ fn action_target_warnings(r: &Record) -> impl Iterator<Item = &'static str> {
 }
 
 /// Explain shared limits without changing findings or command outcome.
+const OMITTED_DECISIONS: &str =
+    "Some candidate or search explanations were omitted because the report reached its size limit.";
+
 pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
     let mut lines = Vec::new();
     if data.limits.omitted_recommendations != 0 {
@@ -1022,6 +1042,9 @@ pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
     }
     if data.limits.omitted_search_details.is_some_and(|n| n != 0) {
         lines.push("Search explanations were omitted from this report; the report does not identify which recommendations or alternatives they belonged to.".into());
+    }
+    if data.decisions_omitted() {
+        lines.push(OMITTED_DECISIONS.into());
     }
     let mut seen = BTreeSet::new();
     lines.extend(

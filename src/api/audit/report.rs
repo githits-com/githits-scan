@@ -1,10 +1,12 @@
-//! The sole consumed native audit report and its compact common evidence.
+//! Common audit evidence and version-specific lifecycle or deprecation facts.
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use super::routine::RoutineUpdate;
-use super::wire::{Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable};
+use super::wire::{
+    Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable, optional,
+};
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Data {
@@ -18,7 +20,12 @@ pub(crate) struct Data {
     )]
     pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
-    pub lifecycle: super::lifecycle::Lifecycle,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lifecycle: Option<super::lifecycle::Lifecycle>,
     pub findings: Findings,
     pub coverage: Coverage,
     pub unknowns: Unknowns,
@@ -32,14 +39,47 @@ pub(crate) struct Data {
     pub remediation: Option<super::remediation::Remediation>,
 }
 
+impl Data {
+    /// Enforce the version-specific required evidence without defaulting missing checks.
+    pub(super) fn valid_layout(&self, compact: bool) -> bool {
+        self.lifecycle.is_some() != compact
+            && self.summary.lifecycle.is_some() != compact
+            && self.summary.retained_lifecycle_warnings.is_some() != compact
+            && self.summary.deprecated.is_some() == compact
+            && self.findings.deprecated.is_some() == compact
+            && self.coverage.deprecation.is_some() == compact
+            && (!compact || self.remediation.is_some())
+            && self
+                .remediation
+                .as_ref()
+                .is_none_or(|r| r.valid_layout(compact))
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Summary {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
     pub dependencies: u64,
     pub vulnerabilities: u64,
-    pub lifecycle: u64,
-    pub retained_lifecycle_warnings: u64,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lifecycle: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub retained_lifecycle_warnings: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub deprecated: Option<u64>,
     pub outdated: u64,
     pub duplicates: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,6 +94,12 @@ pub(crate) struct Coverage {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
     pub vulnerabilities: VulnerabilityCoverage,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub deprecation: Option<DeprecationCoverage>,
     pub outdated: MetadataCoverage,
 }
 
@@ -62,10 +108,50 @@ pub(crate) struct Findings {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
     pub vulnerabilities: Vec<Vulnerability>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub deprecated: Option<Vec<Deprecated>>,
     pub outdated: Vec<Outdated>,
     pub duplicates: Vec<Duplicate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manifest_lock_mismatches: Vec<ManifestLockMismatch>,
+}
+
+/// The version 2 deprecation facet also used by compact version 4 reports.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct DeprecationCoverage {
+    #[serde(flatten)]
+    pub metadata: MetadataCoverage,
+    /// Versions for which the registry does not provide a deprecation signal.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional"
+    )]
+    pub not_applicable_count: Option<u64>,
+    /// Registries which reported deprecation as inapplicable.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional"
+    )]
+    pub not_applicable_registries: Option<Vec<String>>,
+}
+
+/// A legacy exact-coordinate deprecation warning, without native source classification.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Deprecated {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    /// The release affected by the registry warning.
+    pub coordinate: Coordinate,
+    /// The source files where this release was found.
+    pub paths: Vec<String>,
+    /// The producer-supplied warning.
+    pub reason: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -202,6 +288,13 @@ pub(crate) struct MetadataGap {
     pub status: String,
     #[serde(deserialize_with = "nullable")]
     pub reason: Option<String>,
+}
+
+impl MetadataGap {
+    /// Legacy deprecation collection limits, like native collection limits, are informational.
+    pub(crate) fn deprecation_not_collected(&self) -> bool {
+        self.check == "deprecation" && self.status == "not_collected"
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]

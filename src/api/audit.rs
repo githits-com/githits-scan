@@ -37,11 +37,15 @@ pub(crate) mod trace;
 )]
 pub(crate) mod wire;
 
+/// Version requested by live audit jobs, including native lifecycle evidence.
 pub(crate) const SCHEMA_VERSION: u64 = 3;
+pub(crate) const COMPACT_SCHEMA_VERSION: u64 = 4;
 
 /// A decoded native audit response.
 #[derive(Debug)]
 pub struct Report {
+    /// Producer schema used to decode this result.
+    pub(crate) schema_version: u64,
     pub(crate) data: report::Data,
 }
 
@@ -81,14 +85,17 @@ impl Report {
         }
         let envelope: Envelope = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report version"))?;
-        if envelope.schema_version != SCHEMA_VERSION {
+        if !matches!(
+            envelope.schema_version,
+            SCHEMA_VERSION | COMPACT_SCHEMA_VERSION
+        ) {
             return Err(ApiError::UnsupportedAuditVersion {
                 version: envelope.schema_version,
                 request_id: None,
             });
         }
         let data: report::Data = serde_json::from_slice(bytes)
-            .map_err(|_| ApiError::protocol("invalid native lifecycle audit report"))?;
+            .map_err(|_| ApiError::protocol("invalid audit report"))?;
         if data
             .findings
             .outdated
@@ -99,13 +106,10 @@ impl Report {
                 "invalid routine update guidance in audit report",
             ));
         }
-        if data.remediation.as_ref().is_some_and(|r| {
-            r.recommendations
-                .iter()
-                .any(|r| !r.search_collection_valid())
-        }) {
+        let compact = envelope.schema_version == COMPACT_SCHEMA_VERSION;
+        if !data.valid_layout(compact) {
             return Err(ApiError::protocol(
-                "invalid audit search evidence collection",
+                "invalid audit report version layout or remediation evidence",
             ));
         }
         if data.remediation.as_ref().is_some_and(|r| {
@@ -117,7 +121,10 @@ impl Report {
                 "invalid project verification in audit recommendation",
             ));
         }
-        Ok(Self { data })
+        Ok(Self {
+            schema_version: envelope.schema_version,
+            data,
+        })
     }
 }
 

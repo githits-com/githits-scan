@@ -9,6 +9,8 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 pub(crate) mod added;
 /// Evidence for whole-project replay of one exact action.
 pub(crate) mod project_verification;
+/// Compact decision evidence in version 4.
+pub(crate) mod decisions;
 /// Checked reason DTOs used by recommendation changes.
 pub(crate) mod reasons;
 /// Source-local requirements checked against a specific target.
@@ -24,6 +26,20 @@ pub(crate) struct Remediation {
     pub _additional: Additional,
     pub status: String,
     pub recommendations: Vec<Recommendation>,
+    /// Unselected candidate paths retained by the compact planner.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub path_explanations: Option<Vec<decisions::Path>>,
+    /// Observed stops and unavailable inputs affecting a wider search scope.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scope_causes: Option<Vec<decisions::Scoped>>,
     pub trace: Trace,
     pub limits: Limits,
 }
@@ -44,7 +60,15 @@ pub(crate) struct Recommendation {
         skip_serializing_if = "Option::is_none"
     )]
     pub project_verification: Option<project_verification::Verification>,
-    pub blockers: Vec<Blocker>,
+    #[serde(default, deserialize_with = "optional", skip_serializing_if = "Option::is_none")]
+    pub blockers: Option<Vec<Blocker>>,
+    /// Exact decision answers in version 4.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub causes: Option<Vec<decisions::Cause>>,
     pub checks: Checks,
     /// Requirements checked for this recommendation. Older reports can omit them.
     #[serde(
@@ -239,6 +263,20 @@ pub(crate) struct Limits {
     )]
     /// Omitted search entries across recommendations and alternatives.
     pub omitted_search_details: Option<u64>,
+    /// Scoped decisions omitted from a compact report.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub omitted_scope_causes: Option<u64>,
+    /// Candidate paths omitted from a compact report.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub omitted_path_explanations: Option<u64>,
 }
 
 impl Recommendation {
@@ -256,5 +294,29 @@ impl Recommendation {
             (Some(status), Some(details)) => status != "not_retained" || details.is_empty(),
             _ => false,
         }
+    }
+}
+
+impl Remediation {
+    /// Check fields that distinguish compact decisions from legacy recommendations.
+    pub(super) fn valid_layout(&self, compact: bool) -> bool {
+        self.path_explanations.is_some() == compact
+            && self.scope_causes.is_some() == compact
+            && self.limits.omitted_path_explanations.is_some() == compact
+            && self.limits.omitted_scope_causes.is_some() == compact
+            && self
+                .scope_causes
+                .iter()
+                .flatten()
+                .all(|scoped| scoped.scope.valid())
+            && self.path_explanations.iter().flatten().all(|path| {
+                !path.finding_refs.is_empty() && !path.changes.is_empty() && !path.causes.is_empty()
+            })
+            && self.recommendations.iter().all(|r| {
+                r.causes.is_some() == compact
+                    && r.blockers.is_some() != compact
+                    && (!compact || r.search_details.is_none())
+                    && r.search_collection_valid()
+            })
     }
 }

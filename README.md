@@ -227,10 +227,11 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 `incomplete` separately from `actionable_incomplete`; each issue has an explicit
 `actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
-This breaking minor update emits audit/explanation JSON schema 2 and saved analysis
-format 2 with producer report 3. Older saved analyses are no longer read; use their
-recorded Scan writer version for offline replay. Unsupported service report versions
-fail with exit 3 without saving output or resubmitting the job.
+Audit and explanation JSON use Scan schema 2. `--from-analysis` accepts Scan
+format-2 archives with producer report 3 or 4 and raw version 4 job results.
+Use the recorded Scan writer for older archive formats. Unsupported service
+report versions fail with exit 3 before output, and a completed job is never
+resubmitted automatically.
 
 `--presentation-json` includes the existing facts plus Scan-owned remediation
 explanations for tables and reports; it also works with `--from-analysis`. Keep

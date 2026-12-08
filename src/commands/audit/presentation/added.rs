@@ -11,27 +11,21 @@ mod go;
 
 pub(super) use cargo::project_branch as cargo_project_branch;
 pub(super) use cargo::summary as cargo_summary;
+pub(super) use go::changes as go_changes;
 pub(super) use go::project_branch as go_project_branch;
+
+pub(super) fn project_replay_branch(branch: &Branch) -> bool {
+    cargo_project_branch(branch) || go_project_branch(branch)
+}
 
 pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
     branches
         .iter()
-        .filter(|branch| !cargo_project_branch(branch))
+        .filter(|branch| !project_replay_branch(branch))
         .flat_map(|branch| {
-            let go = go_project_branch(branch);
-            let declaration =
-                (!go).then(|| format!("This release {} {}.", request(branch), role(branch)));
-            let selection = if go {
-                go::selection(branch)
-            } else {
-                Some(selection(branch))
-            };
-            let checked = (!go).then(|| non_affecting(&branch.coordinates)).flatten();
-            declaration
-                .into_iter()
-                .chain(selection)
-                .chain(checked)
-                .chain(problem_lines(branch))
+            let request = request(branch);
+            std::iter::once(format!("This release {request} {}.", role(branch)))
+                .chain(lines(branch))
         })
 }
 
@@ -68,14 +62,6 @@ fn cargo_lines<'a>(
         )
 }
 
-pub(super) fn terminal_lines(branch: &Branch) -> impl Iterator<Item = String> + '_ {
-    go_project_branch(branch)
-        .then(|| go::selection(branch))
-        .flatten()
-        .into_iter()
-        .chain(problem_lines(branch))
-}
-
 fn role(branch: &Branch) -> &'static str {
     peer_role(branch).unwrap_or("as a new dependency")
 }
@@ -105,7 +91,7 @@ pub(super) fn compact_changes<'a>(
 ) -> Option<CompactAddition> {
     let mut count = 0;
     let (branch, problem) = branches
-        .filter(|branch| !cargo_project_branch(branch) && !go_project_branch(branch))
+        .filter(|branch| !project_replay_branch(branch))
         .inspect(|_| count += 1)
         .map(|branch| (branch, search_problem(branch)))
         .min_by_key(|(_, problem)| match problem {
@@ -169,7 +155,10 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
     }
     if go_project_branch(&detail.branch) {
         let summary = format!("{candidate} was checked against the Go module graph in {path}.");
-        return (summary, terminal_lines(&detail.branch).collect());
+        return (
+            summary,
+            go_changes(std::slice::from_ref(&detail.branch), &[]),
+        );
     }
     let request = request(&detail.branch);
     let result = match search_problem(&detail.branch) {
@@ -404,16 +393,32 @@ fn issue_summary(issue: &Issue, branch: &Branch) -> String {
         _ => "Check the service did not identify in terms Scan recognizes",
     };
     let input = issue_input(issue, branch);
-    let cause = cause(issue);
-    issue.http_status.map_or_else(
+    issue_message(operation, &input, cause(issue), issue.http_status)
+}
+
+fn issue_message(operation: &str, input: &str, cause: &str, http_status: Option<u16>) -> String {
+    http_status.map_or_else(
         || format!("{operation} for {input} — {cause}."),
         |status| format!("{operation} for {input} — {cause} (HTTP {status})."),
     )
 }
 
+pub(super) fn go_decision_issue(issue: &Issue, module_name: &str) -> (String, Vec<String>) {
+    let input = go::issue_input(issue, module_name);
+    (
+        issue_message(
+            "Go module graph check",
+            &input,
+            cause(issue),
+            issue.http_status,
+        ),
+        go::issue_details(issue).collect(),
+    )
+}
+
 fn issue_input(issue: &Issue, branch: &Branch) -> String {
     if issue.operation == "go_project" {
-        return go::issue_input(issue, branch);
+        return go::issue_input(issue, &branch.name);
     }
     let declaring_release = issue.owner.as_ref().and_then(Option::as_deref);
     let input = match (&issue.coordinate, declaring_release, &issue.name) {

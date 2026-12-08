@@ -8,31 +8,56 @@ pub(in crate::commands::audit::presentation) fn project_branch(branch: &Branch) 
     branch.registry == "go" && branch.selection_basis == "project_resolution"
 }
 
-pub(super) fn selection(branch: &Branch) -> Option<String> {
-    let version = branch.selected_version.as_ref()?;
-    let non_affecting = branch.coordinates.iter().any(|checked| {
-        checked.coordinate.registry == branch.registry
-            && checked.coordinate.name == branch.name
-            && checked.coordinate.version == *version
-            && checked.advisory_status == "non_affecting"
-    });
-    let outcome = if non_affecting {
-        " The advisory check found no matches."
-    } else {
-        ""
+pub(in crate::commands::audit::presentation) fn changes(
+    branches: &[Branch],
+    paths: &[String],
+) -> Vec<String> {
+    let mut clean = Vec::new();
+    let mut other = Vec::new();
+    for branch in branches.iter().filter(|branch| project_branch(branch)) {
+        let selection = branch.selected_version.as_ref().map(|version| {
+            let release = format!("{}@{}", safe(&branch.name), safe(version));
+            (release, non_affecting_selection(branch, version))
+        });
+        match selection {
+            Some((release, true)) => clean.push(release),
+            Some((release, false)) => other.push(format!("Go selected {release}.")),
+            None => {}
+        }
+        other.extend(super::problem_lines(branch));
+    }
+
+    let path = match paths {
+        [path] => format!("For {}, Go selected", safe(path)),
+        _ => "Go selected".into(),
     };
-    Some(format!(
-        "Go selected {}@{}.{outcome}",
-        safe(&branch.name),
-        safe(version),
-    ))
+    if !clean.is_empty() {
+        other.insert(
+            0,
+            format!(
+                "{path} {}. The advisory check found no matches.",
+                clean.join(", ")
+            ),
+        );
+    }
+    other
 }
 
-pub(super) fn issue_input(issue: &Issue, branch: &Branch) -> String {
-    let module = match (&issue.name, &issue.package) {
+fn non_affecting_selection(branch: &Branch, version: &str) -> bool {
+    branch.coordinates.iter().any(|checked| {
+        checked.coordinate.registry == branch.registry
+            && checked.coordinate.name == branch.name
+            && checked.coordinate.version == version
+            && checked.advisory_status == "non_affecting"
+    })
+}
+
+pub(super) fn issue_input(issue: &Issue, module_name: &str) -> String {
+    let named_module = issue.name.as_deref().filter(|name| !name.is_empty());
+    let module = match (named_module, &issue.package) {
         (Some(name), _) => format!("go:{}", safe(name)),
         (None, Some(ProjectPackage::Release(coordinate))) => safe(&coordinate.to_string()),
-        (None, _) => format!("go:{}", safe(&branch.name)),
+        (None, _) => format!("go:{}", safe(module_name)),
     };
     match &issue.path {
         Some(path) => format!("{module} in {}", safe(path)),
@@ -64,6 +89,9 @@ pub(super) fn issue_details(issue: &Issue) -> impl Iterator<Item = String> + '_ 
 
 pub(super) fn cause(reason: &str) -> Option<&'static str> {
     Some(match reason {
+        "invalid_go_requirement" => "the project contains an invalid Go module requirement",
+        "invalid_go_directive" => "the project's go.mod contains an invalid directive",
+        "invalid_go_workspace" => "the project's go.work contains an invalid directive",
         "go_workspace_upgrade_requires_joint_module_edit" => {
             "the Go workspace requires a coordinated edit across its modules"
         }

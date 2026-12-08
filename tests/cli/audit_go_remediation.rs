@@ -17,12 +17,16 @@ fn remediation(archive: &mut Value) -> &mut Value {
     &mut archive["producer_report"]["remediation"]
 }
 
-fn replay(archive: &Value, flags: &[&str]) -> Output {
+fn saved_output(archive: &Value, flags: &[&str]) -> Output {
     let dir = repo();
     let file = dir.path().join("go-analysis.json");
     std::fs::write(&file, serde_json::to_vec(archive).expect("fixture JSON"))
         .expect("write fixture");
-    let output = offline(&file, flags);
+    offline(&file, flags)
+}
+
+fn replay(archive: &Value, flags: &[&str]) -> Output {
+    let output = saved_output(archive, flags);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     output
 }
@@ -73,19 +77,9 @@ fn audit_go_remediation_combined_fix_keeps_exact_release_and_search_evidence() {
         ] {
             assert!(text.contains(expected), "missing {expected} in {text}");
         }
-        for release in [
-            "golang.org/x/crypto@v0.59.0",
-            "golang.org/x/sys@v0.50.0",
-            "golang.org/x/term@v0.48.0",
-            "golang.org/x/text@v0.44.0",
-        ] {
-            assert!(
-                text.contains(&format!(
-                    "Go selected {release}. The advisory check found no matches."
-                )),
-                "{text}"
-            );
-        }
+        assert!(text.contains(
+            "For services/api/go.mod, Go selected golang.org/x/crypto@v0.59.0, golang.org/x/sys@v0.50.0, golang.org/x/term@v0.48.0, golang.org/x/text@v0.44.0. The advisory check found no matches."
+        ), "{text}");
         for hidden in [
             "domain_sampling",
             "parent_candidate_limit",
@@ -135,9 +129,12 @@ fn audit_go_remediation_competing_fixes_keep_producer_order_and_each_advisory_re
                 "{text}"
             );
             assert!(
-                second.contains(
-                    "Go selected golang.org/x/crypto@v0.59.0. The advisory check found no matches."
-                ),
+                second
+                    .contains("Go selected golang.org/x/crypto@v0.59.0, golang.org/x/sys@v0.50.0"),
+                "{text}"
+            );
+            assert!(
+                second.contains("golang.org/x/text@v0.44.0. The advisory check found no matches."),
                 "{text}"
             );
             assert!(!first.contains("v0.59.0"), "{text}");
@@ -244,9 +241,7 @@ fn audit_go_remediation_failed_branch_names_the_exact_dependency_without_disabli
         );
         assert!(text.contains("Go module graph check for go:golang.org/x/crypto@v0.58.0 in services/api/go.mod — the dependency's go.mod could not be read (HTTP 503)."), "{text}");
         assert!(
-            text.contains(
-                "Go selected golang.org/x/crypto@v0.59.0. The advisory check found no matches."
-            ),
+            text.contains("Go selected golang.org/x/crypto@v0.59.0, golang.org/x/sys@v0.50.0"),
             "{text}"
         );
         assert!(text.contains("Advisory check for go:golang.org/x/text@v0.43.0 found applicable advisories (GO-EXAMPLE-TEXT)."), "{text}");
@@ -257,7 +252,7 @@ fn audit_go_remediation_failed_branch_names_the_exact_dependency_without_disabli
     }
     let record = &mut remediation(&mut archive)["recommendations"][0];
     record["changes"] = json!([]);
-    record["outcome"] = "unverified".into();
+    record["outcome"] = "indeterminate".into();
     record["addressed_finding_refs"] = json!([]);
     record["remaining_finding_refs"] = json!([0]);
     record["remaining_occurrence_refs"] = json!([0]);
@@ -273,6 +268,7 @@ fn audit_go_remediation_failed_branch_names_the_exact_dependency_without_disabli
     let record = &mut remediation(&mut archive)["recommendations"][0];
     let replay_issue = &mut record["search_details"][1]["added_dependency"]["issues"][0];
     replay_issue["package"]["name"] = "golang.org/x/net".into();
+    replay_issue["package"]["version"] = COMPATIBLE.into();
     replay_issue["name"] = "golang.org/x/crypto".into();
     replay_issue
         .as_object_mut()
@@ -289,6 +285,15 @@ fn audit_go_remediation_failed_branch_names_the_exact_dependency_without_disabli
             !text.contains("Go module graph check for go:golang.org/x/net"),
             "{text}"
         );
+    }
+
+    let record = &mut remediation(&mut archive)["recommendations"][0];
+    let replay_issue = &mut record["search_details"][1]["added_dependency"]["issues"][0];
+    replay_issue["name"] = "".into();
+    replay_issue["reason"] = "invalid_go_requirement".into();
+    for text in human_reports(&archive) {
+        assert!(text.contains("Go module graph check for go:golang.org/x/net@v0.62.0 in services/api/go.mod — the project contains an invalid Go module requirement."), "{text}");
+        assert!(!text.contains("graph check for go: in"), "{text}");
     }
 
     let record = &mut remediation(&mut archive)["recommendations"][0];
@@ -332,4 +337,211 @@ fn audit_go_remediation_does_not_pair_different_occurrences() {
             "{text}"
         );
     }
+}
+
+fn report_v4() -> Value {
+    serde_json::from_slice(include_bytes!("../fixtures/audit/go-remediation-v4.json"))
+        .expect("saved version 4 report")
+}
+
+#[test]
+fn audit_go_remediation_v4_replays_exact_scoped_stop_and_competing_fixes() {
+    let mut report = report_v4();
+    let data = &mut report["remediation"];
+    let mut combined = data["recommendations"][0].clone();
+    let mut keep_go = compatible(&combined, COMPATIBLE);
+    keep_go
+        .as_object_mut()
+        .expect("recommendation")
+        .remove("search_details");
+    keep_go["changes"][0]["conflicting_target_versions"] = json!([RAISED]);
+    combined["changes"][0]["conflicting_target_versions"] = json!([COMPATIBLE]);
+    combined["causes"] = json!([{
+        "kind": "unavailable", "operation": "request",
+        "reason": "checked_occurrence_changed_by_other_recommendation",
+        "next_action": "none_available",
+        "witness": {
+            "owner": {"name": "example.test/consumer", "version": "v1.0.0"},
+            "owner_role": "third_party", "kind": "dependency", "basis": "manifest",
+            "path": PATH, "dependency_name": "golang.org/x/net",
+            "requested_requirement": "v0.35.0", "requirement_status": "recorded"
+        }
+    }]);
+    data["recommendations"] = json!([keep_go, combined]);
+
+    for text in human_reports(&report) {
+        let first = text.find("v0.35.0 -> v0.62.0").expect("compatible action");
+        let second = text.find("v0.35.0 -> v0.63.0").expect("combined action");
+        assert!(first < second, "{text}");
+        assert!(text.contains("Choose either golang.org/x/net v0.62.0 or v0.63.0"));
+        assert!(text[second..].contains("set go 1.26.0 in services/api/go.mod"));
+        assert!(text[first..second].contains("golang.org/x/crypto@v0.58.0"));
+        assert!(text[second..].contains("golang.org/x/crypto@v0.59.0"));
+        assert!(text.contains("Selecting upgrade versions for go:golang.org/x/net@v0.35.0"));
+        assert!(text.contains("requires golang.org/x/net v0.35.0 [services/api/go.mod]"));
+        assert!(!text.contains("detailed search explanations for the incomplete upgrade search"));
+        assert!(text.contains("Another recommendation changes a dependency used by this check. example.test/consumer@v1.0.0 requires golang.org/x/net v0.35.0 [services/api/go.mod]."));
+        assert!(!text.contains("domain_sampling"));
+    }
+    let output = replay(&report, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("fact JSON");
+    assert_eq!(facts["analysis"]["producer_schema_version"], 4);
+    assert!(facts["analysis"].get("archive_schema_version").is_none());
+    assert!(facts["analysis"].get("writer_version").is_none());
+    assert!(facts.get("lifecycle").is_none());
+    let scope = &facts["remediation"]["scope_causes"][0];
+    assert_eq!(scope["findings"][0]["advisory"], "GO-EXAMPLE-NET");
+    assert_eq!(scope["cause"]["witness"]["eligible"], 28);
+}
+
+#[test]
+fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
+    let mut report = report_v4();
+    let subject = report["remediation"]["recommendations"][0]["subject"].clone();
+    report["remediation"]["path_explanations"] = json!([{
+        "finding_refs": [0],
+        "changes": [{"coordinate": subject, "target_version": COMPATIBLE, "paths": [PATH]}],
+        "state": "unverified",
+        "causes": [{
+            "kind": "unavailable", "operation": "go_project",
+            "reason": "go_dependency_manifest_unavailable", "next_action": "retry_after_provider_recovers",
+            "witness": {
+                "coordinate": {"registry": "go", "name": "golang.org/x/net", "version": COMPATIBLE},
+                "issue": {
+                    "operation": "go_project", "reason": "go_dependency_manifest_unavailable",
+                    "path": PATH, "http_status": 503,
+                    "package": {"registry": "go", "name": "golang.org/x/crypto", "version": "v0.58.0"}
+                }
+            }
+        }, {
+            "kind": "unavailable", "operation": "source", "reason": "unbound_request",
+            "next_action": "supply_project_input",
+            "witness": {"source": {"coordinate": subject, "path": PATH}}
+        }, {
+            "kind": "blocker", "operation": "advisories",
+            "reason": "added_coordinate_affected", "next_action": "none_available",
+            "witness": {"issue": {
+                "coordinate": {"registry": "go", "name": "golang.org/x/text", "version": "v0.43.0"},
+                "advisory_ids": ["GO-EXAMPLE-TEXT"]
+            }}
+        }]
+    }]);
+
+    for text in human_reports(&report) {
+        assert!(
+            text.contains("v0.35.0 -> v0.63.0 and set go 1.26.0"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "Candidate go:golang.org/x/net@v0.35.0 → v0.62.0 in services/api/go.mod."
+            )
+        );
+        assert!(text.contains(
+            "Go module graph check for go:golang.org/x/crypto@v0.58.0 in services/api/go.mod"
+        ));
+        assert!(text.contains("could not be read (HTTP 503)."));
+        assert!(text.contains("Retry the check after the provider recovers."));
+        assert!(
+            text.contains(
+                "Dependency source for go:golang.org/x/net@v0.35.0 [services/api/go.mod]"
+            )
+        );
+        assert!(text.contains(
+            "Supply the project input identified by the check, then run the audit again."
+        ));
+        assert!(text.contains(
+            "The advisory check for go:golang.org/x/text@v0.43.0 found GO-EXAMPLE-TEXT."
+        ));
+        assert_eq!(text.matches("Retry the check").count(), 1);
+    }
+}
+
+#[test]
+fn audit_go_remediation_v4_keeps_deprecation_and_reports_omitted_decisions() {
+    let mut report = report_v4();
+    let mut coordinate = report["findings"]["vulnerabilities"][0]["coordinate"].clone();
+    coordinate["version"] = "v0.36.0".into();
+    report["findings"]["vulnerabilities"] = json!([]);
+    report["findings"]["deprecated"] = json!([{
+        "coordinate": coordinate, "paths": [PATH], "reason": "Use the replacement package."
+    }]);
+    report["summary"]["vulnerabilities"] = 0.into();
+    report["summary"]["deprecated"] = 1.into();
+    let data = &mut report["remediation"];
+    data["status"] = "not_needed".into();
+    data["recommendations"] = json!([]);
+    data["scope_causes"] = json!([]);
+    data["limits"]["reasons"] = json!([]);
+
+    let default = prose(&stdout(&replay(&report, &[])));
+    assert!(default.contains("1 deprecated release"), "{default}");
+    assert!(default.contains("go:golang.org/x/net@v0.36.0 — Use the replacement package."));
+    assert!(!default.contains("Fix guidance"), "{default}");
+    let json: Value = serde_json::from_slice(&replay(&report, &["--json"]).stdout).expect("facts");
+    assert_eq!(json["summary"]["deprecated"], 1);
+    assert_eq!(json["deprecation_coverage"]["checked_count"], 1);
+    assert!(json.get("lifecycle").is_none());
+
+    let mut report = report_v4();
+    report["remediation"]["limits"]["omitted_path_explanations"] = 2.into();
+    let limited = prose(&stdout(&replay(&report, &[])));
+    assert!(limited.contains("Some candidate or search explanations were omitted because the report reached its size limit."));
+}
+
+#[test]
+fn audit_go_remediation_v4_distinguishes_deprecation_collection_from_an_unanswered_check() {
+    let mut report = report_v4();
+    let coordinate = report["findings"]["vulnerabilities"][0]["coordinate"].clone();
+    report["findings"]["vulnerabilities"] = json!([]);
+    report["summary"]["vulnerabilities"] = 0.into();
+    let data = &mut report["remediation"];
+    data["status"] = "not_needed".into();
+    data["recommendations"] = json!([]);
+    data["scope_causes"] = json!([]);
+    data["limits"]["reasons"] = json!([]);
+
+    report["coverage"]["deprecation"]["checked_count"] = 0.into();
+    report["coverage"]["deprecation"]["not_applicable_count"] = 1.into();
+    report["coverage"]["deprecation"]["not_applicable_registries"] = json!(["pypi"]);
+    let output = saved_output(&report, &["--details"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert!(stdout(&output).contains("Deprecation checks do not apply to 1 dependency (pypi)."));
+
+    report["coverage"]["deprecation"]["not_applicable_count"] = 0.into();
+    report["coverage"]["deprecation"]["not_applicable_registries"] = json!([]);
+    report["coverage"]["deprecation"]["not_collected_count"] = 1.into();
+    report["coverage"]["deprecation"]["not_collected_registries"] = json!(["go"]);
+    report["summary"]["incomplete_checks"] = 1.into();
+    report["unknowns"]["metadata"] = json!([{
+        "coordinate": coordinate, "paths": [PATH], "check": "deprecation",
+        "status": "not_collected", "reason": null
+    }]);
+    let output = saved_output(&report, &["--details"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("Deprecation checks were not collected for 1 dependency (go).")
+    );
+
+    report["coverage"]["deprecation"]["not_collected_count"] = 0.into();
+    report["coverage"]["deprecation"]["not_collected_registries"] = json!([]);
+    report["coverage"]["deprecation"]["unknown_count"] = 1.into();
+    report["unknowns"]["metadata"][0]["status"] = "unknown".into();
+    report["unknowns"]["metadata"][0]["reason"] = "lookup_failed".into();
+    let output = replay(&report, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("audit facts");
+    assert_eq!(facts["incomplete"], true);
+    assert_eq!(facts["actionable_incomplete"], true);
+}
+
+#[test]
+fn audit_go_remediation_v4_rejects_missing_compact_evidence() {
+    let mut report = report_v4();
+    report["remediation"]
+        .as_object_mut()
+        .expect("remediation")
+        .remove("scope_causes");
+    let output = saved_output(&report, &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.stdout, [] as [u8; 0]);
 }

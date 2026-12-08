@@ -280,7 +280,7 @@ pub enum ApiError {
         request_id: Option<String>,
     },
     /// The completed audit used a producer format this Scan cannot interpret.
-    #[error("completed audit returned report schema version {version}; this Scan requires version 3{}. {}", request_suffix(request_id.as_deref()), audit_version_action(*version))]
+    #[error("completed audit returned report schema version {version}; this Scan requires version 3 or 4{}. {}", request_suffix(request_id.as_deref()), audit_version_action(*version))]
     UnsupportedAuditVersion {
         /// The producer's returned version, independent of the requested version.
         version: u64,

@@ -80,7 +80,7 @@ pub(super) fn write(
         remediation::write(view, details, out, palette)?;
     }
     native::mismatches(view, out, palette)?;
-    lifecycle::write(&view.lifecycle, details, out, palette)?;
+    lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
     }
@@ -128,13 +128,18 @@ pub(super) fn write(
     Ok(())
 }
 
+fn has_package_warnings(view: &View) -> bool {
+    view.summary.lifecycle != 0
+        || view.summary.retained_lifecycle_warnings != 0
+        || view.summary.deprecated.is_some_and(|count| count != 0)
+}
+
 fn has_details(view: &View) -> bool {
     !view.manifests.is_empty()
         || !view.vulnerabilities.is_empty()
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
-        || !view.lifecycle.findings.is_empty()
-        || !view.lifecycle.retained_warnings.is_empty()
+        || has_package_warnings(view)
         || view
             .issues
             .iter()
@@ -186,8 +191,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         writeln!(out, "Saved analysis from {}", safe(&analysis.generated_at))?;
     }
     let has_findings = view.vulnerabilities.iter().any(|finding| !finding.ignored)
-        || !view.lifecycle.findings.is_empty()
-        || !view.lifecycle.retained_warnings.is_empty()
+        || has_package_warnings(view)
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || !view.manifest_lock_mismatches.is_empty();
@@ -209,6 +213,11 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
                 s.lifecycle + s.retained_lifecycle_warnings,
                 "package warning",
                 "package warnings",
+            ),
+            (
+                s.deprecated.unwrap_or(0),
+                "deprecated release",
+                "deprecated releases",
             ),
             (s.outdated, "outdated version", "outdated versions"),
             (s.duplicates, "duplicate package", "duplicate packages"),

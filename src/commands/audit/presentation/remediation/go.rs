@@ -12,16 +12,6 @@ pub(super) fn directive_edits(change: &ChangeView) -> String {
         let Reason::GoDirective(edit) = reason else {
             continue;
         };
-        // A report may omit trace detail and still retain an exact inline edit.
-        if let Some(refs) = &change.data.occurrence_refs
-            && !refs.is_empty()
-            && !edit.occurrence_refs.is_empty()
-            && !refs
-                .iter()
-                .any(|reference| edit.occurrence_refs.contains(reference))
-        {
-            continue;
-        }
         let line = format!(
             " and set go {} in {} (currently go {}, required by {}@{})",
             safe(&edit.required_go_version),

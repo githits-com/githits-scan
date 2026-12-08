@@ -64,10 +64,12 @@ zero-based index into that lockfile view's `next_steps` array of Scan guidance.
 Older Audit v3 reports and their saved analyses can omit `composer_platform`.
 
 Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
-provenance, required `summary` and `lifecycle`, and useful common groups:
+provenance, required `summary`, and useful common groups:
 `vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
-omitted. There is no coarse `deprecated` or manifest-resolution inventory field.
+omitted. Version 3 producer reports include `lifecycle`. Version 4 reports
+carry their original `deprecated` findings and `deprecation_coverage` in place
+of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
 
@@ -93,11 +95,18 @@ reading repository configuration.
 
 Saved explanation JSON has `schema_version: 2`, `kind: audit_explanation`,
 `analysis`, selected `problems`, `sources`, `issues`, `audit_incomplete`,
-`audit_actionable_incomplete`, `audit_issues`, `audit_lifecycle` and optional `remediation`. Focused advisory
+`audit_actionable_incomplete`, `audit_issues` and optional `remediation`.
+Focused output includes `audit_lifecycle` from version 3 or
+`audit_deprecated` and `audit_deprecation_coverage` from version 4. Focused advisory
 algorithms remain source-local; native audit evidence and the whole-audit outcome
 are preserved. A saved analysis is a separate format with
-`format: githits-scan-analysis`, archive schema 2 and producer report 3. Old
-archive/report versions are rejected; no migration or rescan is automatic.
+`format: githits-scan-analysis`, archive schema 2, and producer report version 3 or 4. Raw version 4 results
+can also be replayed. Their provenance includes the producer schema and
+timestamp. Only a Scan archive supplies an archive version and writer.
+Version 4 fix guidance preserves recommendation `causes`, `path_explanations` and
+`scope_causes`. Candidate paths and scoped causes resolve finding references to
+the displayed findings. The compact witness retains the supplied check and its
+diagnostic data. Presentation JSON adds their readable decision explanations.
 
 ### Routine update guidance
 
@@ -129,6 +138,7 @@ order and multiple effects are preserved. Known entries are:
   {"code":"advisory_remediation","findings":[{"package":"npm:demo@1.0.0","advisory":"GHSA-example","files":["package-lock.json"]}]},
   {"code":"enables_dependency_target","dependency":{"registry":"npm","name":"demo","version":"1.1.1"},"path":"package-lock.json","original_requests":[{"owner":{"name":"parent","version":"2.0.0"},"owner_role":"third_party","dependency_name":"alias","path":"package-lock.json","kind":"dependency","requested_requirement":"<1.1","requirement_status":"recorded","basis":"lockfile"}],"replacement_requests":[{"owner":{"name":"parent","version":"2.1.0"},"owner_role":"third_party","dependency_name":"alias","path":"package-lock.json","kind":"dependency","requested_requirement":"^1.1.0","requirement_status":"recorded","basis":"exact_parent"}]},
   {"code":"removes_dependency_route","dependency":{"registry":"npm","name":"demo","version":"1.0.0"},"path":"package-lock.json","original_requests":[]},
+  {"code":"go_directive_required"},
   {"code":"unavailable"},
   {"code":"future_code"}
 ]
@@ -142,6 +152,11 @@ declaration indices, or opaque request context, appear here. Unknown codes retai
 the code only; their opaque evidence is preserved solely in saved analyses for
 future replay. Causes describe checked effects with represented scope, not
 unique necessity or successful native installation. Examples are synthetic.
+
+The compact `go_directive_required` reason contains only its code. The saved
+producer report retains the manifest, current and required Go versions,
+requesting release, and occurrence references. Presentation JSON puts the
+directive edit in the action summary.
 
 ### Checked requests in recommendations
 

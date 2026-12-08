@@ -36,9 +36,11 @@ remains the canonical manifest-name source. Paths locate selected evidence and
 never establish package reachability.
 
 Audit and saved-explanation JSON use Scan schema 2. Empty optional common groups
-are omitted; `summary` and native lifecycle evidence are present. `incomplete`
+are omitted. `summary` is required. Native lifecycle evidence is present for
+version 3, and deprecation findings and coverage are present for version 4.
+`incomplete`
 means factual coverage gaps or inconsistent consumed evidence, independently of
-positive findings. Only producer schema 3 is supported. Returned older/newer
+positive findings. Producer schemas 3 and 4 are supported. Other returned
 versions fail with exit 3, request ID and an explanation before writing output;
 Scan never converts them or resubmits the completed job. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
@@ -158,6 +160,11 @@ compact JSON adds `analysis` provenance. Replay uses the current Scan assessment
 of stored facts, not a stored verdict or a fresh check. The archive also stores
 its explicit local `audit_policy` when nonempty, separate from unchanged producer
 facts. Replay validates and reapplies that policy without reading configuration.
+The same offline command accepts a saved version 4 job result as JSON and an
+analysis envelope containing that version. A raw result has producer provenance
+and no Scan archive metadata or local advisory policy. Live Scan requests version 3
+for native lifecycle evidence. Version 4 replay reports the actual deprecation
+warnings and coverage in that version.
 When the current archive omits policy, no advisory ignores apply. Old archive
 formats are rejected rather than migrated or reinterpreted.
 
@@ -607,8 +614,8 @@ terminal semantics are unknown. Each read has the established timeout; there is 
 global reconnect count or new polling fallback. Explicit HTTP 429 refusals at any
 request share the [bounded rate-limit policy](sbom-api-contract.md#rate-limit-recovery).
 
-`api::audit::Report` decodes only native producer schema 3. Required consumed
-fields and required-nullable slots are checked; objects cannot be positional
+`api::audit::Report` decodes native producer schema 3 and compact decision
+schema 4. Required consumed fields and required-nullable slots are checked; objects cannot be positional
 arrays. Unsupported versions are typed execution failures carrying the result
 request ID. Older service results can occur during rollback; share the request ID
 with support rather than submitting another analysis. A newer returned format may
@@ -616,7 +623,7 @@ need a newer Scan release for future audits. No opaque document is emitted as a
 clean or partly understood audit.
 
 Pure interpretation checks common advisory/outdated coverage, summary/group/gap
-counts, duplicate origins and native lifecycle evidence. The compact report has
+counts, duplicate origins, and the reported native lifecycle or deprecation evidence. The compact report has
 no full input/occurrence inventory to reconstruct: reported exact coordinates
 provide only a lower bound on `summary.dependencies`. Unattributed requirements
 select no target and can name a separate manifest path. Qualified advisory rows
@@ -940,8 +947,8 @@ The optional `summary.manifest_lock_mismatches` count is checked against the lis
 a disagreement marks the report unverified/incomplete, not a decoding failure.
 Empty attribution paths or a recorded null/empty requirement also mark consumed
 new rows unverified. These optional evidence fields may be absent in native v3 reports.
-Audit/explanation JSON use schema 2; saved analysis uses format 2 with producer report 3. Replay retains
-the findings; vulnerability explanation still selects a component from the full
+Audit and explanation JSON use schema 2. Saved analyses use format 2 with
+producer report 3 or 4. Replay retains the findings, and vulnerability explanation still selects a component from the full
 analysis without hiding its overall outcome.
 
 Scan does not yet request native dependency groups. Group defaults and reconciled
@@ -1087,6 +1094,12 @@ A stopped or failed candidate check can coexist with a checked Go upgrade.
 The renderer shows the recorded check and its input or dependency without
 weakening the verified action. All evidence comes from the decoded report.
 Older reports may omit these optional fields.
+
+Version 4 records decision causes on selected recommendations, candidate paths,
+and finding or report scopes. Scan uses the supplied scope and check witness to
+name the release, input or requirement and describe the observed result. A
+supplied next action stays attached to the check. Report-size omissions remain
+visible even when the report retained the verified upgrade.
 
 ### Checked additions
 

@@ -19,7 +19,7 @@ pub(super) fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 }
 
 /// Decode a supplied non-null value; combine with serde default for omitted optional data.
-pub(super) fn optional<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn optional<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
@@ -51,7 +51,7 @@ impl std::fmt::Display for Coordinate {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct MetadataCoverage {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,

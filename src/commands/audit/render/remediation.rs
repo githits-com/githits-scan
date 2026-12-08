@@ -30,10 +30,7 @@ pub(super) fn write(
         State::Present(data) => data,
         State::Unavailable | State::Unverified => return Ok(()),
     };
-    if data.recommendations.is_empty()
-        && view.vulnerabilities.is_empty()
-        && data.status == "completed"
-    {
+    if data.quiet() && view.vulnerabilities.is_empty() {
         return Ok(());
     }
     if details || data.recommendations.is_empty() {
@@ -42,9 +39,11 @@ pub(super) fn write(
             writeln!(out, "  {message}")?;
         }
         problems::write(view, data, details, out, palette)?;
+        decisions(data, out)?;
         return shared_limits(data, out);
     }
     problems::write(view, data, details, out, palette)?;
+    decisions(data, out)?;
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
@@ -107,12 +106,32 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
     }
     lines(&plan.checks, "    ", out)?;
     lines(&plan.limitations, "    ", out)?;
-    if !plan.search_explanations.is_empty() {
+    if !plan.search_explanations.is_empty() || !plan.decision_causes.is_empty() {
         writeln!(out, "\n    Upgrade search:")?;
+    }
+    for cause in &plan.decision_causes {
+        line(&cause.summary, "      ", out)?;
+        lines(&cause.details, "        ", out)?;
     }
     for search in &plan.search_explanations {
         line(&search.summary, "      ", out)?;
         lines(&search.details, "        ", out)?;
+    }
+    Ok(())
+}
+
+pub(in crate::commands::audit) fn decisions(
+    data: &Remediation,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    for section in presentation::decision_sections(data) {
+        writeln!(out)?;
+        line(&section.summary, "  ", out)?;
+        lines(&section.changes, "    ", out)?;
+        for check in section.checks {
+            line(&check.summary, "    ", out)?;
+            lines(&check.details, "      ", out)?;
+        }
     }
     Ok(())
 }

@@ -103,6 +103,7 @@ fn select_recommendations(result: &mut view::View, selected: &mut explain::Expla
     let view::remediation::State::Present(data) = &mut result.remediation else {
         return;
     };
+    data.select_decisions(&selected.finding_indices);
     data.recommendations = std::mem::take(&mut data.recommendations)
         .into_iter()
         .enumerate()
