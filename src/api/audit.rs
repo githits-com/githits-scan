@@ -96,7 +96,7 @@ impl Report {
                 request_id: None,
             });
         }
-        let data: report::Data = serde_json::from_slice(bytes)
+        let mut data: report::Data = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report"))?;
         if data
             .findings
@@ -107,6 +107,9 @@ impl Report {
             return Err(ApiError::protocol(
                 "invalid routine update guidance in audit report",
             ));
+        }
+        if !compact {
+            data.coverage.deprecation = None;
         }
         if !data.valid_layout(compact) {
             return Err(ApiError::protocol(

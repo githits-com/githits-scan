@@ -96,7 +96,7 @@ pub(crate) struct Coverage {
     pub vulnerabilities: VulnerabilityCoverage,
     #[serde(
         default,
-        deserialize_with = "optional",
+        deserialize_with = "legacy_deprecation",
         skip_serializing_if = "Option::is_none"
     )]
     pub deprecation: Option<DeprecationCoverage>,
@@ -118,6 +118,23 @@ pub(crate) struct Findings {
     pub duplicates: Vec<Duplicate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manifest_lock_mismatches: Vec<ManifestLockMismatch>,
+}
+
+// V3 producers and archives may carry extra legacy deprecation fields. Only V4
+// uses this facet, and its layout check rejects a missing or unparseable value.
+fn legacy_deprecation<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<DeprecationCoverage>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Field {
+        Coverage(DeprecationCoverage),
+        Extra(serde::de::IgnoredAny),
+    }
+    Ok(match Field::deserialize(d)? {
+        Field::Coverage(coverage) => Some(coverage),
+        Field::Extra(_) => None,
+    })
 }
 
 /// The version 2 deprecation facet also used by compact version 4 reports.

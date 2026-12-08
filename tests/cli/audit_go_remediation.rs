@@ -569,3 +569,12 @@ fn audit_go_remediation_v4_rejects_missing_compact_evidence() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert_eq!(output.stdout, [] as [u8; 0]);
 }
+
+#[test]
+fn audit_go_remediation_v4_requires_complete_deprecation_coverage() {
+    let mut report = report_v4();
+    report["coverage"]["deprecation"] = json!({"candidates_count": 1, "checked_count": 1});
+    let output = saved_output(&report, &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+}
