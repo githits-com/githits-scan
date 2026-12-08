@@ -74,16 +74,15 @@ fn consistency_check_file_validation_details_and_output() {
 fn consistency_unsupported_files_and_ecosystem_headings() {
     let repo = repository(&[
         ("requirements.txt", "invalid"),
-        ("deno.lock", "invalid"),
         ("pom.xml", "invalid"),
         ("node_modules/requirements.txt", "ignored"),
     ]);
     let output = detect(repo.path(), &["--json"]);
     assert_eq!(output.status.code(), Some(1));
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
-    assert_eq!(value["unsupported"].as_array().expect("files").len(), 3);
+    assert_eq!(value["unsupported"].as_array().expect("files").len(), 2);
     let human = detect(repo.path(), &[]);
-    for name in ["requirements.txt", "deno.lock", "pom.xml"] {
+    for name in ["requirements.txt", "pom.xml"] {
         assert!(stdout(&human).contains(name));
         assert!(stdout(&human).contains("not supported yet"));
     }
@@ -104,6 +103,40 @@ fn consistency_unsupported_files_and_ecosystem_headings() {
         assert!(stdout(&output).contains("JavaScript manifests below an ancestor lockfile"));
         assert!(!stdout(&output).contains("Cargo workspace"));
     }
+}
+
+#[test]
+fn detect_selects_deno_locks_without_covering_npm_manifests() {
+    let repo = repository(&[
+        ("app/deno.lock", "{}"),
+        ("app/deno.json", "{}"),
+        ("app/deno.jsonc", "{}"),
+        ("app/package.json", "{}"),
+        ("app/child/package.json", "{}"),
+        ("app/node_modules/dependency/deno.lock", "{}"),
+    ]);
+    let output = detect(repo.path(), &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(report["lockfiles"][0]["path"], "app/deno.lock");
+    assert_eq!(report["lockfiles"][0]["ecosystem"], "deno");
+    assert_eq!(report["unsupported"], serde_json::json!([]));
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!([
+            "app/child/package.json",
+            "app/deno.lock",
+            "app/package.json"
+        ])
+    );
+
+    let output = detect(repo.path(), &["--json", "--lockfiles-only"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(report["upload_paths"], serde_json::json!(["app/deno.lock"]));
+    let human = detect(repo.path(), &["--lockfiles-only"]);
+    assert!(stdout(&human).contains("Deno"));
+    assert!(stdout(&human).contains("app/deno.lock"));
 }
 
 #[test]

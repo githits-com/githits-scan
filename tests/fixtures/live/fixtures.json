@@ -1629,6 +1629,37 @@
     }
   },
   {
+    "id": "deno-v5",
+    "ecosystem": "deno",
+    "local": "tests/fixtures/live/inputs/deno-v5",
+    "files": {
+      "deno.lock": "9fb0fb33374a267278b389c0b610190945ab4baf4d203df5c0c4816e1fe9c146"
+    },
+    "upload_paths": [
+      "deno.lock"
+    ],
+    "checks": {
+      "sbom": {
+        "completeness": "recorded_lockfile_inventory",
+        "witnesses": [
+          {"name": "@std/bytes", "version": "1.0.6", "paths": ["deno.lock"]},
+          {"name": "left-pad", "version": "1.3.0", "paths": ["deno.lock"]}
+        ]
+      },
+      "audit": {
+        "manifests": [],
+        "locked": true
+      },
+      "license_report": {
+        "completeness": "recorded_lockfile_inventory",
+        "witnesses": [
+          {"name": "@std/bytes", "version": "1.0.6", "paths": ["deno.lock"]},
+          {"name": "left-pad", "version": "1.3.0", "paths": ["deno.lock"]}
+        ]
+      }
+    }
+  },
+  {
     "id": "go-workspace",
     "ecosystem": "go",
     "local": "tests/fixtures/live/inputs/go-workspace",

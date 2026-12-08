@@ -269,10 +269,10 @@ Flags and informational exits remain stable. There is no persisted repository da
 migration; an earlier binary can be restored, with its documented semantic limitations.
 Future configurable scan composition and enforcement are outside this command.
 
-## Expected Git coverage notes
+## Expected coverage notes
 
-Human and Markdown output separate exact expected Git source limitations into
-Coverage notes, preserving partial/unknown producer facts. JSON remains the
+Human and Markdown output can group expected source limits into Coverage notes,
+preserving partial/unknown producer facts. JSON remains the
 original bytes. A neutral partial headline requires exhaustive expected-only
 causes on each affected source and exposure, fully checked eligible registry
 coordinates, complete upgrade reviews, and consistent revision
@@ -281,10 +281,15 @@ empty cause lists, unknown status/reasons, provider failures, incomplete review
 counts and independent file/assessment failures retain caution. A derived
 `source_scope_incomplete` explanation is informational only with its own scoped
 expected-only proof. Non-registry exclusions require complete inventory unless an
-explicit expected Git graph limitation also explains inventory loss. Coverage
+explicit expected Git graph or Deno URL-import limitation also explains inventory loss. Coverage
 notes group each cause with its affected files; aggregate-only
 causes without file attribution remain explicit. Known affected advisories and
 changes remain visible.
+
+Deno URL imports can be outside the recorded package graph, and JSR packages
+can be excluded from advisory checks. These exact causes qualify a known limit
+when the supplied coverage accounts for all eligible registry coordinates.
+Unattributed inline imports are routine lockfile evidence and stay in the JSON.
 
 ## Non-registry exclusions and downstream consumers
 
@@ -313,21 +318,20 @@ For `scan-action` and other JSON consumers:
   Findings remain independent: an advisory still requires attention when
   `actionable_incomplete` is false. Saved explanations use
   `audit_actionable_incomplete` and `audit_issues[].actionable`.
-- **Diff exclusion rows:** only the exclusion family admits `non_registry_source`
-  alongside the three exact expected Git reasons above. Every reason in a row
+- **Diff exclusion rows:** the exclusion family admits `non_registry_source`
+  and `jsr_advisories_unavailable` alongside expected Git reasons. Every reason in a row
   must be recognized; empty, missing and mixed unknown causes retain caution.
-  Source and resolution rows continue to admit only the expected Git reasons;
-  any mismatch remains actionable.
+  Source and resolution explanations admit the expected Git and Deno file
+  reasons. Any mismatch prevents treating the whole partial result as informational.
 - **Diff advisory aggregate:** a neutral partial result needs a complete or partial
   advisory section with no failure reason, present equal `checked` and
   `coordinates`, zero `unknown` and `unsupported`, and a nonempty exhaustive list
-  of expected Git or non-registry exclusion reasons.
+  of recognized advisory coverage limits.
 - **Each exposure and revision:** non-registry reasons qualify assessment only
   with `inventory: complete`, `assessment: complete` or `partial`, equal `checked`
   and `coordinates`, and a nonempty expected-only reason list. A partial inventory
-  still needs Git-only proof or an explicit `git_dependency_graph_unavailable`
-  cause alongside expected-only exclusions; non-registry exclusions alone cannot
-  explain graph loss.
+  needs Git-only proof or an explicit `git_dependency_graph_unavailable` or
+  `deno_url_modules_not_projected` cause alongside expected-only limits.
   Complete exposure sides with no causes require zero unqualified occurrences.
   Both revision sides must be present.
 - **Derived advisory limits:** only `source_scope_incomplete` can inherit an

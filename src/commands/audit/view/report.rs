@@ -140,6 +140,7 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
             &mut groups,
             Issue {
                 attention: coverage::exclusion_attention(&g.reason),
+                summarize_coverage: g.reason == coverage::JSR_ADVISORIES,
                 check: "package checks".into(),
                 status: "excluded".into(),
                 reason: coverage::exclusion_note(&g.reason)
@@ -169,7 +170,7 @@ fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
             && (!coverage::expected_git(&g.reason) || s.reasons.len() == 1)
             && s.reasons
                 .iter()
-                .all(|r| coverage::attention(r) == attention)
+                .all(|r| coverage::source_attention(r) == attention)
     });
     let (check, diagnostic) = source.map_or_else(
         || ("resolution", reason(&g.reason).into()),
@@ -204,19 +205,28 @@ fn source_gap(g: &SourceGap, groups: &mut Issues) {
         .reasons
         .iter()
         .cloned()
-        .partition(|r| coverage::expected_git(r));
+        .partition(|r| coverage::expected_source(r));
     let mut rows: Vec<_> = informational
         .iter()
-        .map(|r| (Attention::Informational, reason(r).to_owned()))
+        .map(|r| {
+            (
+                Attention::Informational,
+                reason(r).to_owned(),
+                r == coverage::DENO_INLINE_IMPORT_OWNERSHIP,
+                r == coverage::DENO_URL_MODULES,
+            )
+        })
         .collect();
     if !actionable.is_empty() || g.reasons.is_empty() {
-        rows.push((Attention::Actionable, reasons(&actionable)));
+        rows.push((Attention::Actionable, reasons(&actionable), false, false));
     }
-    for (attention, reason) in rows {
+    for (attention, reason, details_only, summarize_coverage) in rows {
         add_issue(
             groups,
             Issue {
                 attention,
+                details_only,
+                summarize_coverage,
                 check: "dependency information".into(),
                 status: "incomplete".into(),
                 reason,

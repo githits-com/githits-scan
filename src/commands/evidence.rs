@@ -14,6 +14,9 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "invalid_range" => "advisory range could not be evaluated",
         "metadata_unavailable" => "package metadata missing",
         "comparison_unknown" => "version comparison could not be determined",
+        "related_applicability_unproved" => {
+            "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        }
         "composer_assignment_unverified" => {
             "a set of Composer package versions satisfying all requirements could not be verified"
         }

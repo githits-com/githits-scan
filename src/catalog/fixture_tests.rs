@@ -35,6 +35,7 @@ fn live_fixtures_cover_catalog_and_have_reviewed_online_baselines() {
         ("poetry-v2-1", ("native_format_version", "2.1")),
         ("conan-v1", ("native_format_version", "0.4")),
         ("conan-v2", ("native_format_version", "0.5")),
+        ("deno-v5", ("native_format_version", "5")),
     ]);
 
     for fixture in &cases {

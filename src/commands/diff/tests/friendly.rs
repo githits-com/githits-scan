@@ -123,6 +123,64 @@ fn diff_friendly_output_names_file_problems() {
 }
 
 #[test]
+fn diff_friendly_output_groups_expected_deno_gaps_without_a_generic_warning() {
+    let mut value = fixture::report();
+    value["outcome"] = "partial".into();
+    value["coverage"]["partial"] = true.into();
+    value["advisories"]["status"] = "partial".into();
+    let reasons = json!([
+        "deno_url_modules_not_projected",
+        "jsr_advisories_unavailable"
+    ]);
+    value["advisories"]["coverage"]["reasons"] = reasons.clone();
+    for side in ["base", "head"] {
+        value["snapshots"][side]["coverage"]["sources"] = json!([{
+            "path":"deno.lock", "reasons":["deno_url_modules_not_projected", "deno_inline_import_ownership_unavailable"]
+        }]);
+        value["snapshots"][side]["coverage"]["excluded_dependencies"] = json!([{
+            "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
+            "reason":"jsr_advisories_unavailable"
+        }]);
+        for exposure in value["advisories"]["data"]["exposures"]
+            .as_array_mut()
+            .expect("exposures")
+        {
+            exposure["coverage"][side] = json!({
+                "inventory":"partial", "assessment":"partial", "coordinates":2,
+                "checked":2, "unqualified_occurrences":1, "reasons":reasons
+            });
+        }
+    }
+    for format in [Format::Human, Format::Markdown] {
+        let text = rendered(&value, format);
+        assert!(text.contains("Coverage notes"), "{text}");
+        assert!(text.contains("Deno URL imports are outside the recorded package graph"));
+        assert!(text.contains("The service does not check JSR packages for advisories"));
+        assert_eq!(text.matches("Deno URL imports").count(), 1, "{text}");
+        assert_eq!(
+            text.matches("JSR packages for advisories").count(),
+            1,
+            "{text}"
+        );
+        for absent in [
+            "inline imports",
+            "Files that need attention",
+            "Some checks could not be completed",
+            "deno_url_modules_not_projected",
+            "jsr_advisories_unavailable",
+        ] {
+            assert!(!text.contains(absent), "{absent}: {text}");
+        }
+    }
+    value["advisories"]["coverage"]["unknown"] = 1.into();
+    let text = rendered(&value, Format::Human);
+    assert!(
+        text.contains("Some checks could not be completed"),
+        "{text}"
+    );
+}
+
+#[test]
 fn diff_friendly_output_preserves_multiple_file_blockers() {
     let mut v = incomplete_usage();
     v["snapshots"]["base"]["reachability"][0]["reasons"][0]["coverage_reasons"] = json!([

@@ -98,6 +98,9 @@ generated a workspace lock for the local `fixture-member` and
 `itoa 1.0.18`. The Go 1.27.4 workspace contains two small modules and
 their generated workspace checksums. Bundler 1.17.2 generated the lock
 for `rake 13.2.1`.
+Deno 2.9.8 generated the version 5 `deno.lock` with exact imports for npm
+`left-pad 1.3.0` and JSR `@std/bytes 1.0.6`. The fixture uploads the lockfile
+alone and checks both packages' recorded versions and file attribution.
 
 The buildscript and settings fixtures encode the unified Gradle classpath
 lock syntax for `org.apache.commons:commons-lang3 3.12.0`. The Conan 2

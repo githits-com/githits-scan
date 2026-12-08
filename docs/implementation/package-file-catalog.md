@@ -27,6 +27,7 @@ Each lockfile is uploaded with the manifest that owns it: the file its tool writ
 | --- | --- | --- | --- |
 | Rust | `Cargo.lock` | `Cargo.toml` | |
 | JavaScript | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` | |
+| Deno | `deno.lock` versions 3–5 | none | |
 | Python | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` | |
 | Python | `Pipfile.lock` | none yet: `Pipfile` is not cataloged (see [service pairing changes](#service-pairing-changes)) | `pyproject.toml` |
 | Swift | `Package.resolved` | `Package.swift` | |
@@ -82,6 +83,28 @@ This fixture does not establish complete source identity or graph coverage for
 arbitrary Bun projects.
 Execution evidence belongs on the qualifying PR.
 
+### Deno recorded dependencies
+
+Scan selects exact-case `deno.lock` files, including with `--lockfiles-only`.
+The service reads the recorded npm and JSR dependency graph and workspace
+declarations from the lockfile. Scan uses that recorded evidence to report
+Deno imports. Source files, `deno.json`, and `deno.jsonc` are outside the
+upload catalog, so inline imports can lack project attribution. A Deno lock
+leaves nearby `package.json` selection to the npm,
+pnpm, Yarn, and Bun rules. When a same-directory `package.json` has no JavaScript
+lockfile, the service resolves it independently. The same package version can
+appear as a locked entry attributed to `deno.lock` and a resolved entry
+attributed to `package.json`. Use `--lockfiles-only` to select the recorded
+evidence alone in this case.
+
+The service reports coverage gaps for JSR advisories and URL imports outside the
+package graph. These expected limits and unavailable inline-import ownership
+leave the audit exit status unchanged when they are the only gaps.
+
+The [Deno live fixture](live-integration-fixtures.md#corpus-inputs) checks
+discovery, recorded npm and JSR inventory, audit, and license reporting against
+the deployed API.
+
 ### Manifest-only ecosystems
 
 `go.mod`, `vcpkg.json`, and `build.zig.zon` are cataloged independently of
@@ -131,7 +154,7 @@ Hidden directories (any component starting with `.`, such as `.tox`, `.bundle`, 
 | `.package-lock.json` | Hidden npm cache file; skipped by discovery |
 | `flake.lock`, `Podfile.lock`, `packages.config`, `project.assets.json` | Not cataloged |
 
-Unsupported-format notices recognize `requirements.txt`, `deno.lock` and `pom.xml` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`; Deno and Maven have no supported native input.
+Unsupported-format notices recognize `requirements.txt` and `pom.xml` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`. Scan has no native Maven input.
 
 ## Design Decisions
 

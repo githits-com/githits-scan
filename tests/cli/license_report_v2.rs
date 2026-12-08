@@ -110,6 +110,53 @@ fn license_report_v2_preserves_occurrences_qualifiers_and_inputs() {
 }
 
 #[test]
+fn license_report_v2_explains_recorded_deno_evidence() {
+    let mut value = fixture();
+    let component = &mut value["components"][1];
+    component["name"] = "@std/bytes".into();
+    component["version"] = "1.0.6".into();
+    component["purl"] = serde_json::Value::Null;
+    component["metadata_status"] = "not_eligible".into();
+    component["metadata_reason"] = "jsr_registry_metadata_unavailable".into();
+    component["purl_omission_reason"] = "unregistered_purl_type".into();
+    component["source_kind"] = "LOCKED_PACKAGE_SOURCE_KIND_JSR".into();
+    value["components"].as_array_mut().expect("components").push(serde_json::json!({
+        "bom_ref":"deno-root", "name":"deno.lock", "type":"library", "record_kind":"lock_subject",
+        "component_type_basis":"generic_software_subject", "licenses":[], "observed_licenses":[],
+        "inputs":{"manifest_paths":[],"lockfile_paths":["deno.lock"]}, "external_references":[]
+    }));
+    value["inventory"]["dependency_coverage"]["deno-root"] = serde_json::json!({
+        "state":"unknown", "reasons":["deno_inline_import_ownership_unavailable"]
+    });
+    let lock = &mut value["inventory"]["lockfiles"][0];
+    lock["path"] = "deno.lock".into();
+    lock["association_status"] = "standalone".into();
+    lock["completeness"] = "LOCKFILE_COMPLETENESS_PACKAGE_GRAPH_WITH_UNPROJECTED_SOURCES".into();
+
+    let output = run(&value, &["--details", "--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    for detail in [
+        "@std/bytes 1.0.6",
+        "JSR registry source",
+        "the service does not collect JSR registry metadata",
+        "the registry has no registered package URL type",
+        concat!(
+            "dependency coverage: deno.lock (inputs: deno.lock): unknown\n",
+            "    reason: The Deno lockfile does not identify which projects use inline imports."
+        ),
+        "lockfile without an associated manifest",
+        "recorded package graph with some dependency sources omitted",
+        "generic software entry from the dependency inventory",
+    ] {
+        assert!(text.contains(detail), "missing {detail}: {text}");
+    }
+    assert!(!text.contains("deno_inline_import_ownership_unavailable"));
+    assert!(!text.contains("LOCKED_PACKAGE_SOURCE_KIND_JSR"));
+    assert!(!text.contains("generic_software_subject"));
+}
+
+#[test]
 fn license_report_v2_open_items_and_nullable_versions_stay_usable() {
     let mut value = fixture();
     value["inventory"]["resolutions"][0]["diagnostics"] =

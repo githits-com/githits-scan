@@ -74,11 +74,19 @@ pub(super) fn evidence_code(value: &str) -> &'static str {
         "library_assumed_from_inventory" => "library classification assumed from inventory",
         "current_public_catalog" => "current public catalog",
         "LOCKED_PACKAGE_SOURCE_KIND_GIT" => "Git source",
+        "LOCKED_PACKAGE_SOURCE_KIND_JSR" => "JSR registry source",
+        "jsr_registry_metadata_unavailable" => "the service does not collect JSR registry metadata",
+        "unregistered_purl_type" => "the registry has no registered package URL type",
+        "generic_software_subject" => "generic software entry from the dependency inventory",
+        "standalone" => "lockfile without an associated manifest",
         "LOCKFILE_COMPLETENESS_PACKAGE_ENTRIES_ONLY" => {
             "package entries only; relationships may be incomplete"
         }
         "LOCKFILE_COMPLETENESS_PACKAGE_ENTRIES_AND_RECORDED_RELATIONSHIPS" => {
             "package entries and recorded relationships"
+        }
+        "LOCKFILE_COMPLETENESS_PACKAGE_GRAPH_WITH_UNPROJECTED_SOURCES" => {
+            "recorded package graph with some dependency sources omitted"
         }
         "expression" => "recognized license expression",
         "absent" => "not reported",

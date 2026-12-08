@@ -108,6 +108,7 @@ make its format supported. Owning manifests are included when present.
 | --- | --- | --- |
 | Rust | `Cargo.lock` | `Cargo.toml` |
 | JavaScript (npm, pnpm, Yarn, Bun) | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` |
+| Deno | `deno.lock` versions 3–5 | No paired manifest |
 | Python (uv, Poetry, PDM) | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` |
 | Python (Pipenv) | `Pipfile.lock` | No paired manifest |
 | Swift | `Package.resolved` | `Package.swift` |
@@ -143,12 +144,11 @@ See the [catalog](docs/implementation/package-file-catalog.md) and
 | Unsupported input | Alternative / limitation |
 | --- | --- |
 | Python `requirements.txt`, `constraints.txt`, `setup.py`, `setup.cfg` | Use a supported lockfile or `pyproject.toml` |
-| Deno `deno.lock` | No native Deno input support |
 | Maven `pom.xml` | No native Maven input support |
 | Binary Bun `bun.lockb` | Use text `bun.lock` |
 | CocoaPods `Podfile.lock`, Nix `flake.lock`, NuGet `packages.config` / `project.assets.json` | Not cataloged |
 
-Notices identify `requirements.txt`, `deno.lock`, and `pom.xml`. Other omitted
+Notices identify `requirements.txt` and `pom.xml`. Other omitted
 formats are listed in the [catalog](docs/implementation/package-file-catalog.md#deliberate-omissions).
 
 Discovery honors Git ignore rules and skips hidden entries, symbolic links, and
@@ -218,13 +218,14 @@ archive offline. When replaying, omit the repository path, `--config`,
 Audit requests native lifecycle report v3 automatically. Findings, retained lifecycle
 warnings and actionable incomplete checks exit 1. An outdated version or an actionable
 evidence gap can trigger exit 1 even when the report lists no vulnerabilities.
-Expected Git coverage limits appear as informational notes and do not fail alone.
-Lifecycle collection limits and checks
-that do not apply alone exit 0; `--details` explains them. Results cover only the
-selected evidence, not proof of an installed build's safety. JSON and saved
+When only expected coverage limits are present, audit exits 0. The report shows
+expected Git limits and groups Deno URL-import and JSR advisory gaps when they
+occur. Use `--details` or `--json` for routine Deno inline-import attribution limits.
+`--details` also explains lifecycle collection limits and checks that do not apply.
+Results describe the available evidence from selected inputs. JSON and saved
 analyses retain findings independently of human presentation. Audit JSON keeps factual
 `incomplete` separately from `actionable_incomplete`; each issue has an explicit
-`actionable` boolean. Expected Git limits remain visible even when no action is needed. Scan proposes
+`actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
 This breaking minor update emits audit/explanation JSON schema 2 and saved analysis
 format 2 with producer report 3. Older saved analyses are no longer read; use their
