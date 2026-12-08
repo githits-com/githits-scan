@@ -57,7 +57,7 @@ fn has_gaps(r: &Data, include_expected: bool) -> bool {
         || !u.metadata.is_empty()
         || u.sources
             .iter()
-            .any(|g| include_expected || !crate::coverage::git_only(&g.reasons))
+            .any(|g| include_expected || !crate::coverage::source_limits_only(&g.reasons))
         || u.resolution.iter().any(|g| {
             include_expected
                 || crate::coverage::resolution_attention(&g.reason)

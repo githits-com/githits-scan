@@ -64,20 +64,6 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         }
         "missing_ranges" => "advisory affected-version ranges unavailable",
         "dependency_list_unavailable" => "dependency list unavailable",
-        _ => return deno_reason(value),
-    })
-}
-
-/// Explain Deno coverage without changing how commands classify its impact.
-pub(super) fn deno_reason(value: &str) -> Option<&'static str> {
-    Some(match value {
-        "deno_inline_import_ownership_unavailable" => {
-            "the Deno lockfile does not identify which projects use inline imports"
-        }
-        "deno_url_modules_not_projected" => {
-            "the service could not include Deno URL imports in the package dependency graph"
-        }
-        "jsr_advisories_unavailable" => "the service does not check JSR packages for advisories",
         _ => return None,
     })
 }

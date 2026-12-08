@@ -77,7 +77,8 @@ all four coverage facets, unknown rows and content-safety disclosure. Required
 nullable source/affected facts stay null; native strings stay open. Empty findings
 or collection limits do not establish a checked-safe result. Unknown/unverified
 outcomes set `incomplete`; ordinary collection limits alone do not. Expected Git
-source limits retain `incomplete: true` but do not set `actionable_incomplete`.
+and Deno coverage limits retain `incomplete: true` with
+`actionable_incomplete: false` when they are the only gaps.
 Each issue has an `actionable` boolean; original status, explanation and
 attribution remain present. Mixed causes produce separate attention classes.
 Independent findings can still require exit 1 with `actionable_incomplete: false`.

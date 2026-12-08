@@ -40,7 +40,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -72,7 +72,7 @@
       "dependencies": 1,
       "gaps": [
         {
-          "actionable": true,
+          "actionable": false,
           "check": "dependency information",
           "files": [
             "deno.lock"
@@ -81,7 +81,7 @@
           "status": "incomplete"
         },
         {
-          "actionable": true,
+          "actionable": false,
           "check": "package checks",
           "files": [
             "deno.lock"

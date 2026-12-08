@@ -87,11 +87,19 @@ Execution evidence belongs on the qualifying PR.
 
 Scan selects exact-case `deno.lock` files, including with `--lockfiles-only`.
 The service reads the recorded npm and JSR dependency graph and workspace
-declarations from the lockfile. `deno.json` and `deno.jsonc` are outside the
-upload catalog. A Deno lock leaves nearby `package.json` selection to the npm,
-pnpm, Yarn, and Bun rules. The service reports coverage gaps for JSR advisories,
-URL imports outside the package graph, and inline imports whose ownership the
-lockfile does not record.
+declarations from the lockfile. Scan uses that recorded evidence to report
+Deno imports. Source files, `deno.json`, and `deno.jsonc` are outside the
+upload catalog, so inline imports can lack project attribution. A Deno lock
+leaves nearby `package.json` selection to the npm,
+pnpm, Yarn, and Bun rules. When a same-directory `package.json` has no JavaScript
+lockfile, the service resolves it independently. The same package version can
+appear as a locked entry attributed to `deno.lock` and a resolved entry
+attributed to `package.json`. Use `--lockfiles-only` to select the recorded
+evidence alone in this case.
+
+The service reports coverage gaps for JSR advisories and URL imports outside the
+package graph. These expected limits and unavailable inline-import ownership
+leave the audit exit status unchanged when they are the only gaps.
 
 The [Deno live fixture](live-integration-fixtures.md#corpus-inputs) checks
 discovery, recorded npm and JSR inventory, audit, and license reporting against

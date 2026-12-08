@@ -123,24 +123,61 @@ fn diff_friendly_output_names_file_problems() {
 }
 
 #[test]
-fn diff_friendly_output_explains_deno_file_and_jsr_package_gaps() {
+fn diff_friendly_output_groups_expected_deno_gaps_without_a_generic_warning() {
     let mut value = fixture::report();
-    value["snapshots"]["head"]["coverage"]["sources"] = json!([{
-        "path":"deno.lock", "reasons":["deno_url_modules_not_projected"]
-    }]);
-    value["snapshots"]["head"]["coverage"]["excluded_dependencies"] = json!([{
-        "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
-        "reason":"jsr_advisories_unavailable"
-    }]);
-    let text = rendered(&value, Format::Human);
-    assert!(text.contains("Could not fully check deno.lock in the later revision because the service could not include Deno URL imports in the package dependency graph."), "{text}");
-    assert!(text.contains("Could not fully check @std/bytes 1.0.6 in deno.lock in the later revision because the service does not check JSR packages for advisories."), "{text}");
-    let markdown = rendered(&value, Format::Markdown);
-    for text in [&text, &markdown] {
-        assert!(text.contains("Deno URL imports") && text.contains("JSR packages for advisories"));
-        assert!(!text.contains("deno_url_modules_not_projected"));
-        assert!(!text.contains("jsr_advisories_unavailable"));
+    value["outcome"] = "partial".into();
+    value["coverage"]["partial"] = true.into();
+    value["advisories"]["status"] = "partial".into();
+    let reasons = json!([
+        "deno_url_modules_not_projected",
+        "jsr_advisories_unavailable"
+    ]);
+    value["advisories"]["coverage"]["reasons"] = reasons.clone();
+    for side in ["base", "head"] {
+        value["snapshots"][side]["coverage"]["sources"] = json!([{
+            "path":"deno.lock", "reasons":["deno_url_modules_not_projected", "deno_inline_import_ownership_unavailable"]
+        }]);
+        value["snapshots"][side]["coverage"]["excluded_dependencies"] = json!([{
+            "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
+            "reason":"jsr_advisories_unavailable"
+        }]);
+        for exposure in value["advisories"]["data"]["exposures"]
+            .as_array_mut()
+            .expect("exposures")
+        {
+            exposure["coverage"][side] = json!({
+                "inventory":"partial", "assessment":"partial", "coordinates":2,
+                "checked":2, "unqualified_occurrences":1, "reasons":reasons
+            });
+        }
     }
+    for format in [Format::Human, Format::Markdown] {
+        let text = rendered(&value, format);
+        assert!(text.contains("Coverage notes"), "{text}");
+        assert!(text.contains("Deno URL imports are outside the recorded package graph"));
+        assert!(text.contains("The service does not check JSR packages for advisories"));
+        assert_eq!(text.matches("Deno URL imports").count(), 1, "{text}");
+        assert_eq!(
+            text.matches("JSR packages for advisories").count(),
+            1,
+            "{text}"
+        );
+        for absent in [
+            "inline imports",
+            "Files that need attention",
+            "Some checks could not be completed",
+            "deno_url_modules_not_projected",
+            "jsr_advisories_unavailable",
+        ] {
+            assert!(!text.contains(absent), "{absent}: {text}");
+        }
+    }
+    value["advisories"]["coverage"]["unknown"] = 1.into();
+    let text = rendered(&value, Format::Human);
+    assert!(
+        text.contains("Some checks could not be completed"),
+        "{text}"
+    );
 }
 
 #[test]

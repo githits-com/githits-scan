@@ -134,6 +134,7 @@ fn has_details(view: &View) -> bool {
         || !view.duplicates.is_empty()
         || !view.lifecycle.findings.is_empty()
         || !view.lifecycle.retained_warnings.is_empty()
+        || view.issues.iter().any(|issue| issue.summarize_coverage)
         || !view.limitations.is_empty()
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
@@ -143,13 +144,18 @@ pub(super) fn coverage_notes<'a>(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let mut notes = BTreeMap::<_, BTreeSet<_>>::new();
+    let no_files = BTreeSet::new();
     for (i, packages) in issues
         .filter(|(i, _)| i.attention == Attention::Informational && (details || !i.details_only))
     {
-        notes
-            .entry((&i.reason, &i.files))
-            .or_default()
-            .extend(packages);
+        if i.summarize_coverage && !details {
+            notes.entry((&i.reason, &no_files)).or_default();
+        } else {
+            notes
+                .entry((&i.reason, &i.files))
+                .or_default()
+                .extend(packages);
+        }
     }
     if notes.is_empty() {
         return Ok(());

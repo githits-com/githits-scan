@@ -133,6 +133,8 @@ pub(super) struct Issue {
     #[serde(skip)]
     pub details_only: bool,
     #[serde(skip)]
+    pub summarize_coverage: bool,
+    #[serde(skip)]
     pub human_platform_packages: Option<BTreeSet<String>>,
     #[serde(skip)]
     has_unnamed_human_row: bool,
@@ -247,6 +249,7 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     }
     group.attention = issue.attention;
     group.details_only = issue.details_only;
+    group.summarize_coverage = issue.summarize_coverage;
     group.check = issue.check;
     group.status = issue.status;
     group.reason = issue.reason;

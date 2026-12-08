@@ -143,7 +143,7 @@ fn license_report_v2_explains_recorded_deno_evidence() {
         "the registry has no registered package URL type",
         concat!(
             "dependency coverage: deno.lock (inputs: deno.lock): unknown\n",
-            "    reason: the Deno lockfile does not identify which projects use inline imports"
+            "    reason: The Deno lockfile does not identify which projects use inline imports."
         ),
         "lockfile without an associated manifest",
         "recorded package graph with some dependency sources omitted",

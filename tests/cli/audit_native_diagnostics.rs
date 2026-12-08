@@ -4,36 +4,79 @@ use crate::support::audit::clean;
 use serde_json::{Value, json};
 
 #[test]
-fn audit_explains_deno_coverage_with_the_file_and_package() {
+fn audit_keeps_expected_deno_limits_informational_and_inline_ownership_off_the_default_report() {
     let mut report = clean();
-    report["unknowns"]["sources"] = json!([{"path":"deno.lock", "reasons":[
-        "deno_inline_import_ownership_unavailable", "deno_url_modules_not_projected"
-    ]}]);
+    report["unknowns"]["sources"] = json!([
+        {"path":"deno.lock", "reasons":["deno_inline_import_ownership_unavailable", "deno_url_modules_not_projected"]},
+        {"path":"tools/deno.lock", "reasons":["deno_url_modules_not_projected"]}
+    ]);
     report["unknowns"]["excluded_dependencies"] = json!([{
         "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
         "reason":"jsr_advisories_unavailable"
     }]);
-    report["summary"]["incomplete_sources"] = 1.into();
+    report["summary"]["incomplete_sources"] = 2.into();
     report["summary"]["excluded_dependencies"] = 1.into();
-    let api = server(&serde_json::to_vec(&report).expect("report"));
-    let root = repository(&[("deno.lock", r#"{"version":"5"}"#)]);
+    let root = repository(&[
+        ("deno.lock", r#"{"version":"5"}"#),
+        ("tools/deno.lock", r#"{"version":"5"}"#),
+    ]);
+    let bytes = serde_json::to_vec(&report).expect("report");
+    let api = server(&bytes);
     let output = run(root.path(), Some(&api.origin()), &["--no-color"]);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let text = stdout(&output);
     for detail in [
-        "the Deno lockfile does not identify which projects use inline imports",
-        "the service could not include Deno URL imports in the package dependency graph",
-        "@std/bytes@1.0.6 — the service does not check JSR packages for advisories [deno.lock]",
+        "Coverage notes",
+        "Deno URL imports are outside the recorded package graph.",
+        "The service does not check JSR packages for advisories.",
     ] {
-        assert!(text.contains(detail), "missing {detail}: {text}");
+        assert_eq!(text.matches(detail).count(), 1, "{detail}: {text}");
     }
     for code in [
         "deno_inline_import_ownership_unavailable",
         "deno_url_modules_not_projected",
         "jsr_advisories_unavailable",
+        "inline imports",
     ] {
         assert!(!text.contains(code), "{text}");
     }
+
+    let api = server(&bytes);
+    let output = run(
+        root.path(),
+        Some(&api.origin()),
+        &["--details", "--no-color"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("Deno URL imports are outside the recorded package graph. [tools/deno.lock]")
+    );
+    assert!(text.contains(
+        "@std/bytes@1.0.6 — The service does not check JSR packages for advisories. [deno.lock]"
+    ));
+
+    let api = server(&bytes);
+    let output = run(root.path(), Some(&api.origin()), &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+    assert_eq!(compact["incomplete"], true);
+    assert_eq!(compact["actionable_incomplete"], false);
+    let issues = compact["issues"].as_array().expect("issues");
+    assert_eq!(issues.len(), 4);
+    assert!(issues.iter().all(|i| i["actionable"] == false));
+    assert!(issues.iter().any(|i| {
+        i["reason"] == "The Deno lockfile does not identify which projects use inline imports."
+    }));
+
+    report["unknowns"]["sources"][0]["reasons"]
+        .as_array_mut()
+        .expect("source reasons")
+        .push("unresolved_dependency".into());
+    let api = server(&serde_json::to_vec(&report).expect("mixed report"));
+    let output = run(root.path(), Some(&api.origin()), &["--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stdout(&output).contains("unresolved dependency [deno.lock]"));
 }
 
 fn mismatch(reason: &str) -> Value {

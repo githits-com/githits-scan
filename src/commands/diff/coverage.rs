@@ -3,21 +3,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 use crate::api::diff::view::{self, View};
-use crate::coverage::{exclusions_only, expected_git, git_only};
+use crate::coverage::{self, DENO_INLINE_IMPORT_OWNERSHIP, DENO_URL_MODULES};
 
 type Exclusions = BTreeMap<BTreeSet<String>, BTreeSet<String>>;
-
-pub(super) fn gap_is_git(row: &view::Gap) -> bool {
-    let reasons: Vec<_> = row.reason.iter().chain(&row.reasons).cloned().collect();
-    git_only(&reasons)
-}
 
 pub(super) fn gap_is_expected(row: &view::Gap, exclusion: bool) -> bool {
     let reasons: Vec<_> = row.reason.iter().chain(&row.reasons).cloned().collect();
     if exclusion {
-        exclusions_only(&reasons)
+        coverage::exclusions_only(&reasons)
     } else {
-        git_only(&reasons)
+        coverage::source_limits_only(&reasons)
+    }
+}
+
+fn advisory_limits_only(reasons: &[String]) -> bool {
+    !reasons.is_empty() && reasons.iter().all(|r| advisory_note(r).is_some())
+}
+
+fn advisory_note(reason: &str) -> Option<&'static str> {
+    if reason == DENO_URL_MODULES {
+        coverage::note(reason)
+    } else {
+        coverage::exclusion_note(reason)
     }
 }
 
@@ -25,13 +32,17 @@ pub(super) fn scope_is_expected(c: &view::ScopeCoverage) -> bool {
     (c.inventory == "complete"
         || (c.inventory == "partial"
             && c.reasons.as_ref().is_some_and(|r| {
-                git_only(r)
-                    || r.iter()
-                        .any(|cause| cause == "git_dependency_graph_unavailable")
+                coverage::git_only(r)
+                    || r.iter().any(|cause| {
+                        matches!(
+                            cause.as_str(),
+                            "git_dependency_graph_unavailable" | DENO_URL_MODULES
+                        )
+                    })
             })))
         && matches!(c.assessment.as_str(), "complete" | "partial")
         && c.checked == c.coordinates
-        && c.reasons.as_ref().is_some_and(|r| exclusions_only(r))
+        && c.reasons.as_ref().is_some_and(|r| advisory_limits_only(r))
 }
 
 pub(super) fn delta_is_expected(e: &view::Exposure, row: &view::Delta) -> bool {
@@ -62,7 +73,7 @@ fn coverage_is_expected(c: &view::Coverage, v: &View) -> bool {
             .all(|r| r.complete || root_is_git(r, v))
         && [&c.sources, &c.resolution]
             .iter()
-            .all(|rows| rows.iter().all(gap_is_git))
+            .all(|rows| rows.iter().all(|r| gap_is_expected(r, false)))
         && c.excluded_dependencies
             .iter()
             .all(|r| gap_is_expected(r, true))
@@ -98,7 +109,7 @@ pub(super) fn informational_only(v: &View) -> io::Result<bool> {
         || c.checked != c.coordinates
         || c.unknown != Some(0)
         || c.unsupported != Some(0)
-        || !c.reasons.as_ref().is_some_and(|r| exclusions_only(r))
+        || !c.reasons.as_ref().is_some_and(|r| advisory_limits_only(r))
     {
         return Ok(false);
     }
@@ -229,12 +240,7 @@ pub(super) fn notes(v: &View) -> io::Result<BTreeMap<String, BTreeSet<String>>> 
     {
         let c: view::AdvisoryCoverage =
             serde_json::from_str(raw.get()).map_err(io::Error::other)?;
-        for note in c
-            .reasons
-            .iter()
-            .flatten()
-            .filter_map(|r| crate::coverage::exclusion_note(r))
-        {
+        for note in c.reasons.iter().flatten().filter_map(|r| advisory_note(r)) {
             result.entry(note.into()).or_default();
         }
     }
@@ -265,28 +271,31 @@ fn add_exclusion_notes(
     notes: &mut BTreeMap<String, BTreeSet<String>>,
     exclusions: &mut Exclusions,
 ) {
-    add_gap_notes(row, notes);
-    if !row
-        .reason
-        .iter()
-        .chain(&row.reasons)
-        .any(|r| r == "non_registry_source")
-    {
-        return;
+    for reason in row.reason.iter().chain(&row.reasons) {
+        let Some(note) = coverage::exclusion_note(reason) else {
+            continue;
+        };
+        if reason == "non_registry_source" {
+            notes.remove(note);
+            let name = row
+                .name
+                .as_deref()
+                .unwrap_or("A dependency whose name was not supplied");
+            let version = row
+                .version
+                .as_ref()
+                .map_or(String::new(), |v| format!(" {v}"));
+            exclusions
+                .entry(row.path.iter().chain(&row.paths).cloned().collect())
+                .or_default()
+                .insert(format!("{name}{version}"));
+        } else {
+            notes
+                .entry(note.into())
+                .or_default()
+                .extend(row.path.iter().chain(&row.paths).cloned());
+        }
     }
-    notes.remove(crate::coverage::NON_REGISTRY_NOTE);
-    let name = row
-        .name
-        .as_deref()
-        .unwrap_or("A dependency whose name was not supplied");
-    let version = row
-        .version
-        .as_ref()
-        .map_or(String::new(), |v| format!(" {v}"));
-    exclusions
-        .entry(row.path.iter().chain(&row.paths).cloned().collect())
-        .or_default()
-        .insert(format!("{name}{version}"));
 }
 
 fn add_gap_notes(row: &view::Gap, notes: &mut BTreeMap<String, BTreeSet<String>>) {
@@ -294,7 +303,8 @@ fn add_gap_notes(row: &view::Gap, notes: &mut BTreeMap<String, BTreeSet<String>>
         .reason
         .iter()
         .chain(&row.reasons)
-        .filter_map(|r| crate::coverage::note(r))
+        .filter(|r| r.as_str() != DENO_INLINE_IMPORT_OWNERSHIP && coverage::expected_source(r))
+        .filter_map(|r| coverage::note(r))
     {
         notes
             .entry(note.into())
@@ -305,9 +315,9 @@ fn add_gap_notes(row: &view::Gap, notes: &mut BTreeMap<String, BTreeSet<String>>
 
 pub(super) fn actionable_reason(reason: &str, exclusion: bool) -> bool {
     !(if exclusion {
-        crate::coverage::expected_exclusion(reason)
+        coverage::expected_exclusion(reason)
     } else {
-        expected_git(reason)
+        coverage::expected_source(reason)
     })
 }
 
@@ -332,7 +342,7 @@ pub(super) fn root_is_git(row: &view::ReachabilityGap, v: &View) -> bool {
 }
 
 pub(super) fn cause_is_git(cause: &view::Cause) -> bool {
-    expected_git(&cause.code)
+    coverage::expected_git(&cause.code)
         || (cause.code == "root_dependency_coverage_incomplete"
-            && git_only(&cause.coverage_reasons))
+            && coverage::git_only(&cause.coverage_reasons))
 }

@@ -70,7 +70,7 @@ terminal output; color never carries meaning.
 
 | Exit | Audit meaning |
 | --- | --- |
-| 0 | No unignored finding or actionable gap. Expected Git and Composer limits and lifecycle collection limits can remain. |
+| 0 | No unignored finding or actionable gap. Expected Git, Deno, Composer and lifecycle collection limits can remain. |
 | 1 | Any unignored vulnerability, native lifecycle event, retained registry warning, outdated version, duplicate group, manifest/lock disagreement, actionable evidence gap or unverified accounting; also preflight drift/empty selection |
 | 2 | Usage/configuration/credentials/access/upload-limit or caller-action API error; missing/invalid saved input or explanation selector |
 | 3 | Transport, rate limit, service/problem execution, malformed/unsupported returned report or output error |
@@ -677,6 +677,14 @@ quiet reports, and do not independently cause attention or exit 1. Each compact
 issue has `actionable: false` for these reasons. Explicit `non_registry_source`
 rows in `unknowns.excluded_dependencies` are also informational; that same
 reason in source, resolution, vulnerability or metadata gaps remains actionable.
+For Deno, the service uses the lockfile without inspecting implementation files.
+Unattributed inline imports are routine and appear in detailed and JSON audit
+output. URL imports outside the graph and explicitly excluded JSR advisory
+checks are informational. The default report shows one note per affected check,
+and `--details` shows its file and package attribution. The compact report retains
+these gaps with `actionable: false`. Other file and package-check failures still
+require attention.
+
 Composer reports can supply platform evidence for the selected install view of a
 lockfile. The default report groups available incompatibilities and unverified
 outcomes by lockfile and capability. It also counts proved incompatibilities
