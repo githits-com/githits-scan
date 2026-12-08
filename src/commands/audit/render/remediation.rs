@@ -132,7 +132,11 @@ fn lines(lines: &[String], indent: &str, out: &mut dyn Write) -> io::Result<()> 
 
 // Match audit file-list width, preserving indivisible coordinates and identifiers.
 // Four-space continuations stay distinct from the immediate child indentation.
-pub(super) fn line(text: &str, indent: &str, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn line(
+    text: &str,
+    indent: &str,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     write!(out, "{indent}")?;
     let mut width = indent.chars().count();
     for (index, word) in text.split(' ').enumerate() {

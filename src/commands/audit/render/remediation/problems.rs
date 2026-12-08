@@ -7,7 +7,7 @@ use crate::commands::audit::{
     presentation::{
         Plan,
         context::{Context, facts},
-        remediation::Qualification,
+        remediation::{Qualification, go_choices},
     },
     view::{
         View,
@@ -63,6 +63,11 @@ pub(super) fn write(
         let context = Context::new(displayed.iter().copied());
         if details {
             write_problem(subject, &displayed, out)?;
+            super::lines(
+                &go_choices(group.alternatives.iter().map(|a| a.record)),
+                "    ",
+                out,
+            )?;
             detailed_alternatives(&group.alternatives, &data.status, &context, out)?;
             continue;
         }
@@ -163,6 +168,11 @@ fn compact_group(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
+    super::lines(
+        &go_choices(group.alternatives.iter().map(|a| a.record)),
+        "    ",
+        out,
+    )?;
     let leading_advisory = findings.first().copied().filter(|finding| {
         findings.len() == 1
             && finding.title.is_some()

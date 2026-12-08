@@ -7,18 +7,31 @@ use crate::api::audit::remediation::{
     search::AddedDependency,
 };
 mod cargo;
+mod go;
 
 pub(super) use cargo::project_branch as cargo_project_branch;
 pub(super) use cargo::summary as cargo_summary;
+pub(super) use go::project_branch as go_project_branch;
 
 pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
     branches
         .iter()
         .filter(|branch| !cargo_project_branch(branch))
         .flat_map(|branch| {
-            let request = request(branch);
-            std::iter::once(format!("This release {request} {}.", role(branch)))
-                .chain(lines(branch))
+            let go = go_project_branch(branch);
+            let declaration =
+                (!go).then(|| format!("This release {} {}.", request(branch), role(branch)));
+            let selection = if go {
+                go::selection(branch)
+            } else {
+                Some(selection(branch))
+            };
+            let checked = (!go).then(|| non_affecting(&branch.coordinates)).flatten();
+            declaration
+                .into_iter()
+                .chain(selection)
+                .chain(checked)
+                .chain(problem_lines(branch))
         })
 }
 
@@ -55,6 +68,14 @@ fn cargo_lines<'a>(
         )
 }
 
+pub(super) fn terminal_lines(branch: &Branch) -> impl Iterator<Item = String> + '_ {
+    go_project_branch(branch)
+        .then(|| go::selection(branch))
+        .flatten()
+        .into_iter()
+        .chain(problem_lines(branch))
+}
+
 fn role(branch: &Branch) -> &'static str {
     peer_role(branch).unwrap_or("as a new dependency")
 }
@@ -84,7 +105,7 @@ pub(super) fn compact_changes<'a>(
 ) -> Option<CompactAddition> {
     let mut count = 0;
     let (branch, problem) = branches
-        .filter(|branch| !cargo_project_branch(branch))
+        .filter(|branch| !cargo_project_branch(branch) && !go_project_branch(branch))
         .inspect(|_| count += 1)
         .map(|branch| (branch, search_problem(branch)))
         .min_by_key(|(_, problem)| match problem {
@@ -146,6 +167,10 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
         let lines = cargo_lines(branch, &detail.witness.source.path, true).collect();
         return (summary, lines);
     }
+    if go_project_branch(&detail.branch) {
+        let summary = format!("{candidate} was checked against the Go module graph in {path}.");
+        return (summary, terminal_lines(&detail.branch).collect());
+    }
     let request = request(&detail.branch);
     let result = match search_problem(&detail.branch) {
         Some(SearchProblem::Affected(_)) => " An advisory affects a selected version.",
@@ -166,6 +191,12 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
 
 pub(super) fn compact_search(detail: &AddedDependency) -> Option<String> {
     let branch = &detail.branch;
+    if go_project_branch(branch) {
+        let problems = problem_lines(branch).collect::<Vec<_>>();
+        let source = safe(&detail.witness.source.path);
+        return (!problems.is_empty())
+            .then(|| format!("{} in {source}. {}", candidate(detail), problems.join(" ")));
+    }
     let problem = search_problem(branch)?;
     if cargo_project_branch(branch) {
         let path = safe(&detail.witness.source.path);
@@ -353,6 +384,10 @@ fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
         return cargo::issue_lines(issue);
     }
     let mut lines = vec![issue_summary(issue, branch)];
+    if issue.operation == "go_project" {
+        lines.extend(go::issue_details(issue));
+        return lines;
+    }
     version_conflict(issue, &mut lines);
     activation_input(issue, &mut lines);
     lines
@@ -365,6 +400,7 @@ fn issue_summary(issue: &Issue, branch: &Branch) -> String {
         "release" => "Release metadata lookup",
         "closure" => "Dependency check",
         "advisories" => "Advisory check",
+        "go_project" => "Go module graph check",
         _ => "Check the service did not identify in terms Scan recognizes",
     };
     let input = issue_input(issue, branch);
@@ -376,6 +412,9 @@ fn issue_summary(issue: &Issue, branch: &Branch) -> String {
 }
 
 fn issue_input(issue: &Issue, branch: &Branch) -> String {
+    if issue.operation == "go_project" {
+        return go::issue_input(issue, branch);
+    }
     let declaring_release = issue.owner.as_ref().and_then(Option::as_deref);
     let input = match (&issue.coordinate, declaring_release, &issue.name) {
         (Some(coordinate), _, _) => safe(&coordinate.to_string()),
@@ -524,9 +563,6 @@ fn cause(issue: &Issue) -> &'static str {
         }
         "added_dependency_operation_timed_out" => "the check timed out",
         "added_dependency_operation_exited" => "the check stopped without returning a result",
-        "go_project_module_selection_required" => {
-            "selection requires the project's Go module graph"
-        }
         "pub_workspace_selection_required" => "selection requires the project's Pub workspace",
         "maven_project_mediation_required" => {
             "selection requires Maven's project-level version rules"
@@ -557,7 +593,8 @@ fn cause(issue: &Issue) -> &'static str {
         "python_extra_request_unrecorded" => {
             "the lockfile did not record which Python extras the incoming request enables"
         }
-        reason => known_cause(reason)
+        reason => go::cause(reason)
+            .or_else(|| known_cause(reason))
             .unwrap_or("Scan cannot explain the supplied reason. See JSON for the original value"),
     }
 }

@@ -138,3 +138,25 @@ fn audit_saved_old_format_is_rejected_without_conversion() {
     assert!(matches!(error, Error::Version { version: 1, .. }));
     assert!(error.to_string().contains("recorded writer"));
 }
+
+#[test]
+fn audit_saved_go_directive_round_trips_exact_wire_evidence() {
+    let source = include_bytes!("../../../tests/fixtures/audit/go-remediation.json");
+    let archive: serde_json::Value = serde_json::from_slice(source).expect("fixture");
+    let decoded = decode(source).expect("saved analysis with the existing archive format");
+    let encoded = encode(
+        &decoded.report,
+        &decoded.selected_manifests,
+        &decoded.audit_policy,
+    )
+    .expect("encode Go archive");
+    let replay: serde_json::Value = serde_json::from_slice(&encoded).expect("re-encoded archive");
+    let path = "/producer_report/remediation/recommendations/0/changes/0/reasons/1";
+    assert!(archive.pointer(path).is_some());
+    assert_eq!(replay.pointer(path), archive.pointer(path));
+    assert_eq!(replay["schema_version"], archive["schema_version"]);
+    assert_eq!(
+        replay["producer_report"]["schema_version"],
+        archive["producer_report"]["schema_version"]
+    );
+}

@@ -121,6 +121,32 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
         .map(|(_, text)| text.into_owned())
 }
 
+// A Go candidate search can remain incomplete alongside a fully checked edit.
+pub(super) fn go_obstacles(record: &Record, explanations: &[Explanation]) -> Vec<String> {
+    if !record.subject.starts_with("go:") {
+        return Vec::new();
+    }
+    let mut seen = BTreeSet::new();
+    record
+        .search_details
+        .iter()
+        .flatten()
+        .zip(explanations)
+        .filter_map(|(detail, explanation)| match detail {
+            Detail::AddedDependency(detail) => super::added::compact_search(detail),
+            Detail::Stopped(_) | Detail::Unavailable(_) => Some(
+                std::iter::once(explanation.summary.as_str())
+                    .chain(explanation.details.iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            Detail::ProjectVerification(_) | Detail::Unrecognized { .. } => None,
+        })
+        .filter(|text| seen.insert(text.clone()))
+        .map(|text| format!("Upgrade search — {text}"))
+        .collect()
+}
+
 /// Retain a legacy Cargo diagnostic associated with the exact displayed release.
 pub(super) fn cargo_search_diagnostic(record: &Record) -> Option<String> {
     record.search_details.iter().flatten().find_map(|detail| {

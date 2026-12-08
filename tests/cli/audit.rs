@@ -15,6 +15,8 @@ mod audit_composer_platform;
 mod audit_details;
 #[path = "audit_git_coverage.rs"]
 mod audit_git_coverage;
+#[path = "audit_go_remediation.rs"]
+mod audit_go_remediation;
 #[path = "audit_native_diagnostics.rs"]
 mod audit_native_diagnostics;
 #[path = "audit_native_inputs.rs"]

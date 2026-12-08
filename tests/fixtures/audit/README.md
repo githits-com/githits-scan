@@ -40,3 +40,10 @@ Composer, Cargo, Go and Python evidence. They retain exact requirements,
 scope paths, checked contexts, the combined Go directive, and a rejected
 Composer platform check. The CLI tests place these fields in synthetic
 reports and saved analyses. They contain no job metadata.
+
+`go-remediation.json` is a minimized Scan archive of the Go upgrade and
+candidate-search evidence from the report version Scan requests. The example
+uses the checked x/net target, required Go directive, and selected module
+versions from the service's Go replay. The project path and advisory label are
+fixture values. CLI tests vary the recommendations and witnesses to cover
+competing edits, incomplete evidence, and older archives.

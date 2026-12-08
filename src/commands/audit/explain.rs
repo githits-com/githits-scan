@@ -170,6 +170,9 @@ fn guidance(
         })
         .collect();
     let context = render::remediation::ProblemContext::selected(problems);
+    for choice in super::presentation::remediation::go_choices(data.recommendations.iter()) {
+        render::remediation::line(&choice, "  ", out)?;
+    }
     for (i, record) in data.recommendations.iter().enumerate() {
         if data.recommendations.len() > 1 {
             writeln!(out, "\nAlternative {}", i + 1)?;

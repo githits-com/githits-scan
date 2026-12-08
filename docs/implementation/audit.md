@@ -1066,6 +1066,28 @@ counters and occurrence references are not explanations, and package-manager or
 build success is never inferred. Online and saved replay render the same shared
 blocks without additional analysis or token use.
 
+### Checked Go upgrades
+
+For a Go recommendation, a `go_directive_required` reason binds the module
+upgrade and exact directive to the named manifest. The action shows the
+existing directive and the released module that requires the new minimum.
+The module that imposes the minimum may be a dependency of the upgrade
+target. Inline edit evidence remains usable when the producer omits trace
+detail. The saved analysis retains the directive and its occurrence references.
+
+The backend sends a fix that keeps the current directive before a fix that
+raises it when both are verified. Scan keeps that order and tells the reader to
+choose one when two Go targets conflict on a shared change occurrence. An
+individual recommendation owns its selected modules and advisory results.
+Go `project_resolution` evidence represents new or changed module versions in
+the checked build list. The human report shows those exact releases and the
+results of their advisory checks with the corresponding action.
+
+A stopped or failed candidate check can coexist with a checked Go upgrade.
+The renderer shows the recorded check and its input or dependency without
+weakening the verified action. All evidence comes from the decoded report.
+Older reports may omit these optional fields.
+
 ### Checked additions
 
 When a recommended change introduces a dependency request, Scan shows the

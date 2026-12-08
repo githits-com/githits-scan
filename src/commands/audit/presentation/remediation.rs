@@ -11,9 +11,11 @@ use crate::commands::audit::view::remediation::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+mod go;
 mod joint;
 mod reasons;
 pub(in crate::commands::audit) mod terminal;
+pub(in crate::commands::audit) use go::choices as go_choices;
 pub(in crate::commands::audit) use reasons::ReasonDetail;
 
 const UNFAMILIAR_REASON: &str =
@@ -264,7 +266,9 @@ impl Plan {
         );
         let added_problem = addition.as_ref().is_some_and(CompactAddition::is_problem)
             || r.changes.iter().flat_map(added_branches).any(|branch| {
-                super::added::cargo_project_branch(branch) && super::added::has_problem(branch)
+                (super::added::cargo_project_branch(branch)
+                    || super::added::go_project_branch(branch))
+                    && super::added::has_problem(branch)
             });
         let mut sentences = Vec::new();
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
@@ -275,6 +279,12 @@ impl Plan {
                 .iter()
                 .flat_map(|change| change.cargo.iter().cloned()),
         );
+        let go_branches = r
+            .changes
+            .iter()
+            .flat_map(added_branches)
+            .filter(|branch| super::added::go_project_branch(branch));
+        sentences.extend(go_branches.clone().flat_map(super::added::terminal_lines));
         sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
         let mut target_warnings = action_target_warnings(r).peekable();
@@ -300,6 +310,7 @@ impl Plan {
             || self.has_request_limits
             || self.changes.iter().any(|change| !change.cargo.is_empty())
             || addition.is_some()
+            || go_branches.count() != 0
             || r.project_verification
                 .as_ref()
                 .is_some_and(project_verification::has_details)
@@ -601,6 +612,7 @@ fn change(
         safe(&data.from_version),
         safe(&data.target_version)
     );
+    let edit = go::directive_edits(c);
     let note = if qualifiers.is_empty() {
         String::new()
     } else {
@@ -608,12 +620,12 @@ fn change(
     };
     Change {
         index,
-        compact: format!("{version_change}{note}{}", location(&files)),
+        compact: format!("{version_change}{note}{edit}{}", location(&files)),
         application_issue: qualification
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
         target_caveat: !details.is_empty(),
         cargo: Vec::new(),
-        summary: format!("{action} {version_change}{partial}"),
+        summary: format!("{action} {version_change}{partial}{edit}"),
         details,
         files,
         reasons,

@@ -93,6 +93,10 @@ impl Plan {
             .then(|| search::unbound_request(record, combine))
             .flatten();
         let explains_unbound = declaration.is_some();
+        let go_examples = search::go_obstacles(record, &self.search_explanations);
+        if !go_examples.is_empty() {
+            return (go_examples, declaration, explains_unbound);
+        }
         if !show_wider_search || !(show_aggregate || unbound) {
             return (
                 self.cargo_diagnostic.iter().cloned().collect(),
@@ -231,7 +235,7 @@ impl Plan {
                     added_branches(supplied)
                         .iter()
                         .filter(|branch| !added::cargo_project_branch(branch))
-                        .flat_map(added::problem_lines),
+                        .flat_map(added::terminal_lines),
                 );
             lines.extend(evidence.map(|line| format!("{evidence_indent}{line}")));
         }

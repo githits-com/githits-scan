@@ -1,6 +1,6 @@
 //! Cargo workspace lock changes and the evidence from an unsuccessful replay.
 use super::{Branch, CheckedCoordinate, Issue, advisory_check, problem_lines, request, safe};
-use crate::api::audit::remediation::added::CargoPackage;
+use crate::api::audit::remediation::added::ProjectPackage;
 use std::collections::BTreeSet;
 
 pub(in crate::commands::audit::presentation) fn project_branch(branch: &Branch) -> bool {
@@ -98,12 +98,12 @@ pub(super) fn issue_lines(issue: &Issue) -> Vec<String> {
 
 fn issue_line(issue: &Issue) -> String {
     let package_name = match &issue.package {
-        Some(CargoPackage::Release(coordinate)) => Some(format!(
+        Some(ProjectPackage::Release(coordinate)) => Some(format!(
             "{} {}",
             safe(&coordinate.name),
             safe(&coordinate.version)
         )),
-        Some(CargoPackage::Member { path } | CargoPackage::Name(path)) => Some(safe(path)),
+        Some(ProjectPackage::Member { path } | ProjectPackage::Name(path)) => Some(safe(path)),
         _ => None,
     };
     let path = issue
