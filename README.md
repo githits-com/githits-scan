@@ -218,13 +218,14 @@ archive offline. When replaying, omit the repository path, `--config`,
 Audit requests native lifecycle report v3 automatically. Findings, retained lifecycle
 warnings and actionable incomplete checks exit 1. An outdated version or an actionable
 evidence gap can trigger exit 1 even when the report lists no vulnerabilities.
-Expected Git coverage limits appear as informational notes and do not fail alone.
-Lifecycle collection limits and checks
-that do not apply alone exit 0; `--details` explains them. Results cover only the
-selected evidence, not proof of an installed build's safety. JSON and saved
+When only expected coverage limits are present, audit exits 0. The report shows
+expected Git limits and groups Deno URL-import and JSR advisory gaps when they
+occur. Use `--details` or `--json` for routine Deno inline-import attribution limits.
+`--details` also explains lifecycle collection limits and checks that do not apply.
+Results describe the available evidence from selected inputs. JSON and saved
 analyses retain findings independently of human presentation. Audit JSON keeps factual
 `incomplete` separately from `actionable_incomplete`; each issue has an explicit
-`actionable` boolean. Expected Git limits remain visible even when no action is needed. Scan proposes
+`actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
 This breaking minor update emits audit/explanation JSON schema 2 and saved analysis
 format 2 with producer report 3. Older saved analyses are no longer read; use their
