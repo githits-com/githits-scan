@@ -7,6 +7,8 @@ mod audit_applicability;
 mod audit_cargo_workspace;
 #[path = "audit_compact_replay.rs"]
 mod audit_compact_replay;
+#[path = "audit_composer_advisory.rs"]
+mod audit_composer_advisory;
 #[path = "audit_composer_platform.rs"]
 mod audit_composer_platform;
 #[path = "audit_details.rs"]

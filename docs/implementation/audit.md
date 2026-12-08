@@ -709,6 +709,7 @@ platform and resolver-policy issues retain their details-only human wording.
 Unverified platform issues remain informational and proved incompatibilities
 remain actionable. The service checks advisories against the recorded packages
 independently of platform evidence.
+
 Other causes have `actionable: true`. Mixed source
 reason lists split into informational and actionable subsets before grouping;
 resolution diagnostics cannot borrow the other class's message. Missing/empty or
@@ -733,6 +734,25 @@ producer caveats stay in help/docs; these result-specific coverage notes are alw
 visible. Producer notice inventories are not forwarded. Saved archive schema 2
 retains the producer report unchanged and replay applies the same interpretation.
 
+Composer advisory selection groups observed candidate blocks and resolver coverage by
+manifest. For a blocked release, Scan names the package, exact candidate and reported
+advisory count. A failed selection explains that the remaining releases could not
+satisfy the project requirements. Scan identifies an exact pin only when the report
+records a matching requirement for that candidate and path. It points to the
+Packagist affected ranges and to changing a pin that requires a blocked release.
+Blocked candidates alone can be part of a successful selection.
+
+A missing policy, unreachable advisory source, unusable advisory record, unverified
+alias or service check failure has its own explanation and verification step. For
+Packagist source failures, Scan distinguishes a stopped selection from selection
+that continued with incomplete coverage. The default report summarizes findings
+at a failed manifest selection by candidate. Findings at recorded lockfile
+occurrences remain independent. JSON and `--details` retain the individual findings.
+
+Compact JSON retains issue attribution and adds `composer_advisory_selection`
+keyed by manifest path for candidate evidence and limitations. Saved analyses
+retain the consumed declaration contexts and replay the same section.
+Explanation JSON exposes whole-audit evidence as `audit_composer_advisory_selection`.
 
 Duplicate version rows name their files and requesting origins with
 literal recorded version/tag requirements. JSON adds compact `origins` rows under

@@ -51,6 +51,11 @@ declaration or missing registry coordinate stays visible as an observation.
 The revision, input attribution, both license lists and reported coverage
 remain part of the stable comparison.
 
+A license report witness with `repository_license` requires a concluded
+expression, applicable repository-source evidence and the exact license URL
+on the named occurrence. It also checks the pinned version, path and
+`not_checked` artifact verification.
+
 Refresh after reviewing the reported differences. Select a single fixture or
 all fixtures just as with `check`.
 

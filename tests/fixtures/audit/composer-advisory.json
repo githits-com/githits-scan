@@ -1,0 +1,209 @@
+{
+  "manifests": {
+    "default": {
+      "name": "fixture/root",
+      "require": {
+        "twig/twig": "2.16.1"
+      },
+      "config": {
+        "platform": {
+          "php": "8.4.1"
+        }
+      }
+    },
+    "disabled": {
+      "name": "fixture/root",
+      "require": {
+        "twig/twig": "2.16.1"
+      },
+      "config": {
+        "policy": {
+          "advisories": {
+            "block": false
+          }
+        },
+        "platform": {
+          "php": "8.4.1"
+        }
+      }
+    },
+    "locked": {
+      "name": "fixture/root",
+      "require": {
+        "twig/twig": "2.16.1"
+      },
+      "config": {
+        "policy": {
+          "advisories": {
+            "block": false
+          }
+        }
+      }
+    }
+  },
+  "locked_packages": [
+    {
+      "name": "symfony/polyfill-ctype",
+      "version": "v1.37.0"
+    },
+    {
+      "name": "symfony/polyfill-mbstring",
+      "version": "v1.44.1"
+    },
+    {
+      "name": "symfony/polyfill-php72",
+      "version": "v1.31.0"
+    },
+    {
+      "name": "twig/twig",
+      "version": "v2.16.1"
+    }
+  ],
+  "twig_advisories": [
+    "GHSA-2q52-x2ff-qgfr",
+    "GHSA-4j38-f5cw-54h7",
+    "GHSA-529h-vh3j-85hq",
+    "GHSA-5v5v-ww74-355v",
+    "GHSA-6377-hfv9-hqf6",
+    "GHSA-7fxw-r6jv-74c8",
+    "GHSA-7p85-w9px-jpjp",
+    "GHSA-8x9c-rmqh-456c",
+    "GHSA-h8vq-8gpg-mhcg",
+    "GHSA-jjxq-ff2g-95vh",
+    "GHSA-p42q-9prx-q5wq",
+    "GHSA-pr2w-4gpj-cpq4",
+    "GHSA-vcc8-phrv-43wj"
+  ],
+  "twig_origins": {
+    "name": "twig/twig",
+    "registry": "packagist",
+    "versions": [
+      {
+        "version": "2.16.1",
+        "paths": [
+          "default/composer.json"
+        ],
+        "origins": [
+          {
+            "status": "recorded",
+            "path": "default/composer.json",
+            "requester": {
+              "name": "fixture/root",
+              "version": null
+            },
+            "requested_requirement": "2.16.1"
+          }
+        ]
+      },
+      {
+        "version": "v2.16.1",
+        "paths": [
+          "locked/composer.lock"
+        ],
+        "origins": [
+          {
+            "status": "recorded",
+            "path": "locked/composer.lock",
+            "requester": {
+              "name": "fixture/root",
+              "version": null
+            },
+            "requested_requirement": "2.16.1",
+            "attribution_basis": "manifest_lock_agreement"
+          }
+        ]
+      }
+    ],
+    "unattributed_requirements": []
+  },
+  "default_resolution": [
+    {
+      "name": null,
+      "reason": "composer_advisory_filtered_pool_unsatisfied",
+      "path": "default/composer.json",
+      "declaration_contexts": [
+        {
+          "kind": "composer_advisory_policy",
+          "outcome": "applied",
+          "basis": "composer_default",
+          "removed_count": 1,
+          "examples_truncated": false
+        }
+      ]
+    },
+    {
+      "name": null,
+      "reason": "composer_assignment_unverified",
+      "path": "default/composer.json"
+    },
+    {
+      "name": null,
+      "reason": "composer_other_security_policies_unverified",
+      "path": "default/composer.json",
+      "declaration_contexts": [
+        {
+          "kind": "composer_advisory_policy",
+          "outcome": "applied",
+          "basis": "composer_default",
+          "unchecked_categories": [
+            "malware",
+            "abandoned",
+            "cooldown",
+            "custom_lists"
+          ],
+          "removed_count": 1,
+          "examples_truncated": false
+        }
+      ]
+    },
+    {
+      "name": null,
+      "reason": "composer_platform_unverified",
+      "path": "default/composer.json"
+    },
+    {
+      "name": "twig/twig",
+      "reason": "composer_advisory_blocked_candidate",
+      "path": "default/composer.json",
+      "declaration_contexts": [
+        {
+          "version": "2.16.1",
+          "kind": "composer_advisory_block",
+          "advisories": [
+            {
+              "advisory_id": "PKSA-2wrf-1xmk-1pky",
+              "affected_package": "twig/twig"
+            },
+            {
+              "advisory_id": "PKSA-yhcn-xrg3-68b1",
+              "affected_package": "twig/twig"
+            },
+            {
+              "advisory_id": "PKSA-dpx1-78wg-1kqs",
+              "affected_package": "twig/twig"
+            },
+            {
+              "advisory_id": "PKSA-gw7n-z4yx-7xjt",
+              "affected_package": "twig/twig"
+            },
+            {
+              "advisory_id": "PKSA-3mcc-k66d-pydb",
+              "affected_package": "twig/twig"
+            }
+          ],
+          "basis": "composer_default",
+          "advisory_count": 20
+        }
+      ]
+    }
+  ],
+  "default_source_gaps": [
+    {
+      "path": "default/composer.json",
+      "reasons": [
+        "unresolved_dependency",
+        "untargeted_requirement"
+      ]
+    }
+  ]
+}

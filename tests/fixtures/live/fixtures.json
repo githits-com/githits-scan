@@ -1851,10 +1851,21 @@
         "witnesses": [
           {
             "name": "gh/ziglibs/diffz",
-            "versioned": true,
+            "version": "d080c1eb782fff15068cabb3b82da85ce6054b74",
             "paths": [
               "build.zig.zon"
-            ]
+            ],
+            "expression": "MIT",
+            "repository_license": "https://github.com/ziglibs/diffz/blob/d080c1eb782fff15068cabb3b82da85ce6054b74/LICENSE"
+          },
+          {
+            "name": "gh/ziglibs/known-folders",
+            "version": "207c34a16e4365edc20d92c7892f962b3bed46e8",
+            "paths": [
+              "build.zig.zon"
+            ],
+            "expression": "MIT",
+            "repository_license": "https://github.com/ziglibs/known-folders/blob/207c34a16e4365edc20d92c7892f962b3bed46e8/LICENSE"
           }
         ],
         "declarations": [

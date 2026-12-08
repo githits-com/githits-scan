@@ -95,6 +95,11 @@
       "links": [
         {
           "name": "gh/ziglibs/diffz",
+          "type": "license",
+          "url": "https://github.com/ziglibs/diffz/blob/d080c1eb782fff15068cabb3b82da85ce6054b74/LICENSE"
+        },
+        {
+          "name": "gh/ziglibs/diffz",
           "type": "vcs",
           "url": "https://github.com/ziglibs/diffz"
         },
@@ -102,6 +107,11 @@
           "name": "gh/ziglibs/diffz",
           "type": "website",
           "url": "https://github.com/ziglibs/diffz"
+        },
+        {
+          "name": "gh/ziglibs/known-folders",
+          "type": "license",
+          "url": "https://github.com/ziglibs/known-folders/blob/207c34a16e4365edc20d92c7892f962b3bed46e8/LICENSE"
         },
         {
           "name": "gh/ziglibs/known-folders",
@@ -117,18 +127,29 @@
       "resolved": [
         {
           "license_evidence": {
-            "applicability_reason": "unknown_origin",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "MIT"
+            }
+          ],
           "lockfile_paths": [],
           "manifest_paths": [
             "build.zig.zon"
           ],
           "metadata_status": "available",
           "name": "gh/ziglibs/diffz",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "MIT"
+              }
+            }
+          ],
           "paths": [
             "build.zig.zon"
           ],
@@ -141,18 +162,29 @@
         },
         {
           "license_evidence": {
-            "applicability_reason": "unknown_origin",
+            "applicability_reason": "repository_source_license",
             "artifact_verification": "not_checked",
-            "source": "registry_declared"
+            "source": "repository_detected"
           },
-          "licenses": [],
+          "licenses": [
+            {
+              "acknowledgement": "concluded",
+              "expression": "MIT"
+            }
+          ],
           "lockfile_paths": [],
           "manifest_paths": [
             "build.zig.zon"
           ],
           "metadata_status": "available",
           "name": "gh/ziglibs/known-folders",
-          "observed_licenses": [],
+          "observed_licenses": [
+            {
+              "license": {
+                "name": "MIT"
+              }
+            }
+          ],
           "paths": [
             "build.zig.zon"
           ],

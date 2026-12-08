@@ -23,6 +23,61 @@ fn fixture() -> serde_json::Value {
 }
 
 #[test]
+fn license_report_v2_shows_both_zig_repository_source_conclusions() {
+    let baseline: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/live/baselines/zig.json"))
+            .expect("verified Zig observations");
+    let observed = &baseline["license_report"]["observations"];
+    let links = observed["links"].as_array().expect("links");
+    let components: Vec<_> = observed["resolved"]
+        .as_array()
+        .expect("resolved components")
+        .iter()
+        .cloned()
+        .map(|mut row| {
+            row["inputs"] = serde_json::json!({
+                "manifest_paths": row["manifest_paths"], "lockfile_paths": row["lockfile_paths"]
+            });
+            let references: Vec<_> = links
+                .iter()
+                .filter(|link| link["name"] == row["name"])
+                .collect();
+            row["external_references"] = serde_json::json!(references);
+            row
+        })
+        .collect();
+    assert_eq!(components.len(), 2);
+    let report = serde_json::json!({
+        "schema_version": 2, "components": components,
+        "inventory": {"completeness": "resolved_manifest_inventory", "notices": [], "coverage": []}
+    });
+    let output = run(&report, &["--details", "--no-color"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert_eq!(text.matches("reported license: MIT").count(), 2, "{text}");
+    assert_eq!(
+        text.matches("detected in the source repository").count(),
+        2,
+        "{text}"
+    );
+    assert_eq!(
+        text.matches("applies to the repository source used by this dependency")
+            .count(),
+        2,
+        "{text}"
+    );
+    assert!(!text.contains("unrecognized evidence"), "{text}");
+    for link in links.iter().filter(|link| link["type"] == "license") {
+        assert!(text.contains(link["url"].as_str().expect("license URL")));
+    }
+    let json = run(&report, &["--json"]);
+    assert_eq!(
+        json.stdout,
+        serde_json::to_vec(&report).expect("report bytes")
+    );
+}
+
+#[test]
 fn license_report_v2_replays_compact_details_and_exact_json() {
     let repo = repository(&[]);
     let file = repo.path().join("report.json");

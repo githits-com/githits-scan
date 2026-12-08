@@ -26,6 +26,8 @@ struct Document<'a, 'b> {
     audit_incomplete: bool,
     audit_actionable_incomplete: bool,
     audit_issues: &'a [view::Issue],
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    audit_composer_advisory_selection: &'a BTreeMap<String, view::composer_advisory::Selection>,
     audit_lifecycle: &'a crate::api::audit::lifecycle::Lifecycle,
 }
 
@@ -56,6 +58,7 @@ pub(super) fn write(
                 audit_incomplete: view.incomplete,
                 audit_actionable_incomplete: view.actionable_incomplete,
                 audit_issues: &view.issues,
+                audit_composer_advisory_selection: &view.composer_advisory_selection,
                 audit_lifecycle: &view.lifecycle,
             },
         )

@@ -7,6 +7,7 @@ use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, R
 use crate::coverage::Attention;
 use crate::style::Palette;
 
+mod composer_advisory;
 mod composer_platform;
 pub(super) mod lifecycle;
 mod native;
@@ -55,6 +56,7 @@ pub(super) fn write(
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
     }
+    composer_advisory::write(&view.composer_advisory_selection, out)?;
     let lead_with_guidance = !details
         && matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty());
     if lead_with_guidance {
@@ -68,9 +70,7 @@ pub(super) fn write(
         .collect();
     if !ignored.is_empty() {
         heading("Ignored vulnerabilities", ignored.len(), out, palette)?;
-        for item in ignored {
-            vulnerability(item, details, out)?;
-        }
+        vulnerability_rows(view, ignored, details, out)?;
         writeln!(
             out,
             "  Ignored advisories do not cause failure. Any mitigation guidance retains producer evidence, including ignored advisories."
@@ -90,6 +90,7 @@ pub(super) fn write(
             .iter()
             .filter(|i| {
                 i.attention == Attention::Actionable
+                    && (details || !i.details_only)
                     && i.has_human_issue()
                     && package_exclusion(i) == excluded
             })
@@ -134,7 +135,10 @@ fn has_details(view: &View) -> bool {
         || !view.duplicates.is_empty()
         || !view.lifecycle.findings.is_empty()
         || !view.lifecycle.retained_warnings.is_empty()
-        || view.issues.iter().any(|issue| issue.summarize_coverage)
+        || view
+            .issues
+            .iter()
+            .any(|issue| issue.summarize_coverage || issue.details_only)
         || !view.limitations.is_empty()
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
@@ -296,8 +300,40 @@ fn vulnerability_section(
         return Ok(());
     }
     heading("Vulnerabilities", uncovered.len(), out, palette)?;
-    for item in uncovered {
-        vulnerability(item, details, out)?;
+    vulnerability_rows(view, uncovered, details, out)
+}
+
+fn vulnerability_rows(
+    view: &View,
+    findings: Vec<&Finding>,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let mut candidates = BTreeMap::<_, usize>::new();
+    for finding in findings {
+        if !details
+            && !finding.malicious
+            && !finding.files.is_empty()
+            && finding
+                .files
+                .iter()
+                .all(|file| view.failed_composer_selection(file))
+        {
+            *candidates
+                .entry((&finding.package, &finding.files))
+                .or_default() += 1;
+        } else {
+            vulnerability(finding, details, out)?;
+        }
+    }
+    for ((package, files), count) in candidates {
+        writeln!(
+            out,
+            "  {}{} — {} for a candidate retained after Composer selection failed.",
+            safe(package),
+            paths(files),
+            crate::commands::plural(count, "finding")
+        )?;
     }
     Ok(())
 }

@@ -82,7 +82,12 @@ def validate_expectations(checks):
                     or not isinstance(witness.get("name"), str)
                     or not fixture_strings(witness.get("paths"))
                     or any(not isinstance(witness[key], str) for key in ("version", "expression") if key in witness)
-                    or (name == "sbom" and "expression" in witness)
+                    or (name == "sbom" and ("expression" in witness or "repository_license" in witness))
+                    or ("repository_license" in witness and (
+                        not witness.get("version") or not witness.get("expression")
+                        or not isinstance(witness["repository_license"], str)
+                        or not witness["repository_license"].startswith("https://")
+                    ))
                     or ("versioned" in witness and witness["versioned"] is not True)
                     for witness in witnesses
                 )
@@ -146,11 +151,24 @@ def assertions(witnesses, components):
                     or any(choice.get("expression") == witness["expression"]
                            for choice in component["licenses"])
                 )
+                and ("repository_license" not in witness or repository_license(witness, component))
             )
 
         if not any(matches(component) for component in components):
             label = witness["name"] + (" " + witness["version"] if "version" in witness else "")
             raise Regression(f"Missing expected evidence for {label} in {', '.join(witness['paths'])}")
+
+
+def repository_license(witness, component):
+    evidence = component.get("license_evidence") or {}
+    return (
+        evidence.get("source") == "repository_detected"
+        and evidence.get("applicability_reason") == "repository_source_license"
+        and evidence.get("artifact_verification") == "not_checked"
+        and {"expression": witness["expression"], "acknowledgement": "concluded"} in component["licenses"]
+        and any(link.get("type") == "license" and link.get("url") == witness["repository_license"]
+                for link in component["external_references"])
+    )
 
 
 def cdx_properties(value):
@@ -416,7 +434,11 @@ def license_report(document, _code, expected):
            f"Expected {expected['completeness']} license inventory, got {completeness}")
     components = rows(document, "components")
     identities = [license_component(component) for component in components]
-    assertions(expected["witnesses"], identities)
+    references = [rows(component, "external_references") for component in components]
+    assertions(expected["witnesses"], [
+        {**identity, "external_references": links}
+        for identity, links in zip(identities, references)
+    ])
     coverage, dependency_coverage = license_coverage(inventory, coverage_subjects(components, identities))
     revision_metadata = revision_only_license_metadata(identities)
 
@@ -435,8 +457,8 @@ def license_report(document, _code, expected):
                                 if not identity["lockfile_paths"] and identity.get("record_kind") != "manifest"),
         "links": sorted_rows(
             {"name": identity["name"], **fields(link, "type", "url")}
-            for row, identity in zip(components, identities)
-            for link in rows(row, "external_references")
+            for identity, links in zip(identities, references)
+            for link in links
         ),
     }
     if revision_metadata:

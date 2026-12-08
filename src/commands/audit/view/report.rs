@@ -73,7 +73,10 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
-    view.issues = issues(r, a).into_values().map(compact_issue).collect();
+    view.issues = issues(view, r, a)
+        .into_values()
+        .map(compact_issue)
+        .collect();
 }
 
 fn requester(r: &Requester) -> String {
@@ -90,7 +93,7 @@ fn finding(c: &Coordinate, paths: &[String]) -> Finding {
     }
 }
 
-fn issues(r: &Data, a: &Assessment) -> Issues {
+fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
     let mut groups = Issues::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
@@ -126,10 +129,10 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
         );
     }
     for g in &r.unknowns.sources {
-        source_gap(g, &mut groups);
+        source_gap(g, view.failed_composer_selection(&g.path), &mut groups);
     }
     for g in &r.unknowns.resolution {
-        add_issue(&mut groups, resolution_issue(r, g));
+        add_issue(&mut groups, resolution_issue(view, r, g));
     }
     for g in &r.unknowns.excluded_dependencies {
         let package = g
@@ -161,7 +164,7 @@ fn issues(r: &Data, a: &Assessment) -> Issues {
     groups
 }
 
-fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
+fn resolution_issue(view: &View, r: &Data, g: &ResolutionGap) -> Issue {
     let attention = coverage::resolution_attention(&g.reason);
     let source = r.unknowns.sources.iter().find(|s| {
         (g.name.is_none() || (g.reason == "unmet_dependency" && g.requester.is_some()))
@@ -177,14 +180,17 @@ fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
         |s| ("dependency information", reasons(&s.reasons)),
     );
     let missing = missing_request(g);
-    let replaced = source.is_none()
+    let replaced_by_platform = source.is_none()
         && g.required_path.is_none()
         && missing.is_none()
         && super::composer_platform::represents(&r.composer_platform, g);
+    let replaced_by_selection = super::composer_advisory::Reason::from_wire(&g.reason).is_some()
+        || (g.reason == "composer_assignment_unverified"
+            && view.failed_composer_selection(&g.path));
     Issue {
         attention,
         details_only: coverage::composer_resolution_limit(&g.reason),
-        human_platform_packages: replaced.then(BTreeSet::new),
+        display_packages: (replaced_by_platform || replaced_by_selection).then(BTreeSet::new),
         check: check.into(),
         status: "incomplete".into(),
         reason: diagnostic,
@@ -200,7 +206,7 @@ fn resolution_issue(r: &Data, g: &ResolutionGap) -> Issue {
     }
 }
 
-fn source_gap(g: &SourceGap, groups: &mut Issues) {
+fn source_gap(g: &SourceGap, filtered_selection: bool, groups: &mut Issues) {
     let (informational, actionable): (Vec<_>, Vec<_>) = g
         .reasons
         .iter()
@@ -218,7 +224,20 @@ fn source_gap(g: &SourceGap, groups: &mut Issues) {
         })
         .collect();
     if !actionable.is_empty() || g.reasons.is_empty() {
-        rows.push((Attention::Actionable, reasons(&actionable), false, false));
+        let details_only = filtered_selection
+            && !actionable.is_empty()
+            && actionable.iter().all(|reason| {
+                matches!(
+                    reason.as_str(),
+                    "unresolved_dependency" | "untargeted_requirement"
+                )
+            });
+        rows.push((
+            Attention::Actionable,
+            reasons(&actionable),
+            details_only,
+            false,
+        ));
     }
     for (attention, reason, details_only, summarize_coverage) in rows {
         add_issue(
