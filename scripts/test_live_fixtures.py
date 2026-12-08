@@ -308,6 +308,10 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(len(first["stable"]["components"]), 2)
         self.assertEqual(len(first["stable"]["relationships"]), 1)
 
+        document["metadata"] = {"component": document["components"].pop()}
+        self.assertEqual(reports.sbom(document, 0, expected), second)
+        document["components"].append(document.pop("metadata")["component"])
+
         for node, group in zip(document["components"], ["default", "develop"]):
             node["properties"].append({
                 "name": "githits:context",
@@ -391,6 +395,23 @@ class ProjectionTests(unittest.TestCase):
         self.assertNotEqual(available["observations"], not_eligible["observations"])
         component["licenses"] = [{"expression": "BSD-3-Clause"}]
         self.assertNotEqual(reports.license_report(document, 0, expected)["stable"], not_eligible["stable"])
+
+        component["license_evidence"] = {
+            "source": "repository_detected", "origin_scope": "repository_package", "status": "absent",
+            "applicability_reason": "repository_source_license", "artifact_verification": "not_checked",
+        }
+        repository_lookup = reports.license_report(document, 0, expected)
+        component["metadata_status"] = "available"
+        del component["metadata_reason"]
+        component["license_evidence"] = {
+            "source": "registry_declared", "lookup_basis": "registry_name_version",
+            "applicability_reason": "repository_source_license", "artifact_verification": "not_checked",
+        }
+        registry_lookup = reports.license_report(document, 0, expected)
+        self.assertEqual(repository_lookup["stable"], registry_lookup["stable"])
+        self.assertNotEqual(repository_lookup["observations"], registry_lookup["observations"])
+        component["license_evidence"]["applicability_reason"] = "absent_declaration"
+        self.assertNotEqual(reports.license_report(document, 0, expected)["stable"], registry_lookup["stable"])
 
 
 class RunnerTests(unittest.TestCase):

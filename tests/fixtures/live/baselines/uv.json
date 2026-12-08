@@ -31,7 +31,7 @@
           "files": [
             "uv.lock"
           ],
-          "latest": "3.20",
+          "latest": "3.21",
           "package": "pypi:idna@3.10"
         },
         {
@@ -1171,6 +1171,16 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "2.32.3"
+        },
+        {
+          "name": "testpkg",
+          "paths": [
+            "pyproject.toml",
+            "uv.lock"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "0.1.0"
         },
         {
           "name": "urllib3",

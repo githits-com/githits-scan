@@ -706,6 +706,9 @@ advisory unsupported outcomes retain their separate gap behavior. Only native
 lifecycle facets define not-applicable coverage; outdated metadata has checked,
 unknown and not-collected outcomes.
 
+A package advisory result can coexist with incomplete checks of the release's
+source. Scan retains the advisory finding and the coverage gap independently.
+
 Empty findings and zero candidates
 never establish health. Headlines describe available evidence, not universally
 checked safety. Coverage reflects the service's accepted observations, not global
@@ -1102,6 +1105,9 @@ the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
 the size limit when the report records both omission and the size limit. Evidence
 absence in older reports supplies no inference that details were cut for size.
+The service retains each recommendation's search explanations as a collection.
+When one collection exceeds the remaining report budget, another recommendation
+can still retain its complete collection.
 Do not remove selected-plan qualifications merely because another search detail
 has the same reason code.
 

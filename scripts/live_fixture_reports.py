@@ -242,11 +242,11 @@ def sbom(document, _code, expected):
 
     entries, relationships, references = [], [], {}
     component_tree(rows(document, "components"), references, entries, relationships)
-    assertions(expected["witnesses"], entries)
-
     metadata = typed(document, "metadata", dict, {})
     if "component" in metadata:
-        component_tree([typed(metadata, "component", dict)], references, [], relationships)
+        component_tree([typed(metadata, "component", dict)], references, entries, relationships)
+    assertions(expected["witnesses"], entries)
+
     for dependency in rows(document, "dependencies", optional=True):
         ref = typed(dependency, "ref", str)
         for key in ("dependsOn", "provides"):
@@ -397,9 +397,20 @@ def license_coverage(inventory, subjects):
 def revision_only_license_metadata(identities):
     observed = []
     for identity in identities:
-        # A display version can come from a locked source revision even when
-        # the registry cannot resolve a version coordinate for license lookup.
+        if not (
+            identity.get("record_kind") == "locked_package"
+            and identity.get("source_kind") == "LOCKED_PACKAGE_SOURCE_KIND_OTHER"
+            and identity.get("source_revision")
+            and identity.get("version") == identity["source_revision"]
+        ):
+            continue
         evidence = identity.get("license_evidence")
+        # Either lookup can qualify the same source-license conclusion for the locked revision.
+        repository_conclusion = (
+            isinstance(evidence, dict)
+            and evidence.get("applicability_reason") == "repository_source_license"
+            and evidence.get("source") in ("registry_declared", "repository_detected")
+        )
         lookup_only = (
             identity.get("metadata_reason") == "missing_coordinate" and evidence is None
         ) or (
@@ -407,21 +418,16 @@ def revision_only_license_metadata(identities):
             and evidence.get("applicability_reason") == "absent_declaration"
             and evidence.get("artifact_verification") == "not_checked"
         )
-        if (
-            identity.get("record_kind") == "locked_package"
-            and identity.get("source_kind") == "LOCKED_PACKAGE_SOURCE_KIND_OTHER"
-            and identity.get("source_revision")
-            and identity.get("version") == identity["source_revision"]
-            and not identity["licenses"]
-            and not identity["observed_licenses"]
-            and lookup_only
-        ):
-            evidence = {
-                key: identity.pop(key) for key in ("metadata_status", "metadata_reason", "license_evidence")
-                if key in identity
-            }
-            if evidence:
-                observed.append({"subject": occurrence_subject(identity, True), **evidence})
+        empty_lookup = lookup_only and not identity["licenses"] and not identity["observed_licenses"]
+        if not (repository_conclusion or empty_lookup):
+            continue
+        metadata = {
+            key: identity.pop(key) for key in ("metadata_status", "metadata_reason", "license_evidence")
+            if key in identity
+        }
+        if repository_conclusion:
+            identity["license_evidence"] = fields(evidence, "applicability_reason", "artifact_verification")
+        observed.append({"subject": occurrence_subject(identity, True), **metadata})
     return sorted_rows(observed)
 
 

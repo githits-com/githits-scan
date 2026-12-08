@@ -83,7 +83,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -113,8 +113,25 @@
         }
       },
       "dependencies": 1,
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },
@@ -296,6 +313,16 @@
     "stable": {
       "completeness": "recorded_lockfile_inventory",
       "components": [
+        {
+          "name": "audit-live-minimist",
+          "paths": [
+            "package-lock.json",
+            "package.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
         {
           "name": "minimist",
           "paths": [

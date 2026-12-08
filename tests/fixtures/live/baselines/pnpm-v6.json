@@ -239,6 +239,16 @@
       "completeness": "recorded_lockfile_inventory",
       "components": [
         {
+          "name": "fixture-pnpm-v6",
+          "paths": [
+            "package.json",
+            "pnpm-lock.yaml"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
           "name": "left-pad",
           "paths": [
             "pnpm-lock.yaml"

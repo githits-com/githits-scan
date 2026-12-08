@@ -1,6 +1,43 @@
 //! Compact maintenance visibility in the real audit binary.
 use super::*;
-use crate::support::audit::findings;
+use crate::support::audit::{clean, findings};
+use serde_json::json;
+
+#[test]
+fn audit_explains_advisory_source_coverage_gaps() {
+    let mut report = clean();
+    report["coverage"]["vulnerabilities"]["checked_count"] = 0.into();
+    report["coverage"]["vulnerabilities"]["unknown_count"] = 2.into();
+    report["summary"]["incomplete_checks"] = 2.into();
+    report["unknowns"]["vulnerabilities"] = json!([
+        {"coordinate":{"registry":"npm","name":"demo","version":"1.0.0"},
+         "paths":["package-lock.json"],"check":"vulnerabilities","status":"non_affecting",
+         "reasons":["source_not_assessed"],"advisory_ids":[]},
+        {"coordinate":{"registry":"vcpkg","name":"fmt","version":"12.2.1"},
+         "paths":["vcpkg.json"],"check":"vulnerabilities","status":"unknown",
+         "reasons":["unsupported_native_corpus"],"advisory_ids":[]}
+    ]);
+    let api = server(&serde_json::to_vec(&report).expect("report"));
+    let output = run(
+        repo().path(),
+        Some(&api.origin()),
+        &["--details", "--no-color"],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = prose(&stdout(&output));
+    assert!(
+        text.contains("the service did not assess the release's source for related advisories"),
+        "{text}"
+    );
+    assert!(
+        text.contains("the service has no package-version advisory data for this registry"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("source_not_assessed") && !text.contains("unsupported_native_corpus"),
+        "{text}"
+    );
+}
 
 #[test]
 fn audit_details_expands_maintenance_without_hiding_security_or_gaps() {

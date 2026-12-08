@@ -1037,6 +1037,22 @@
           ],
           "required_files": [],
           "status": "excluded"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Pipfile.lock"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
         }
       ],
       "incomplete": true,

@@ -33,11 +33,97 @@
           ],
           "latest": "7.0.0",
           "package": "npm:which@2.0.2"
+        },
+        {
+          "files": [
+            "pnpm-lock.yaml"
+          ],
+          "latest": "8.0.0",
+          "package": "npm:cross-spawn@7.0.6"
         }
       ],
-      "recommendations": [],
+      "recommendations": [
+        {
+          "addressed_findings": [
+            {
+              "advisory": "GHSA-ghv9-86vm-4v8m",
+              "files": [
+                "pnpm-lock.yaml"
+              ],
+              "package": "npm:cross-spawn@7.0.6"
+            },
+            {
+              "advisory": "GHSA-m6qr-m48x-3xhh",
+              "files": [
+                "pnpm-lock.yaml"
+              ],
+              "package": "npm:cross-spawn@7.0.6"
+            },
+            {
+              "advisory": "GHSA-w3gc-668g-rf8f",
+              "files": [
+                "pnpm-lock.yaml"
+              ],
+              "package": "npm:cross-spawn@7.0.6"
+            }
+          ],
+          "changes": [
+            {
+              "from_version": "7.0.6",
+              "name": "cross-spawn",
+              "paths": [
+                "pnpm-lock.yaml"
+              ],
+              "registry": "npm",
+              "strategy": "upgrade",
+              "target_version": "7.1.1"
+            }
+          ],
+          "checks": {
+            "advisories": "non_affecting",
+            "availability_source": "catalog",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "not_assessed",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "observed",
+            "requirements": "matched",
+            "withdrawal": "unknown"
+          },
+          "outcome": "proposed",
+          "remaining_findings": [],
+          "subject": "npm:cross-spawn@7.0.6"
+        }
+      ],
       "retained_warnings": [],
-      "vulnerabilities": []
+      "vulnerabilities": [
+        {
+          "advisory": "GHSA-ghv9-86vm-4v8m",
+          "files": [
+            "pnpm-lock.yaml"
+          ],
+          "package": "npm:cross-spawn@7.0.6",
+          "severity": "SEVERITY_LABEL 9.5"
+        },
+        {
+          "advisory": "GHSA-m6qr-m48x-3xhh",
+          "files": [
+            "pnpm-lock.yaml"
+          ],
+          "package": "npm:cross-spawn@7.0.6",
+          "severity": "SEVERITY_LABEL 8"
+        },
+        {
+          "advisory": "GHSA-w3gc-668g-rf8f",
+          "files": [
+            "pnpm-lock.yaml"
+          ],
+          "package": "npm:cross-spawn@7.0.6",
+          "severity": "CVSS_V3 8.1"
+        }
+      ]
     },
     "stable": {
       "actionable_incomplete": true,
@@ -918,6 +1004,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "2.0.0"
+        },
+        {
+          "name": "pnpm-lock.yaml \u2014 importer 1",
+          "paths": [
+            "pnpm-lock.yaml"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

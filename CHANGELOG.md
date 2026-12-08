@@ -49,6 +49,11 @@ that section describe 0.2.0 only; use the README for current commands and the
 - **Incomplete upgrade guidance** - Audit shows the advisory context and the
   candidate's conflicting requirements. When the report has specific evidence
   for that release and requester, audit uses it to explain the search result.
+  Detailed output identifies when the report lacks the route that introduced
+  a dependency.
+- **Advisory coverage explanations** - Audit explains when the service could
+  not assess a release's source for related advisories or lacks package-version
+  advisory data for a registry.
 
 ### Security
 

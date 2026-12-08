@@ -51,7 +51,16 @@
             "vcpkg.json"
           ],
           "required_files": [],
-          "status": "unsupported"
+          "status": "unknown"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "vcpkg.json"
+          ],
+          "required_files": [],
+          "status": "unknown"
         },
         {
           "actionable": true,
@@ -351,6 +360,15 @@
           "version": "12.2.1"
         },
         {
+          "name": "githits-scan-fixture",
+          "paths": [
+            "vcpkg.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
           "name": "vcpkg-cmake",
           "paths": [
             "vcpkg.json"
@@ -541,6 +559,15 @@
           ],
           "record_kind": "resolved_package",
           "type": "library"
+        },
+        {
+          "name": "githits-scan-fixture",
+          "paths": [
+            "vcpkg.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
         },
         {
           "name": "vcpkg-cmake",

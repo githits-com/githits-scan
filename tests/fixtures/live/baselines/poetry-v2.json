@@ -31,7 +31,7 @@
           "files": [
             "poetry.lock"
           ],
-          "latest": "3.20",
+          "latest": "3.21",
           "package": "pypi:idna@3.7"
         },
         {

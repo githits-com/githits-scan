@@ -63,6 +63,12 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
             "manifest requirement cannot be compared with the lockfile"
         }
         "missing_ranges" => "advisory affected-version ranges unavailable",
+        "source_not_assessed" => {
+            "the service did not assess the release's source for related advisories"
+        }
+        "unsupported_native_corpus" => {
+            "the service has no package-version advisory data for this registry"
+        }
         "dependency_list_unavailable" => "dependency list unavailable",
         _ => return None,
     })

@@ -508,6 +508,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "5.7.0"
+        },
+        {
+          "name": "packages.lock.json",
+          "paths": [
+            "packages.lock.json"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

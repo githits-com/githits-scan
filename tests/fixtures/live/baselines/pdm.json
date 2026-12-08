@@ -45,7 +45,7 @@
           "files": [
             "pdm.lock"
           ],
-          "latest": "3.20",
+          "latest": "3.21",
           "package": "pypi:idna@2.7"
         },
         {
@@ -660,6 +660,31 @@
           "files": [
             "pdm.lock"
           ],
+          "required_files": [],
+          "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

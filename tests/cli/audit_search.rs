@@ -25,7 +25,15 @@ fn json_output(output: &Output) -> Value {
 fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
     let root = repo();
     let archive = root.path().join("analysis.json");
-    write_legacy_analysis(&archive, &input());
+    let mut report = input();
+    report["remediation"]["recommendations"][0]["search_details"]
+        .as_array_mut()
+        .expect("search details")
+        .push(json!({
+            "kind": "unavailable", "operation": "source", "reasons": ["introduction_not_recorded"],
+            "witness": {"coordinate": {"registry": "npm", "name": "demo", "version": "1.0.0"}}
+        }));
+    write_legacy_analysis(&archive, &report);
     let replay = json_output(&offline(&archive, &["--presentation-json"]));
     let facts = json_output(&offline(&archive, &["--json"]));
     assert_eq!(replay["audit"], facts);
@@ -36,6 +44,10 @@ fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
         "example-parent"
     );
     assert_eq!(facts["remediation"]["limits"]["omitted_search_details"], 1);
+    assert_eq!(
+        record["search_details"][1]["reasons"][0],
+        "introduction_not_recorded"
+    );
     let explanation = &replay["remediation"]["recommendations"][0]["search_explanations"][0];
     assert_eq!(explanation["search_detail_index"], 0);
     let summary = explanation["summary"].as_str().expect("summary");
@@ -55,6 +67,10 @@ fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
             1
         );
         assert!(stdout(&output).contains("\n      Release metadata for "));
+        assert!(prose(&stdout(&output)).contains(
+            "Dependency source for npm:demo@1.0.0: how the dependency was introduced is not recorded."
+        ));
+        assert!(!stdout(&output).contains("introduction_not_recorded"));
         assert!(!stdout(&output).contains("lookup_failed"));
     }
     assert!(!facts.to_string().contains("private_unused_id"));
