@@ -600,18 +600,12 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
     } else {
         format!(": {}", safe(&i.reason))
     };
-    let status = if i.status == "not_collected" {
-        "not collected"
-    } else {
-        &i.status
+    let title = match (i.check.as_str(), i.status.as_str()) {
+        ("vulnerabilities", "affected" | "non_affecting") => "Vulnerability coverage".into(),
+        (check, "not_collected") => format!("{} not collected", safe(check)),
+        (check, status) => format!("{} {}", safe(check), safe(status)),
     };
-    writeln!(
-        out,
-        "  {} {}{reason}{}",
-        safe(&i.check),
-        safe(status),
-        paths(&i.files)
-    )?;
+    writeln!(out, "  {title}{reason}{}", paths(&i.files))?;
     native::missing_requests(&i.missing_requests, out)?;
     if !i.required_files.is_empty() {
         file_list("required files", &i.required_files, "    ", out)?;
