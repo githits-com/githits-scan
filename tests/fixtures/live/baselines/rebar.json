@@ -214,22 +214,6 @@
           ],
           "reason": "native_evidence_unavailable",
           "status": "unknown"
-        },
-        {
-          "check": "deprecation",
-          "paths": [
-            "rebar.lock"
-          ],
-          "reason": "native_evidence_unavailable",
-          "status": "unknown"
-        },
-        {
-          "check": "deprecation",
-          "paths": [
-            "rebar.lock"
-          ],
-          "reason": "native_evidence_unavailable",
-          "status": "unknown"
         }
       ]
     }
@@ -1116,6 +1100,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "0.7.0"
+        },
+        {
+          "name": "rebar.lock",
+          "paths": [
+            "rebar.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

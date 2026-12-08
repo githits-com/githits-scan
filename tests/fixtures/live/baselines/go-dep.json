@@ -247,7 +247,141 @@
           "url": "https://pkg.go.dev/gopkg.in/yaml.v2"
         }
       ],
-      "resolved": []
+      "resolved": [],
+      "revision_only_license_metadata": [
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "github.com/Masterminds/semver",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/github.com/Masterminds/semver@24642bd0573145a5ee04f9be773641695289be46",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "24642bd0573145a5ee04f9be773641695289be46",
+            "type": "library",
+            "version": "24642bd0573145a5ee04f9be773641695289be46"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "github.com/armon/go-radix",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/github.com/armon/go-radix@4239b77079c7b5d1243b7b4736304ce8ddb6f0f2",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "4239b77079c7b5d1243b7b4736304ce8ddb6f0f2",
+            "type": "library",
+            "version": "4239b77079c7b5d1243b7b4736304ce8ddb6f0f2"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "github.com/nightlyone/lockfile",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/github.com/nightlyone/lockfile@e83dc5e7bba095e8d32fb2124714bf41f2a30cb5",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "e83dc5e7bba095e8d32fb2124714bf41f2a30cb5",
+            "type": "library",
+            "version": "e83dc5e7bba095e8d32fb2124714bf41f2a30cb5"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "golang.org/x/net",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
+            "type": "library",
+            "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "golang.org/x/sync",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/golang.org/x/sync@f52d1811a62927559de87708c8913c1650ce4f26",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "f52d1811a62927559de87708c8913c1650ce4f26",
+            "type": "library",
+            "version": "f52d1811a62927559de87708c8913c1650ce4f26"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "lookup_basis": "registry_name_version",
+            "source": "registry_declared"
+          },
+          "metadata_status": "available",
+          "subject": {
+            "name": "golang.org/x/sys",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/golang.org/x/sys@bb24a47a89eac6c1227fbcb2ae37a8b9ed323366",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "bb24a47a89eac6c1227fbcb2ae37a8b9ed323366",
+            "type": "library",
+            "version": "bb24a47a89eac6c1227fbcb2ae37a8b9ed323366"
+          }
+        }
+      ]
     },
     "stable": {
       "completeness": "recorded_lockfile_inventory",
@@ -597,9 +731,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -611,7 +743,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "golang.org/x/net",
           "observed_licenses": [
             {
@@ -635,9 +766,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -649,7 +778,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "golang.org/x/sync",
           "observed_licenses": [
             {
@@ -673,9 +801,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -687,7 +813,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "golang.org/x/sys",
           "observed_licenses": [
             {
@@ -711,9 +836,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -725,7 +848,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "github.com/Masterminds/semver",
           "observed_licenses": [
             {
@@ -749,9 +871,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -763,7 +883,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "github.com/armon/go-radix",
           "observed_licenses": [
             {
@@ -787,9 +906,7 @@
         {
           "license_evidence": {
             "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
+            "artifact_verification": "not_checked"
           },
           "licenses": [
             {
@@ -801,7 +918,6 @@
             "Gopkg.lock"
           ],
           "manifest_paths": [],
-          "metadata_status": "available",
           "name": "github.com/nightlyone/lockfile",
           "observed_licenses": [
             {

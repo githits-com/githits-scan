@@ -17,7 +17,7 @@
           "files": [
             "poetry.lock"
           ],
-          "latest": "0.9.5",
+          "latest": "0.9.6",
           "package": "pypi:wcwidth@0.2.13"
         },
         {
@@ -394,6 +394,31 @@
           ],
           "required_files": [],
           "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
         }
       ],
       "incomplete": true,
@@ -412,6 +437,11 @@
           "name": "atomicwrites",
           "type": "website",
           "url": "https://github.com/untitaker/python-atomicwrites"
+        },
+        {
+          "name": "attrs",
+          "type": "vcs",
+          "url": "https://github.com/python-attrs/attrs"
         },
         {
           "name": "attrs",

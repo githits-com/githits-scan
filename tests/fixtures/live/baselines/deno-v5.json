@@ -319,6 +319,14 @@
           "version": "1.0.6"
         },
         {
+          "name": "deno.lock",
+          "paths": [
+            "deno.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
+        },
+        {
           "name": "left-pad",
           "paths": [
             "deno.lock"

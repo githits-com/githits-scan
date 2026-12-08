@@ -35,6 +35,8 @@ locked package versions, supplied license declarations, and the affected copy
 and advisories for minimist. The baselines retain locked inventory, input
 attribution, relationships, and coverage. Manifest-resolved SBOMs check the
 resolved occurrence names and scopes. Their selected versions are observations.
+Read the CycloneDX primary component and the ordinary components together so
+moving a project root to `metadata.component` preserves its inventory evidence.
 Mixed SBOMs preserve stable versions and relationships for their locked inputs.
 The audit baseline retains required coverage and the accounted dependency count for
 locked inputs. A stable difference exits 1 and prints the changed evidence.
@@ -46,10 +48,12 @@ and meets the fixture's requirement and qualification checks. The affected
 version, advisory identities and allowed range are authored. The selected
 target is recorded as an observation.
 
-For a revision-only locked occurrence with empty license lists, an absent
-declaration or missing registry coordinate stays visible as an observation.
-The revision, input attribution, both license lists and reported coverage
-remain part of the stable comparison.
+For a revision-only locked occurrence, an absent declaration or missing registry
+coordinate stays observational when both license lists are empty. Registry and
+direct repository lookup details also stay observational when the service reports
+a repository-source license conclusion. The stable comparison retains the
+revision, input attribution, both license lists, conclusion basis, artifact
+verification status, and reported coverage.
 
 A license report witness with `repository_license` requires a concluded
 expression, applicable repository-source evidence and the exact license URL

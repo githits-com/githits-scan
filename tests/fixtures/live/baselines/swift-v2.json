@@ -265,7 +265,7 @@
             "Package.resolved"
           ],
           "package": "swift:github.com/apple/swift-nio-http2@1.19.1",
-          "severity": "CVSS_V3 5.3"
+          "severity": "SEVERITY_LABEL 6"
         },
         {
           "advisory": "GHSA-qppj-fm5r-hxr3",

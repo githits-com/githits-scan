@@ -2959,6 +2959,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "1.18.2"
+        },
+        {
+          "name": "gems.locked",
+          "paths": [
+            "gems.locked"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

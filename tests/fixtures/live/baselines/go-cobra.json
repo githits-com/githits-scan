@@ -34,7 +34,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -61,8 +61,25 @@
           "unknown": false
         }
       },
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "go.mod"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },
@@ -573,6 +590,15 @@
           "version": "v2.1.0"
         },
         {
+          "name": "github.com/spf13/cobra",
+          "paths": [
+            "go.mod"
+          ],
+          "purl": "pkg:golang/github.com/spf13/cobra",
+          "record_kind": "manifest",
+          "type": "library"
+        },
+        {
           "name": "github.com/spf13/pflag",
           "paths": [
             "go.mod"
@@ -793,6 +819,15 @@
             "go.mod"
           ],
           "record_kind": "resolved_package",
+          "type": "library"
+        },
+        {
+          "name": "github.com/spf13/cobra",
+          "paths": [
+            "go.mod"
+          ],
+          "purl": "pkg:golang/github.com/spf13/cobra",
+          "record_kind": "manifest",
           "type": "library"
         },
         {
