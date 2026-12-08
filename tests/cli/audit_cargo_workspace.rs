@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 
 const REPORT: &str = "/producer_report";
 const REC: &str = "/producer_report/remediation/recommendations/0";
-const PIN: &str = "Proposed upgrade-route in member-b/Cargo.toml changes from =1.0.0";
+const PIN: &str =
+    "The proposed edit changes the upgrade-route requirement in member-b/Cargo.toml from =1.0.0";
 const ADDITION: &str = "adds accelerator 1.0.0 to the audited dependencies in Cargo.lock";
 const CHECK: &str = "No affecting advisory was found for accelerator 1.0.0";
 
@@ -274,6 +275,51 @@ fn audit_cargo_workspace_limited_edit_keeps_target_and_names_source_patch() {
             "CARGO_SOURCE_POLICY_INPUT_PRESENT",
         ],
     );
+    let summary = compact_summary(&saved);
+    assert!(
+        summary.contains("Applying the proposal requires updating"),
+        "{summary}"
+    );
+    assert!(!summary.contains("Update version constraint"), "{summary}");
+}
+
+#[test]
+fn audit_cargo_workspace_incomplete_project_verification_keeps_the_edit_conditional() {
+    let cases = controls();
+    let mut saved = archive("1.1.0");
+    outstanding_pin(&mut saved, &cases["pin_check"]);
+    saved.pointer_mut(REC).expect("recommendation")["project_verification"] = json!({
+        "outcome": "incomplete",
+        "scopes": [{
+            "outcome": "incomplete",
+            "paths": ["Cargo.lock", "Cargo.toml"],
+            "change_refs": [0],
+            "reason": {
+                "code": "cargo_precise_update_package_absent",
+                "message": "Cargo precise update package absent",
+                "next_action": "none_available"
+            }
+        }]
+    });
+    let summary = compact_summary(&saved);
+    assert!(
+        summary.contains("Applying the proposal requires updating"),
+        "{summary}"
+    );
+    assert!(
+        summary.contains("Project verification could not fully check these changes."),
+        "{summary}"
+    );
+    assert!(!summary.contains("Update version constraint"), "{summary}");
+}
+
+fn compact_summary(saved: &Value) -> String {
+    let output = replay(saved, &["--presentation-json"]);
+    let presentation: Value = serde_json::from_slice(&output.stdout).expect("presentation");
+    presentation["remediation"]["recommendations"][0]["compact_summary"]
+        .as_str()
+        .expect("compact summary")
+        .to_owned()
 }
 
 #[test]
@@ -285,11 +331,7 @@ fn audit_cargo_workspace_unchecked_addition_keeps_member_pin_edit_conditional() 
     branch["coordinates"][0]["advisory_status"] = "unknown".into();
     let mut saved = proposed("1.1.0", branch, cases["pin_check"].clone());
     outstanding_pin(&mut saved, &cases["pin_check"]);
-    let output = replay(&saved, &["--presentation-json"]);
-    let presentation: Value = serde_json::from_slice(&output.stdout).expect("presentation");
-    let summary = presentation["remediation"]["recommendations"][0]["compact_summary"]
-        .as_str()
-        .expect("compact summary");
+    let summary = compact_summary(&saved);
     assert!(
         summary.contains("Applying the proposal requires updating"),
         "{summary}"

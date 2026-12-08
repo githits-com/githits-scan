@@ -2,8 +2,8 @@
 use super::{
     added::CompactAddition, context::Context, list, project_verification, requirement_status, safe,
 };
-use crate::api::audit::remediation::search::Detail;
 use crate::api::audit::remediation::{Blocker, Checks};
+use crate::api::audit::remediation::{project_verification::Outcome, search::Detail};
 use crate::catalog::{self, Role};
 use crate::commands::audit::view::remediation::{
     Change as ChangeView, Finding, Record, Remediation, reasons::Reason,
@@ -167,7 +167,13 @@ impl Plan {
         let constraints = constraints(r, detail);
         let cargo_diagnostic = super::search::cargo_search_diagnostic(r);
         let clear_project_edit = qualification.checked_upgrade
-            && !r.project_conflicts()
+            && cargo_diagnostic.is_none()
+            && r.project_verification.as_ref().is_none_or(|verification| {
+                !matches!(
+                    verification.outcome,
+                    Outcome::Conflict | Outcome::Incomplete
+                )
+            })
             && clear_project_edit(r, &constraints);
         let mut limitations: Vec<_> = limitations(r, &constraints)
             .map(|(_, message)| format!("limit: {message}"))
@@ -287,8 +293,13 @@ impl Plan {
             || self.has_request_limits
             || self.changes.iter().any(|change| !change.cargo.is_empty())
             || addition.is_some()
-            || r.project_verification.is_some()
-            || self.rejected_project_verifications(r).next().is_some();
+            || r.project_verification
+                .as_ref()
+                .is_some_and(project_verification::has_details)
+            || r.search_details.iter().flatten().any(|detail| {
+                matches!(detail, Detail::ProjectVerification(action)
+                    if project_verification::has_details(&action.project_verification))
+            });
         sentences.extend(target_warnings.map(|label| format!("Includes a {label} target")));
         if clear_edit {
             sentences.extend(issue.take());

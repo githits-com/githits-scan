@@ -1,7 +1,7 @@
 //! Shared wording for project verification on selected and rejected actions.
 use super::safe;
 use crate::api::audit::remediation::{
-    project_verification::{Edit, Outcome, Scope, Verification},
+    project_verification::{Edit, Outcome, Reason, Scope, Verification},
     search::RejectedAction,
 };
 use crate::commands::audit::view::remediation::Record;
@@ -65,6 +65,26 @@ pub(super) fn rejected(action: &RejectedAction) -> (String, Vec<String>) {
         ),
         details(verification, &changes),
     )
+}
+
+pub(super) fn has_details(verification: &Verification) -> bool {
+    !matches!(verification.outcome, Outcome::NotChecked)
+        || verification.scopes.iter().any(|scope| {
+            scope.edits.is_some()
+                || scope.contexts.is_some()
+                || scope.conditions.is_some()
+                || scope
+                    .reason
+                    .as_ref()
+                    .is_some_and(|reason| !routine_reason(scope, reason))
+        })
+}
+
+fn routine_reason(scope: &Scope, reason: &Reason) -> bool {
+    matches!(scope.outcome, Outcome::NotChecked)
+        && reason.code == "whole_project_replay_not_run"
+        && reason.message == "Audit recorded no whole-project replay for this action and source."
+        && matches!(reason.next_action.as_deref(), None | Some("none_available"))
 }
 
 fn change_label(registry: &str, name: &str, previous: &str, proposed: &str) -> String {
@@ -156,7 +176,7 @@ fn scope_lines(scope: &Scope, changes: &[String], covers_action: bool) -> Vec<St
             .map(|condition| safe(&condition.message)),
     );
     if let Some(reason) = &scope.reason {
-        if !reason.message.is_empty() {
+        if !reason.message.is_empty() && !routine_reason(scope, reason) {
             lines.push(safe(&reason.message));
         }
         lines.extend(
@@ -181,9 +201,14 @@ fn scope_lines(scope: &Scope, changes: &[String], covers_action: bool) -> Vec<St
 }
 
 fn edit(edit: &Edit) -> String {
+    let selector = safe(&edit.selector);
+    let field = match edit.kind.as_str() {
+        "requirement" => format!("the {selector} requirement"),
+        "project_setting" => format!("the {selector} setting"),
+        _ => selector,
+    };
     format!(
-        "Proposed {} in {} changes from {} to {}.",
-        safe(&edit.selector),
+        "The proposed edit changes {field} in {} from {} to {}.",
         safe(&edit.path),
         safe(&edit.previous),
         safe(&edit.proposed),

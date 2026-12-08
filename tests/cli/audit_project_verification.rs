@@ -70,25 +70,25 @@ fn audit_project_verification_renders_equivalent_selected_evidence() {
         (
             "composer",
             "packagist:twig/twig@2.16.1",
-            "Proposed twig/twig in locked/composer.json changes from 2.16.1 to 3.27.0.",
+            "The proposed edit changes the twig/twig requirement in locked/composer.json from 2.16.1 to 3.27.0.",
             Some("full"),
         ),
         (
             "cargo",
             "crates:upgrade-route@1.0.0",
-            "Proposed upgrade-route in member-b/Cargo.toml changes from =1.0.0 to =1.1.0.",
+            "The proposed edit changes the upgrade-route requirement in member-b/Cargo.toml from =1.0.0 to =1.1.0.",
             Some("normal, build"),
         ),
         (
             "go",
             "go:example.test/driver@v1.0.0",
-            "Proposed go in go.mod changes from 1.23 to 1.27.",
+            "The proposed edit changes the go setting in go.mod from 1.23 to 1.27.",
             None,
         ),
         (
             "python",
             "pypi:flask@2.3.3",
-            "Proposed flask in pyproject.toml changes from ==2.3.3 to ===3.1.3.",
+            "The proposed edit changes the flask requirement in pyproject.toml from ==2.3.3 to ===3.1.3.",
             Some("Lock region 0, Lock region 1"),
         ),
     ] {
@@ -150,7 +150,7 @@ fn audit_project_verification_keeps_rejected_action_and_remaining_advisory_separ
         for expected in [
             "Rejected candidate packagist:twig/twig 2.16.1 -> 3.31.1.",
             "Project inputs include default/composer.json.",
-            "Proposed twig/twig in default/composer.json changes from 2.16.1 to 3.31.1.",
+            "The proposed edit changes the twig/twig requirement in default/composer.json from 2.16.1 to 3.31.1.",
             "The declared platform cannot satisfy the proposed release. (php)",
             "Review the recorded requirement.",
             "GHSA-remaining",
@@ -249,6 +249,52 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
         json_record(&path, &["--json"])
             .get("project_verification")
             .is_none()
+    );
+}
+
+#[test]
+fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeating_the_reason() {
+    let mut saved: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
+    let routine_message = "Audit recorded no whole-project replay for this action and source.";
+    let verification = json!({
+        "outcome": "not_checked",
+        "scopes": [{
+            "outcome": "not_checked",
+            "paths": ["package-lock.json"],
+            "change_refs": [0, 1],
+            "reason": {
+                "code": "whole_project_replay_not_run",
+                "message": routine_message,
+                "next_action": "none_available"
+            }
+        }]
+    });
+    let r = record(&mut saved);
+    r["project_verification"] = verification.clone();
+    r["changes"][1]["deprecated_target"] = false.into();
+    r["checks"]["deprecated_target"] = false.into();
+    let root = repo();
+    let path = file(&saved, root.path());
+    let text = prose(&stdout(&replay(&path, &[])));
+    assert!(
+        text.contains("The service did not reach project replay for these changes."),
+        "{text}"
+    );
+    assert!(
+        text.contains("Project inputs include package-lock.json."),
+        "{text}"
+    );
+    assert!(!text.contains(routine_message), "{text}");
+    assert_eq!(
+        json_record(&path, &["--json"])["project_verification"],
+        verification
+    );
+    let output = replay(&path, &["--presentation-json"]);
+    let presentation: Value = serde_json::from_slice(&output.stdout).expect("presentation JSON");
+    assert_eq!(
+        presentation.pointer(REC).expect("action")["details_recommended"],
+        false
     );
 }
 

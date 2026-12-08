@@ -739,8 +739,8 @@ advisory, native lifecycle, maintenance or disagreement findings still cause exi
 factual incomplete status. Unavailable Git bindings remain unknown; no Git source
 is treated as a checked registry release or an empty dependency graph. Standard
 producer caveats stay in help/docs; these result-specific coverage notes are always
-visible. Saved archive schema 2 retains the consumed producer fields. Replay
-applies the same interpretation.
+visible. Producer notice inventories are ignored. Saved archive schema 2 retains
+the consumed producer fields. Replay applies the same interpretation.
 
 Composer advisory selection groups observed candidate blocks and resolver coverage by
 manifest. For a blocked release, Scan names the package, exact candidate and reported
