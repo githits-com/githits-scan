@@ -13,6 +13,49 @@ pre-public baseline, not a supported installation target. Historical flags in
 that section describe 0.2.0 only; use the README for current commands and the
 0.3.0 migration notes when updating pre-public automation.
 
+## [0.8.0] - 2026-12-08
+
+### Added
+
+- **Verified Cargo workspace updates** - Audit names the member manifest and
+  dependency pin to edit, the exact releases that would enter the audited
+  dependency groups in `Cargo.lock`, and their advisory results. When the
+  service cannot verify an edit, audit shows what blocked the check.
+- **Checked requirements for joint audit updates** - Show the proposed requester
+  release, its recorded requirement, and the proposed dependency version that
+  satisfies it in the named file. Preserve the supplied checks in JSON and saved
+  analysis for replay.
+- **Composer platform evidence** - Audit explains incompatible PHP requirements
+  and gives a runtime check when the lockfile has no declared target. Detailed
+  and JSON reports retain the requesting packages and constraints.
+- **Deno lockfiles** - Detect `deno.lock` versions 3–5 and use their recorded npm
+  and JSR inventory in SBOMs, audits, license reports and dependency diffs.
+  Omitted URL imports and unavailable JSR advisory checks are informational.
+  Review scan scope and saved SBOM baselines when upgrading a repository that
+  contains `deno.lock`.
+
+### Changed
+
+- **Audit remediation progress** - Audit shows when the service is checking
+  remediation options.
+- **Rust API migration** - Handle `api::jobs::Phase::Remediating` and
+  `catalog::Ecosystem::Deno` in exhaustive matches. `Ecosystem::ALL` now
+  includes 17 entries.
+- **Published 0.7.0 installation examples** - Pin the Cargo installation and
+  CI examples to the published crates.io 0.7.0 release.
+
+### Fixed
+
+- **Incomplete upgrade guidance** - Audit shows the advisory context and the
+  candidate's conflicting requirements. When the report has specific evidence
+  for that release and requester, audit uses it to explain the search result.
+
+### Security
+
+- **JSON parsing dependency** - Lock `serde_json` 1.0.157 to address
+  [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
