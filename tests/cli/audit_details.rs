@@ -26,7 +26,7 @@ fn audit_explains_advisory_source_coverage_gaps() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let text = prose(&stdout(&output));
     assert!(
-        text.contains("the service did not assess the release's source for related advisories"),
+        text.contains("Vulnerability coverage: the service did not assess the release's source for related advisories"),
         "{text}"
     );
     assert!(
@@ -34,8 +34,22 @@ fn audit_explains_advisory_source_coverage_gaps() {
         "{text}"
     );
     assert!(
-        !text.contains("source_not_assessed") && !text.contains("unsupported_native_corpus"),
+        !text.contains("source_not_assessed")
+            && !text.contains("non_affecting")
+            && !text.contains("unsupported_native_corpus"),
         "{text}"
+    );
+
+    let api = server(&serde_json::to_vec(&report).expect("report"));
+    let output = run(repo().path(), Some(&api.origin()), &["--json"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let document: serde_json::Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+    assert!(
+        document["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .any(|issue| { issue["status"] == "non_affecting" && issue["actionable"] == true })
     );
 }
 
