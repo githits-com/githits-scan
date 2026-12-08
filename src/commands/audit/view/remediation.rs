@@ -1,4 +1,4 @@
-//! Curated action records; report-local indices are resolved before either output.
+//! Curated action records with finding identities and action-local change references.
 use std::collections::BTreeSet;
 
 use serde::Serialize;
@@ -85,6 +85,8 @@ pub(in crate::commands::audit) struct Record {
     pub outcome: String,
     #[serde(serialize_with = "compact_changes")]
     pub changes: Vec<Change>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_verification: Option<wire::project_verification::Verification>,
     pub blockers: Vec<wire::Blocker>,
     pub checks: wire::Checks,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -97,7 +99,10 @@ pub(in crate::commands::audit) struct Record {
     pub search_domain: Option<wire::SearchDomain>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search_detail_status: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "compact_search_details"
+    )]
     pub search_details: Option<Vec<wire::search::Detail>>,
 }
 
@@ -130,6 +135,13 @@ pub(in crate::commands::audit) struct Change {
 }
 
 impl Record {
+    /// Whether project replay proved a conflict for this recommendation.
+    pub(in crate::commands::audit) fn project_conflicts(&self) -> bool {
+        self.project_verification
+            .as_ref()
+            .is_some_and(wire::project_verification::Verification::conflicts)
+    }
+
     fn new(
         r: &wire::Recommendation,
         findings: &[Vulnerability],
@@ -155,6 +167,7 @@ impl Record {
                     }),
                 })
                 .collect(),
+            project_verification: r.project_verification.clone(),
             blockers: r.blockers.clone(),
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
@@ -167,6 +180,43 @@ impl Record {
             search_details: r.search_details.clone(),
         }
     }
+}
+
+// Rejected finding refs address the producer inventory, which focused output
+// does not carry. Change refs address the changes included in each detail.
+#[expect(
+    clippy::ref_option,
+    reason = "Serde passes a reference to the optional field"
+)]
+fn compact_search_details<S: serde::Serializer>(
+    details: &Option<Vec<wire::search::Detail>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq as _;
+    let Some(details) = details else {
+        return serializer.serialize_none();
+    };
+    let mut sequence = serializer.serialize_seq(Some(details.len()))?;
+    for detail in details {
+        match detail {
+            wire::search::Detail::ProjectVerification(action) => {
+                sequence.serialize_element(&CompactRejected {
+                    kind: "project_verification",
+                    changes: &action.changes,
+                    project_verification: &action.project_verification,
+                })?;
+            }
+            _ => sequence.serialize_element(detail)?,
+        }
+    }
+    sequence.end()
+}
+
+#[derive(Serialize)]
+struct CompactRejected<'a> {
+    kind: &'static str,
+    changes: &'a [wire::project_verification::PathChange],
+    project_verification: &'a wire::project_verification::Verification,
 }
 
 fn resolve(refs: &[usize], findings: &[Vulnerability]) -> Vec<Finding> {

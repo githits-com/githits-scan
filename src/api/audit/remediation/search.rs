@@ -1,5 +1,6 @@
 //! Whole-search obstacles, independent of selected-action checks and findings.
 use super::added::Branch;
+use super::project_verification::{PathChange, Verification};
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use serde_json::Value;
@@ -18,6 +19,8 @@ pub(crate) enum Detail {
     Stopped(Box<Stopped>),
     /// Evidence for an added dependency considered during the search.
     AddedDependency(Box<AddedDependency>),
+    /// Project replay evidence for a rejected action and its own ordered changes.
+    ProjectVerification(Box<RejectedAction>),
     /// An unfamiliar kind, without interpreting its payload.
     Unrecognized {
         /// The service kind, retained without interpreting its additional fields.
@@ -87,6 +90,19 @@ pub(crate) struct AddedDependencyWitness {
     pub source: Source,
 }
 
+/// Exact rejected action from the v3 search, independent of the selected action.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct RejectedAction {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    /// Ordered changes considered by the replay.
+    pub changes: Vec<PathChange>,
+    /// References into the original vulnerability inventory, retained in archives.
+    pub finding_refs: Vec<usize>,
+    /// Verdict and scope evidence for this rejected action.
+    pub project_verification: Verification,
+}
+
 impl Detail {
     fn valid(&self) -> bool {
         match self {
@@ -95,6 +111,9 @@ impl Detail {
                 d.used.is_some() == d.allowed.is_some()
                     && d.witness.coordinate.is_some()
                     && d.witness.budget_scope.is_some()
+            }
+            Self::ProjectVerification(d) => {
+                !d.finding_refs.is_empty() && d.project_verification.valid(d.changes.len())
             }
             Self::AddedDependency(_) | Self::Unrecognized { .. } => true,
         }
@@ -118,6 +137,9 @@ impl<'de> Deserialize<'de> for Detail {
             "added_dependency" => Self::AddedDependency(
                 serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)?,
             ),
+            "project_verification" => Self::ProjectVerification(
+                serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)?,
+            ),
             _ => Self::Unrecognized { kind: kind.clone() },
         };
         if !detail.valid() {
@@ -135,6 +157,8 @@ enum DetailRef<'a> {
     Stopped(&'a Stopped),
     #[serde(rename = "added_dependency")]
     AddedDependency(&'a AddedDependency),
+    #[serde(rename = "project_verification")]
+    ProjectVerification(&'a RejectedAction),
 }
 impl Serialize for Detail {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -142,6 +166,7 @@ impl Serialize for Detail {
             Self::Unavailable(d) => DetailRef::Unavailable(d).serialize(s),
             Self::Stopped(d) => DetailRef::Stopped(d).serialize(s),
             Self::AddedDependency(d) => DetailRef::AddedDependency(d).serialize(s),
+            Self::ProjectVerification(d) => DetailRef::ProjectVerification(d).serialize(s),
             Self::Unrecognized { kind } => {
                 use serde::ser::SerializeMap as _;
                 let mut object = s.serialize_map(Some(1))?;

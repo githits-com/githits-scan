@@ -7,6 +7,8 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 
 /// Registry selection and advisory evidence for candidate additions.
 pub(crate) mod added;
+/// Evidence for whole-project replay of one exact action.
+pub(crate) mod project_verification;
 /// Checked reason DTOs used by recommendation changes.
 pub(crate) mod reasons;
 /// Source-local requirements checked against a specific target.
@@ -35,6 +37,13 @@ pub(crate) struct Recommendation {
     pub occurrence_refs: Vec<usize>,
     pub outcome: String,
     pub changes: Vec<Change>,
+    /// Whole-project replay evidence retained for this exact recommendation.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub project_verification: Option<project_verification::Verification>,
     pub blockers: Vec<Blocker>,
     pub checks: Checks,
     /// Requirements checked for this recommendation. Older reports can omit them.
@@ -233,6 +242,13 @@ pub(crate) struct Limits {
 }
 
 impl Recommendation {
+    /// Check that supplied project scopes address their containing changes.
+    pub(super) fn project_verification_valid(&self) -> bool {
+        self.project_verification
+            .as_ref()
+            .is_none_or(|verification| verification.valid(self.changes.len()))
+    }
+
     /// Verify paired optional fields and whole-collection omission.
     pub(super) fn search_collection_valid(&self) -> bool {
         match (&self.search_detail_status, &self.search_details) {

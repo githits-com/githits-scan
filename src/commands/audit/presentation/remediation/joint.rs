@@ -2,7 +2,6 @@
 use super::{Record, owner, safe};
 use crate::api::audit::{
     remediation::{
-        Change,
         reasons::Request,
         request_checks::{Clause, RequestCheck},
     },
@@ -10,75 +9,6 @@ use crate::api::audit::{
 };
 use crate::commands::audit::presentation::search;
 use std::collections::BTreeSet;
-
-pub(super) struct CargoPin<'a> {
-    check: &'a RequestCheck,
-    clause: &'a Clause,
-    current: &'a str,
-    name: &'a str,
-}
-
-impl CargoPin<'_> {
-    pub(super) fn line(&self, change: &Change) -> String {
-        format!(
-            "Edit the {} pin in {} from {} to ={}.",
-            safe(self.name),
-            safe(&self.check.path),
-            safe(self.current),
-            safe(&change.target_version),
-        )
-    }
-
-    fn covers(&self, clause: &Clause) -> bool {
-        std::ptr::eq(self.clause, clause)
-    }
-}
-
-// The service retains the original mismatched member pin on a proved edit.
-pub(super) fn cargo_pin(record: &Record) -> Option<CargoPin<'_>> {
-    let [change] = record.changes.as_slice() else {
-        return None;
-    };
-    let change = &change.data;
-    if change.registry != "crates" {
-        return None;
-    }
-    let mut pins = record
-        .request_checks
-        .iter()
-        .flatten()
-        .filter(|check| check.result == "blocked" && change.matches_target(&check.target))
-        .flat_map(|check| {
-            check
-                .clauses
-                .iter()
-                .filter_map(|clause| cargo_pin_clause(check, clause))
-        });
-    let pin = pins.next()?;
-    pins.next().is_none().then_some(pin)
-}
-
-fn cargo_pin_clause<'a>(check: &'a RequestCheck, clause: &'a Clause) -> Option<CargoPin<'a>> {
-    let request = &clause.request;
-    let current = request.requested_requirement.as_deref()?;
-    let name = request.dependency_name.as_deref()?;
-    (request.owner_role == "project"
-        && request.basis == "manifest"
-        && request.requirement_status == "recorded"
-        && request.path == check.path
-        && request.owner == check.owner
-        && clause.binding.as_deref() == Some("bound")
-        && clause.participation.status == "required"
-        && clause.effective_membership.status == "mismatched"
-        && clause.effective_membership.strength.as_deref() == Some("required")
-        && current.trim_start().starts_with('='))
-    .then_some(CargoPin {
-        check,
-        clause,
-        current,
-        name,
-    })
-}
 
 pub(super) struct Proof<'a> {
     check: &'a RequestCheck,
@@ -193,14 +123,13 @@ pub(super) fn lines(proofs: &[Proof<'_>]) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn details(record: &Record, cargo_pin: Option<&CargoPin<'_>>) -> Vec<String> {
+pub(super) fn details(record: &Record) -> Vec<String> {
     let mut lines = Vec::new();
     let mut seen = BTreeSet::new();
     for check in record.request_checks.iter().flatten() {
         let mut clauses = check
             .clauses
             .iter()
-            .filter(|clause| !cargo_pin.is_some_and(|pin| pin.covers(clause)))
             .filter(|clause| check.result != "matched" || clause_limits(clause))
             .peekable();
         if clauses.peek().is_none() && (check.result == "matched" || !check.clauses.is_empty()) {

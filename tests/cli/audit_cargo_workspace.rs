@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 const REPORT: &str = "/producer_report";
 const REC: &str = "/producer_report/remediation/recommendations/0";
-const PIN: &str = "Edit the upgrade-route pin in member-b/Cargo.toml from =1.0.0";
+const PIN: &str = "Proposed upgrade-route in member-b/Cargo.toml changes from =1.0.0";
 const ADDITION: &str = "adds accelerator 1.0.0 to the audited dependencies in Cargo.lock";
 const CHECK: &str = "No affecting advisory was found for accelerator 1.0.0";
 
@@ -41,6 +41,10 @@ fn proposed(target: &str, branch: Value, mut pin: Value) -> Value {
     r["changes"][0]["added_dependencies"] = Value::Array(vec![branch]);
     pin["target"]["version"] = target.into();
     r["request_checks"] = Value::Array(vec![pin]);
+    let mut verification =
+        super::audit_project_verification::cases()["cargo"]["project_verification"].clone();
+    verification["scopes"][0]["edits"][0]["proposed"] = format!("={target}").into();
+    r["project_verification"] = verification;
     saved
 }
 
@@ -131,17 +135,44 @@ fn audit_cargo_workspace_success_locates_pin_and_checked_lock_addition() {
     check_human(
         &saved,
         &[&format!("{PIN} to =1.1.0"), ADDITION, CHECK],
-        &[
-            "as a new dependency",
-            "cannot explain the selection basis",
-            "requirement excludes",
-        ],
+        &["as a new dependency", "cannot explain the selection basis"],
     );
     let details = prose(&stdout(&replay(&saved, &["--details"])));
     assert!(
         details.contains("recorded runtime declaration requires accelerator 1"),
         "{details}"
     );
+}
+
+#[test]
+fn audit_cargo_workspace_legacy_request_does_not_infer_an_authored_edit() {
+    let cases = controls();
+    let mut saved = proposed(
+        "1.1.0",
+        cases["addition"].clone(),
+        cases["pin_check"].clone(),
+    );
+    saved
+        .pointer_mut(REC)
+        .expect("recommendation")
+        .as_object_mut()
+        .expect("record")
+        .remove("project_verification");
+    check_human(
+        &saved,
+        &[
+            "This report contains no project verification for these changes.",
+            ADDITION,
+            CHECK,
+        ],
+        &[PIN, "Edit the upgrade-route pin"],
+    );
+    let details = prose(&stdout(&replay(&saved, &["--details"])));
+    assert!(
+        details.contains("Dependency check for crates:upgrade-route@1.1.0 [member-b/Cargo.toml]"),
+        "{details}"
+    );
+    assert!(details.contains("=1.0.0"), "{details}");
 }
 
 #[test]

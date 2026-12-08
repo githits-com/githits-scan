@@ -1,5 +1,8 @@
 //! One computation of qualification, impact and the explanations beside changes.
-use super::{added::CompactAddition, context::Context, list, requirement_status, safe};
+use super::{
+    added::CompactAddition, context::Context, list, project_verification, requirement_status, safe,
+};
+use crate::api::audit::remediation::search::Detail;
 use crate::api::audit::remediation::{Blocker, Checks};
 use crate::catalog::{self, Role};
 use crate::commands::audit::view::remediation::{
@@ -21,31 +24,33 @@ const UNFAMILIAR_REASON: &str =
 pub(in crate::commands::audit) struct Qualification {
     checked_upgrade: bool,
     target_supported: bool,
-    added_branch_problem: bool,
+    suggested: bool,
 }
 
 impl Qualification {
     /// Classify the supplied checks and the risks of selected branches.
     pub(in crate::commands::audit) fn new(r: &Record, status: &str) -> Self {
         let checked_upgrade = upgrade_evidence(r, matches!(status, "completed" | "limited"));
+        let target_supported = checked_upgrade && r.checks.requirements == "matched";
+        let added_branch_problem = r.limitations.iter().any(|reason| {
+            matches!(
+                reason.as_str(),
+                "new_dependency_not_checked" | "added_dependencies_not_verified"
+            )
+        }) || r
+            .changes
+            .iter()
+            .any(|change| added_branches(change).iter().any(super::added::has_problem));
         Self {
             checked_upgrade,
-            target_supported: checked_upgrade && r.checks.requirements == "matched",
-            added_branch_problem: r.limitations.iter().any(|reason| {
-                matches!(
-                    reason.as_str(),
-                    "new_dependency_not_checked" | "added_dependencies_not_verified"
-                )
-            }) || r
-                .changes
-                .iter()
-                .any(|change| added_branches(change).iter().any(super::added::has_problem)),
+            target_supported,
+            suggested: target_supported && !added_branch_problem && !r.project_conflicts(),
         }
     }
 
     /// Whether the evidence supports presenting this alternative as a suggested update.
     pub(in crate::commands::audit) const fn suggested(self) -> bool {
-        self.target_supported && !self.added_branch_problem
+        self.suggested
     }
 }
 
@@ -67,11 +72,14 @@ pub(in crate::commands::audit) struct Plan {
     #[serde(skip)]
     has_request_limits: bool,
     #[serde(skip)]
-    cargo_stop: Option<String>,
+    cargo_diagnostic: Option<String>,
     /// Shared title for joint changes; a single change carries its own qualification.
     pub heading: Option<String>,
     /// Separate outcome explanation when the title cannot express it.
     pub outcome: Option<String>,
+    /// Project replay explanation for the selected action.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_verification: Option<project_verification::Explanation>,
     /// Ordered changes that belong together within this alternative.
     pub changes: Vec<Change>,
     /// Common change paths not already expressed by the displayed finding context.
@@ -157,9 +165,9 @@ impl Plan {
             .filter(|files| files != &context.files() || files != &Context::record(r).files())
             .unwrap_or_default();
         let constraints = constraints(r, detail);
-        let cargo_stop = super::search::cargo_edit_obstacle(r);
+        let cargo_diagnostic = super::search::cargo_search_diagnostic(r);
         let clear_project_edit = qualification.checked_upgrade
-            && cargo_stop.is_none()
+            && !r.project_conflicts()
             && clear_project_edit(r, &constraints);
         let mut limitations: Vec<_> = limitations(r, &constraints)
             .map(|(_, message)| format!("limit: {message}"))
@@ -169,8 +177,7 @@ impl Plan {
         }
         let mut checks = checks(r, false);
         let joint_proofs = joint::proofs(r);
-        let cargo_pin = supported.then(|| joint::cargo_pin(r)).flatten();
-        let request_limits = joint::details(r, cargo_pin.as_ref());
+        let request_limits = joint::details(r);
         let has_request_limits = !request_limits.is_empty();
         checks.extend(request_limits);
         let mut installer_note_pending = true;
@@ -195,10 +202,6 @@ impl Plan {
                 };
                 change
                     .cargo
-                    .extend(cargo_pin.as_ref().map(|pin| pin.line(&c.data)));
-                change.details.extend(change.cargo.iter().cloned());
-                change
-                    .cargo
                     .extend(super::added::cargo_summary(branches, path));
                 change
                     .details
@@ -220,11 +223,12 @@ impl Plan {
             qualification,
             clear_project_edit,
             has_request_limits,
-            cargo_stop,
+            cargo_diagnostic,
             heading: heading(r, supported),
             outcome: (!matches!(r.outcome.as_str(), "proposed" | "partial")
                 || r.changes.is_empty())
             .then(|| outcome(r, planning_known, has_details)),
+            project_verification: project_verification::selected(r),
             changes,
             files,
             checked_together: joint::lines(&joint_proofs),
@@ -268,7 +272,7 @@ impl Plan {
         let confirmed_problem = added_problem || target_problems.peek().is_some();
         let has_changes = !self.changes.is_empty();
         let (search_notes, _, explains_unbound) = if has_changes {
-            (self.cargo_stop.iter().cloned().collect(), None, false)
+            (self.cargo_diagnostic.iter().cloned().collect(), None, false)
         } else {
             self.compact_search_notes(r, report_limits)
         };
@@ -282,7 +286,9 @@ impl Plan {
             || target_caveat
             || self.has_request_limits
             || self.changes.iter().any(|change| !change.cargo.is_empty())
-            || addition.is_some();
+            || addition.is_some()
+            || r.project_verification.is_some()
+            || self.rejected_project_verifications(r).next().is_some();
         sentences.extend(target_warnings.map(|label| format!("Includes a {label} target")));
         if clear_edit {
             sentences.extend(issue.take());
@@ -310,7 +316,17 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
-        sentences.extend(composer_resolution_check(r).map(str::to_owned));
+        if r.project_verification.is_some() {
+            sentences.extend(
+                self.project_verification
+                    .iter()
+                    .map(|result| result.summary.into()),
+            );
+        }
+        sentences.extend(
+            self.rejected_project_verifications(r)
+                .map(|result| result.summary.clone()),
+        );
         sentences.extend(search_notes);
         let summary = sentences
             .into_iter()
@@ -318,6 +334,18 @@ impl Plan {
             .collect::<Vec<_>>()
             .join(" ");
         (summary, details_recommended)
+    }
+
+    fn rejected_project_verifications<'a>(
+        &'a self,
+        record: &'a Record,
+    ) -> impl Iterator<Item = &'a super::search::Explanation> {
+        self.search_explanations
+            .iter()
+            .zip(record.search_details.iter().flatten())
+            .filter_map(|(explanation, detail)| {
+                matches!(detail, Detail::ProjectVerification(_)).then_some(explanation)
+            })
     }
 
     fn compact_issue(
@@ -693,34 +721,8 @@ fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
 
 // Group only visible explanations: this finite Scan-owned phrase mapping never
 // determines applicability or policy. Facts retain every original reason and request.
-fn project_edit(b: &Blocker) -> bool {
+pub(in crate::commands::audit) fn project_edit(b: &Blocker) -> bool {
     b.owner_role == "project" && b.reason == "project_request_change"
-}
-
-/// A checked Composer candidate that requires changing a recorded project constraint.
-pub(in crate::commands::audit) fn composer_project_edit(
-    r: &Record,
-) -> Option<(&ChangeView, &Blocker)> {
-    let ([change], [blocker]) = (r.changes.as_slice(), r.blockers.as_slice()) else {
-        return None;
-    };
-    (r.outcome == "proposed"
-        && r.checks.requirements == "blocked"
-        && r.checks.release_availability == "observed"
-        && r.checks.advisories == "non_affecting"
-        && change.data.registry == "packagist"
-        && change.data.strategy == "upgrade"
-        && project_edit(blocker)
-        && blocker.requirement_status == "recorded"
-        && blocker.requested_requirement.is_some()
-        && blocker.dependency_name.as_deref() == Some(change.data.name.as_str()))
-    .then_some((change, blocker))
-}
-
-fn composer_resolution_check(r: &Record) -> Option<&'static str> {
-    (r.checks.native_resolution == "not_checked" && composer_project_edit(r).is_some()).then_some(
-        "Verify in Composer that the proposed upgrade resolves with all project dependencies.",
-    )
 }
 
 fn edit_instruction(b: &Blocker) -> Option<(String, String)> {
@@ -906,7 +908,6 @@ fn checks(r: &Record, compact: bool) -> Vec<String> {
 fn other_checks(r: &Record, compact: bool, include_search: bool) -> Vec<String> {
     let c = &r.checks;
     let mut lines = Vec::new();
-    lines.extend(composer_resolution_check(r).map(str::to_owned));
     for (label, value, ordinary) in [
         (
             "release withdrawal",

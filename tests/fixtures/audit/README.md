@@ -34,3 +34,9 @@ per-change reason variants. Request names deliberately differ from canonical
 targets to protect alias/owner distinctions. Tests mutate this data for unknown
 codes, malformed consumed fields, omitted trace and partial reason coverage;
 these examples make no claim about live advisory applicability.
+
+`project-verification.json` contains small v3 projections based on produced
+Composer, Cargo, Go and Python evidence. They retain exact requirements,
+scope paths, checked contexts, the combined Go directive, and a rejected
+Composer platform check. The CLI tests place these fields in synthetic
+reports and saved analyses. They contain no job metadata.

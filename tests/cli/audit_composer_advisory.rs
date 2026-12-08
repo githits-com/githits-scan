@@ -261,13 +261,15 @@ fn audit_composer_advisory_uses_the_proposed_bump_and_qualifies_project_resoluti
             recommendations.contains(&format!("updating the twig/twig requirement in {manifest}"))
         );
     }
-    let check =
-        "Verify in Composer that the proposed upgrade resolves with all project dependencies.";
+    let check = "This report contains no project verification for these changes.";
     assert_eq!(recommendations.matches(check).count(), 2, "{text}");
     assert!(recommendations.contains("13 findings on a candidate retained after Composer selection failed [default/composer.json]."));
     assert!(recommendations.contains("Advisories [locked/composer.lock]"));
     let details = stdout(&offline(&file, &["--details"]));
     assert_eq!(details.matches(check).count(), 2, "{details}");
+    for text in [&text, &details] {
+        assert!(!text.contains("Verify in Composer"), "{text}");
+    }
     for advisory in control["twig_advisories"].as_array().expect("ids") {
         let id = advisory.as_str().expect("id");
         assert_eq!(text.matches(id).count(), 1, "{id}: {text}");
@@ -279,6 +281,30 @@ fn audit_composer_advisory_uses_the_proposed_bump_and_qualifies_project_resoluti
     assert_eq!(
         compact["remediation"]["recommendations"][0]["checks"]["native_resolution"],
         "not_checked"
+    );
+}
+
+#[test]
+fn audit_composer_advisory_keeps_advisory_guidance_when_the_proposal_conflicts() {
+    let control = controls();
+    let root = inputs(&control);
+    let mut report = producer(&control);
+    report["remediation"] = twig_remediation();
+    let mut verification =
+        super::audit_project_verification::cases()["rejection"]["project_verification"].clone();
+    verification["scopes"][0]["edits"][0]["proposed"] = "3.27.0".into();
+    report["remediation"]["recommendations"][0]["project_verification"] = verification;
+    let shown = audit(root.path(), &report, &["-q"]);
+    assert_eq!(shown.status.code(), Some(1), "{}", stderr(&shown));
+    let text = prose(&stdout(&shown));
+    assert!(text.contains("Before changing the pin"), "{text}");
+    assert!(
+        text.contains("Project verification found a conflict for these changes."),
+        "{text}"
+    );
+    assert!(
+        text.contains("13 findings on a candidate retained after Composer selection failed"),
+        "{text}"
     );
 }
 

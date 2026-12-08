@@ -251,6 +251,7 @@ report. It contains:
 | `details_recommended` | Boolean presentation cue to link to this alternative's full blocks when a reader needs more context |
 | `heading` | Shared qualified heading for joint changes; null for a single change whose summary carries its qualification, or when no changes were supplied |
 | `outcome` | Plain-language separate outcome, or null when the heading suffices |
+| `project_verification` | For a selected action, an object with a plain-text `summary` and scope `details`, including a missing-evidence explanation when applicable |
 | `changes` | Ordered changes that belong together within this alternative |
 | `files` | Shared change paths that need display beyond the finding context |
 | `context` | Recorded-request explanations when checked effects do not already explain them |
@@ -407,8 +408,9 @@ Optional `remediation.limits.omitted_search_details` counts omitted entries acro
 recommendations, including omitted recommendations and losing alternatives.
 
 Known detail kinds are `unavailable` (operation, nonempty reasons, witness),
-`stopped` (stage, reason, witness), and `added_dependency` (candidate and source
-witness, branch evidence). Stopped details require a nullable coordinate
+`stopped` (stage, reason, witness), `added_dependency` (candidate and source
+witness, branch evidence), and `project_verification` (a rejected action and
+its replay evidence). Stopped details require a nullable coordinate
 slot and budget scope; `used` and positive `allowed` occur together when supplied.
 Known local/shared budget scope stays in fact JSON without a routine human note.
 Counts retain producer units in fact JSON; human explanations do not guess units
@@ -431,6 +433,25 @@ Search details can describe losing alternatives. They never alter selected-actio
 checks, candidate qualification, policy, incompleteness or exit codes. Equal reason
 codes do not establish equal scope: a search detail cannot suppress a selected-plan
 limitation. Captured conditions are literal evidence, never inferred activation.
+
+### Project verification
+
+In compact Audit and focused explanation JSON, a selected action can supply
+`remediation.recommendations[].project_verification`. A `search_details` entry
+with `kind: "project_verification"` carries `changes` and `project_verification`
+for a rejected action. Its changes retain the original coordinate, target
+version and paths. Saved analyses also keep the rejected action's producer
+finding references. Compact output omits these inventory references.
+
+Both forms use the same object with the service's `outcome` and nonempty
+`scopes`. Each scope carries its own `outcome`, `paths`, and zero-based
+`change_refs` into that action's ordered `changes`, independent of trace
+retention. Optional `edits` retain the kind, path, selector, previous and proposed
+literals, and declaration index when available. `contexts` and `conditions`
+record the coverage of the check. A `reason` retains its code, message and any
+`next_action`. The current verdicts are `resolved`, `conflict`, `incomplete`,
+and `not_checked`. Omission means the report provides no project verification
+for that action.
 
 ### Added-dependency branch evidence
 

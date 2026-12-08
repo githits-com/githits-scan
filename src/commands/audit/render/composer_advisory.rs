@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 use super::{
     super::{
-        presentation::remediation::composer_project_edit,
+        presentation::remediation::project_edit,
         view::{
             View,
             composer_advisory::{Candidate, FilteredPool, Limitation},
@@ -65,15 +65,26 @@ fn covered_by_proposal(view: &View, path: &str, candidate: &Candidate) -> bool {
     let State::Present(data) = &view.remediation else {
         return false;
     };
-    data.recommendations
-        .iter()
-        .filter_map(composer_project_edit)
-        .any(|(change, blocker)| {
-            blocker.path == path
-                && change.data.paths.iter().any(|source| source == path)
-                && candidate.package.as_deref() == Some(change.data.name.as_str())
-                && candidate.evidence.version.as_deref() == Some(change.data.from_version.as_str())
-        })
+    data.recommendations.iter().any(|record| {
+        let ([change], [blocker]) = (record.changes.as_slice(), record.blockers.as_slice()) else {
+            return false;
+        };
+        !record.project_conflicts()
+            && record.outcome == "proposed"
+            && record.checks.requirements == "blocked"
+            && record.checks.release_availability == "observed"
+            && record.checks.advisories == "non_affecting"
+            && change.data.registry == "packagist"
+            && change.data.strategy == "upgrade"
+            && project_edit(blocker)
+            && blocker.requirement_status == "recorded"
+            && blocker.requested_requirement.is_some()
+            && blocker.dependency_name.as_deref() == Some(change.data.name.as_str())
+            && blocker.path == path
+            && change.data.paths.iter().any(|source| source == path)
+            && candidate.package.as_deref() == Some(change.data.name.as_str())
+            && candidate.evidence.version.as_deref() == Some(change.data.from_version.as_str())
+    })
 }
 
 fn filtered_pool(

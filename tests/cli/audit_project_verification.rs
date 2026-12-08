@@ -1,0 +1,368 @@
+//! Network-free v3 replay of the exact selected and rejected action evidence.
+use super::*;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+const REC: &str = "/remediation/recommendations/0";
+const RESOLVED: &str = "Project verification found a solution under the reported inputs.";
+const ABSENT: &str = "This report contains no project verification for these changes.";
+
+pub(super) fn cases() -> Value {
+    serde_json::from_str(include_str!("../fixtures/audit/project-verification.json"))
+        .expect("project verification cases")
+}
+
+fn archive(action: &Value) -> Value {
+    let coordinate = &action["coordinate"];
+    let path = action["paths"][0].as_str().expect("lock or manifest");
+    let manifest = action["project_verification"]["scopes"][0]["edits"][0]["path"]
+        .as_str()
+        .expect("edited manifest");
+    let input = include_str!("../fixtures/audit/analysis.json")
+        .replace("package-lock.json", path)
+        .replace("package.json", manifest)
+        .replace("\"npm\"", &coordinate["registry"].to_string())
+        .replace("\"demo\"", &coordinate["name"].to_string())
+        .replace("\"1.0.0\"", &coordinate["version"].to_string());
+    let mut saved: Value = serde_json::from_str(&input).expect("analysis");
+    let r = record(&mut saved);
+    r["changes"].as_array_mut().expect("changes").truncate(1);
+    r["changes"][0]["target_version"] = action["target_version"].clone();
+    r["checks"]["deprecated_target"] = false.into();
+    r["project_verification"] = action["project_verification"].clone();
+    let trace = &mut saved["producer_report"]["remediation"]["trace"];
+    trace["occurrences"]
+        .as_array_mut()
+        .expect("occurrences")
+        .truncate(1);
+    trace["relations"] = json!([]);
+    saved
+}
+
+fn record(saved: &mut Value) -> &mut Value {
+    saved["producer_report"]
+        .pointer_mut(REC)
+        .expect("recommendation")
+}
+
+fn file(saved: &Value, root: &Path) -> PathBuf {
+    let path = root.join("verification.json");
+    fs::write(&path, serde_json::to_vec(saved).expect("archive JSON")).expect("save fixture");
+    path
+}
+
+fn replay(path: &Path, args: &[&str]) -> Output {
+    let output = offline(path, args);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    output
+}
+
+fn json_record(path: &Path, args: &[&str]) -> Value {
+    let output = replay(path, args);
+    let rendering: Value = serde_json::from_slice(&output.stdout).expect("compact JSON");
+    rendering.pointer(REC).expect("recommended action").clone()
+}
+
+#[test]
+fn audit_project_verification_renders_equivalent_selected_evidence() {
+    let cases = cases();
+    for (ecosystem, name, edit, contexts) in [
+        (
+            "composer",
+            "packagist:twig/twig@2.16.1",
+            "Proposed twig/twig in locked/composer.json changes from 2.16.1 to 3.27.0.",
+            Some("full"),
+        ),
+        (
+            "cargo",
+            "crates:upgrade-route@1.0.0",
+            "Proposed upgrade-route in member-b/Cargo.toml changes from =1.0.0 to =1.1.0.",
+            Some("normal, build"),
+        ),
+        (
+            "go",
+            "go:example.test/driver@v1.0.0",
+            "Proposed go in go.mod changes from 1.23 to 1.27.",
+            None,
+        ),
+        (
+            "python",
+            "pypi:flask@2.3.3",
+            "Proposed flask in pyproject.toml changes from ==2.3.3 to ===3.1.3.",
+            Some("Lock region 0, Lock region 1"),
+        ),
+    ] {
+        let action = &cases[ecosystem];
+        let saved = archive(action);
+        let root = repo();
+        let path = file(&saved, root.path());
+        let context_line = contexts.map_or_else(String::new, |contexts| {
+            format!("Checked contexts include {contexts}.")
+        });
+        for args in [&[][..], &["--details"][..], &["--explain", name][..]] {
+            let text = prose(&stdout(&replay(&path, args)));
+            assert!(text.contains(RESOLVED), "{ecosystem}: {text}");
+            assert!(text.contains(edit), "{ecosystem}: {text}");
+            assert_eq!(
+                text.contains("Checked contexts"),
+                contexts.is_some(),
+                "{text}"
+            );
+            assert!(text.contains(&context_line), "{text}");
+            assert!(!text.contains("change_refs"), "{text}");
+            assert!(!text.contains("declaration_index"), "{text}");
+            assert!(!text.contains("declared_platform"), "{text}");
+        }
+        for args in [&["--json"][..], &["--explain", name, "--json"][..]] {
+            assert_eq!(
+                json_record(&path, args)["project_verification"],
+                action["project_verification"]
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_project_verification_keeps_rejected_action_and_remaining_advisory_separate() {
+    let cases = cases();
+    let mut saved = archive(&cases["composer"]);
+    let rejection = &cases["rejection"];
+    let report = &mut saved["producer_report"];
+    let mut remaining = report["findings"]["vulnerabilities"][0].clone();
+    remaining["advisory_id"] = "GHSA-remaining".into();
+    report["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings")
+        .push(remaining);
+    report["summary"]["vulnerabilities"] = 2.into();
+    let r = record(&mut saved);
+    r["outcome"] = "partial".into();
+    r["remaining_finding_refs"] = json!([1]);
+    r["search_detail_status"] = "retained".into();
+    r["search_details"] = json!([rejection]);
+
+    let root = repo();
+    let path = file(&saved, root.path());
+    let name = "packagist:twig/twig@2.16.1";
+    for args in [&[][..], &["--details"][..], &["--explain", name][..]] {
+        let text = prose(&stdout(&replay(&path, args)));
+        assert!(text.contains(RESOLVED), "{text}");
+        for expected in [
+            "Rejected candidate packagist:twig/twig 2.16.1 -> 3.31.1.",
+            "Project inputs include default/composer.json.",
+            "Proposed twig/twig in default/composer.json changes from 2.16.1 to 3.31.1.",
+            "The declared platform cannot satisfy the proposed release. (php)",
+            "Review the recorded requirement.",
+            "GHSA-remaining",
+        ] {
+            assert!(text.contains(expected), "missing {expected} in {text}");
+        }
+        assert!(
+            !text.contains("composer_declared_platform_unsatisfied"),
+            "{text}"
+        );
+        assert!(!text.contains("review_requirement"), "{text}");
+    }
+    let compact = json_record(&path, &["--json"]);
+    let explained = json_record(&path, &["--explain", name, "--json"]);
+    let mut expected = rejection.clone();
+    expected
+        .as_object_mut()
+        .expect("detail")
+        .remove("finding_refs");
+    for r in [&compact, &explained] {
+        assert_eq!(r["search_details"], json!([expected]));
+        assert_eq!(r["remaining_findings"][0]["advisory"], "GHSA-remaining");
+    }
+}
+
+#[test]
+fn audit_project_verification_conflict_keeps_advisory_facts_and_qualifies_the_candidate() {
+    let cases = cases();
+    let mut action = cases["rejection"]["changes"][0].clone();
+    action["project_verification"] = cases["rejection"]["project_verification"].clone();
+    let saved = archive(&action);
+    let root = repo();
+    let path = file(&saved, root.path());
+    let text = prose(&stdout(&replay(&path, &[])));
+    assert!(
+        text.contains("Candidate: packagist:twig/twig 2.16.1 -> 3.31.1"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Project verification found a conflict for these changes."),
+        "{text}"
+    );
+    assert!(!text.contains("Suggested updates"), "{text}");
+    let compact = json_record(&path, &["--json"]);
+    assert_eq!(compact["addressed_findings"][0]["advisory"], "GHSA-example");
+    assert_eq!(compact["checks"]["advisories"], "non_affecting");
+}
+
+#[test]
+fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
+    let cases = cases();
+    let mut saved = archive(&cases["python"]);
+    let root = repo();
+    for (outcome, reason, next, expected) in [
+        (
+            "incomplete",
+            "The uv cutoff requires upload dates for transitive candidates.",
+            "none_available",
+            "Project verification could not fully check these changes.",
+        ),
+        (
+            "not_checked",
+            "Audit recorded no whole-project replay for this action and source.",
+            "none_available",
+            "The service did not reach project replay for these changes.",
+        ),
+    ] {
+        let verification = &mut record(&mut saved)["project_verification"];
+        verification["outcome"] = outcome.into();
+        verification["scopes"][0]["outcome"] = outcome.into();
+        verification["scopes"][0]["reason"] =
+            json!({"code": "test_only_reason", "message": reason, "next_action": next});
+        let path = file(&saved, root.path());
+        let text = prose(&stdout(&replay(&path, &[])));
+        assert!(text.contains(expected) && text.contains(reason), "{text}");
+        assert!(
+            !text.contains(ABSENT) && !text.contains("test_only_reason"),
+            "{text}"
+        );
+        assert_eq!(
+            json_record(&path, &["--json"])["project_verification"]["outcome"],
+            outcome
+        );
+    }
+    let r = record(&mut saved);
+    r.as_object_mut()
+        .expect("recommendation")
+        .remove("project_verification");
+    r["search_detail_status"] = "not_retained".into();
+    r["search_details"] = json!([]);
+    let path = file(&saved, root.path());
+    let text = prose(&stdout(&replay(&path, &[])));
+    assert!(text.contains(ABSENT), "{text}");
+    assert!(!text.contains("did not reach project replay"), "{text}");
+    assert!(
+        json_record(&path, &["--json"])
+            .get("project_verification")
+            .is_none()
+    );
+}
+
+#[test]
+fn audit_project_verification_uses_action_indices_even_without_a_retained_trace() {
+    let root = repo();
+    let mut saved: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
+    let r = record(&mut saved);
+    r["project_verification"] = json!({
+        "outcome": "incomplete",
+        "scopes": [
+            {"paths": ["child/package-lock.json"], "change_refs": [1], "outcome": "resolved"},
+            {"paths": ["package-lock.json"], "change_refs": [0, 1], "outcome": "incomplete",
+             "reason": {"code": "project_action_not_replayed_together",
+                        "message": "Audit checked a different set of changes in this source."}}
+        ]
+    });
+    r["changes"][1]["paths"] = json!(["package-lock.json", "child/package-lock.json"]);
+    r["occurrence_refs"] = json!([]);
+    for change in r["changes"].as_array_mut().expect("changes") {
+        change
+            .as_object_mut()
+            .expect("change")
+            .remove("occurrence_refs");
+    }
+    saved["producer_report"]["remediation"]["trace"] =
+        json!({"status":"not_retained", "occurrences": [], "relations": []});
+    let path = file(&saved, root.path());
+    let text = prose(&stdout(&replay(&path, &["--details"])));
+    assert!(
+        text.contains(
+            "For npm:parent 2.0.0 -> 2.1.0 in child/package-lock.json, the changes resolve."
+        ),
+        "{text}"
+    );
+    assert!(text.contains("For npm:demo 1.0.0 -> 1.1.1 and npm:parent 2.0.0 -> 2.1.0 in package-lock.json, the check is incomplete."), "{text}");
+    assert_eq!(
+        json_record(&path, &["--json"])["project_verification"],
+        record(&mut saved)["project_verification"]
+    );
+}
+
+#[test]
+fn audit_project_verification_rejects_malformed_consumed_scope_relationships() {
+    let cases = cases();
+    let mut saved = archive(&cases["composer"]);
+    let root = repo();
+    let verification = &cases["composer"]["project_verification"];
+    for (field, invalid) in [
+        ("change_refs", json!([1])),
+        ("change_refs", json!([0, 0])),
+        ("contexts", json!([])),
+        ("edits", Value::Null),
+    ] {
+        let mut malformed = verification.clone();
+        malformed["scopes"][0][field] = invalid;
+        record(&mut saved)["project_verification"] = malformed;
+        let output = offline(&file(&saved, root.path()), &["--json"]);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{field}: {}",
+            stderr(&output)
+        );
+        assert!(output.stdout.is_empty(), "{field}");
+    }
+    let r = record(&mut saved);
+    r["project_verification"] = verification.clone();
+    let mut rejected = cases["rejection"].clone();
+    rejected["project_verification"]["scopes"][0]["change_refs"] = json!([1]);
+    r["search_details"] = json!([rejected]);
+    r["search_detail_status"] = "retained".into();
+    let output = offline(&file(&saved, root.path()), &["--json"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+}
+
+#[test]
+fn audit_project_verification_survives_saving_a_v3_job_report() {
+    let cases = cases();
+    let mut saved = archive(&cases["composer"]);
+    let mut rejection = cases["rejection"].clone();
+    rejection["project_verification"]["scopes"][0]["unconsumed_field"] = "discard this".into();
+    let r = record(&mut saved);
+    r["search_detail_status"] = "retained".into();
+    r["search_details"] = json!([rejection]);
+    let root = repo();
+    let path = root.path().join("saved.json");
+    let mock = server(&serde_json::to_vec(&saved["producer_report"]).expect("producer report"));
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &[
+            "--json",
+            "--quiet",
+            "--save-analysis",
+            path.to_str().expect("archive path"),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let mut stored: Value =
+        serde_json::from_slice(&fs::read(&path).expect("saved analysis")).expect("analysis JSON");
+    assert_eq!(stored["producer_report"]["schema_version"], 3);
+    let stored_record = record(&mut stored);
+    assert_eq!(
+        stored_record["project_verification"],
+        cases["composer"]["project_verification"]
+    );
+    assert_eq!(stored_record["search_details"], json!([cases["rejection"]]));
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("live compact JSON");
+    assert_eq!(
+        &json_record(&path, &["--json"]),
+        compact.pointer(REC).expect("live recommendations")
+    );
+    assert_eq!(mock.requests().len(), 3, "replay never submits");
+}
