@@ -687,21 +687,24 @@ fn audit_report_composer_limits_are_detailed_and_non_blocking() {
 }
 
 #[test]
-fn audit_report_missing_advisory_ranges_keep_context() {
+fn audit_report_advisory_coverage_reasons_keep_context() {
     let mut value = findings();
-    value["unknowns"]["vulnerabilities"][0]["reasons"] = json!(["missing_ranges"]);
+    value["unknowns"]["vulnerabilities"][0]["reasons"] =
+        json!(["missing_ranges", "related_applicability_unproved"]);
     let (output, requests) = execute(&value, &["--no-color", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);
     assert_eq!(requests.len(), 3);
     for expected in [
         "advisory affected-version ranges unavailable",
+        "the service could not verify whether the package release includes the component affected by the upstream advisory",
         "npm:demo@2.0.0",
         "web/package-lock.json",
         "GHSA-context",
     ] {
         assert!(stdout(&output).contains(expected), "{expected}");
     }
+    assert!(!stdout(&output).contains("related_applicability_unproved"));
     let (output, requests) = execute(&value, &["--json", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);
@@ -717,7 +720,7 @@ fn audit_report_missing_advisory_ranges_keep_context() {
     assert_eq!(issue["check"], "vulnerabilities");
     assert_eq!(
         issue["reason"],
-        "advisory affected-version ranges unavailable"
+        "advisory affected-version ranges unavailable, the service could not verify whether the package release includes the component affected by the upstream advisory"
     );
     assert_eq!(issue["status"], "unknown");
     assert_eq!(issue["packages"], json!(["npm:demo@2.0.0"]));

@@ -27,6 +27,7 @@ Each lockfile is uploaded with the manifest that owns it: the file its tool writ
 | --- | --- | --- | --- |
 | Rust | `Cargo.lock` | `Cargo.toml` | |
 | JavaScript | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` | |
+| Deno | `deno.lock` versions 3–5 | none | |
 | Python | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` | |
 | Python | `Pipfile.lock` | none yet: `Pipfile` is not cataloged (see [service pairing changes](#service-pairing-changes)) | `pyproject.toml` |
 | Swift | `Package.resolved` | `Package.swift` | |
@@ -82,6 +83,20 @@ This fixture does not establish complete source identity or graph coverage for
 arbitrary Bun projects.
 Execution evidence belongs on the qualifying PR.
 
+### Deno recorded dependencies
+
+Scan selects exact-case `deno.lock` files, including with `--lockfiles-only`.
+The service reads the recorded npm and JSR dependency graph and workspace
+declarations from the lockfile. `deno.json` and `deno.jsonc` are outside the
+upload catalog. A Deno lock leaves nearby `package.json` selection to the npm,
+pnpm, Yarn, and Bun rules. The service reports coverage gaps for JSR advisories,
+URL imports outside the package graph, and inline imports whose ownership the
+lockfile does not record.
+
+The [Deno live fixture](live-integration-fixtures.md#corpus-inputs) checks
+discovery, recorded npm and JSR inventory, audit, and license reporting against
+the deployed API.
+
 ### Manifest-only ecosystems
 
 `go.mod`, `vcpkg.json`, and `build.zig.zon` are cataloged independently of
@@ -131,7 +146,7 @@ Hidden directories (any component starting with `.`, such as `.tox`, `.bundle`, 
 | `.package-lock.json` | Hidden npm cache file; skipped by discovery |
 | `flake.lock`, `Podfile.lock`, `packages.config`, `project.assets.json` | Not cataloged |
 
-Unsupported-format notices recognize `requirements.txt`, `deno.lock` and `pom.xml` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`; Deno and Maven have no supported native input.
+Unsupported-format notices recognize `requirements.txt` and `pom.xml` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`. Scan has no native Maven input.
 
 ## Design Decisions
 

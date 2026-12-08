@@ -123,6 +123,27 @@ fn diff_friendly_output_names_file_problems() {
 }
 
 #[test]
+fn diff_friendly_output_explains_deno_file_and_jsr_package_gaps() {
+    let mut value = fixture::report();
+    value["snapshots"]["head"]["coverage"]["sources"] = json!([{
+        "path":"deno.lock", "reasons":["deno_url_modules_not_projected"]
+    }]);
+    value["snapshots"]["head"]["coverage"]["excluded_dependencies"] = json!([{
+        "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
+        "reason":"jsr_advisories_unavailable"
+    }]);
+    let text = rendered(&value, Format::Human);
+    assert!(text.contains("Could not fully check deno.lock in the later revision because the service could not include Deno URL imports in the package dependency graph."), "{text}");
+    assert!(text.contains("Could not fully check @std/bytes 1.0.6 in deno.lock in the later revision because the service does not check JSR packages for advisories."), "{text}");
+    let markdown = rendered(&value, Format::Markdown);
+    for text in [&text, &markdown] {
+        assert!(text.contains("Deno URL imports") && text.contains("JSR packages for advisories"));
+        assert!(!text.contains("deno_url_modules_not_projected"));
+        assert!(!text.contains("jsr_advisories_unavailable"));
+    }
+}
+
+#[test]
 fn diff_friendly_output_preserves_multiple_file_blockers() {
     let mut v = incomplete_usage();
     v["snapshots"]["base"]["reachability"][0]["reasons"][0]["coverage_reasons"] = json!([

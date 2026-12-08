@@ -29,6 +29,8 @@ pub enum Ecosystem {
     /// npm, pnpm, Yarn, and Bun: `package-lock.json`, `npm-shrinkwrap.json`,
     /// `pnpm-lock.yaml`, `yarn.lock`, or text `bun.lock` with `package.json`.
     JavaScript,
+    /// Deno: `deno.lock` contains the evidence accepted by the service.
+    Deno,
     /// uv, Poetry, PDM, and Pipenv: `uv.lock`, `poetry.lock`, `pdm.lock`, or
     /// `Pipfile.lock`. Only uv, Poetry, and PDM locks pair with `pyproject.toml`;
     /// `Pipfile` is not cataloged.
@@ -66,9 +68,10 @@ pub enum Ecosystem {
 
 impl Ecosystem {
     /// Every ecosystem, in the order the documentation lists them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Rust,
         Self::JavaScript,
+        Self::Deno,
         Self::Python,
         Self::Swift,
         Self::Gradle,
@@ -92,6 +95,7 @@ impl Ecosystem {
         match self {
             Self::Rust => "rust",
             Self::JavaScript => "javascript",
+            Self::Deno => "deno",
             Self::Python => "python",
             Self::Swift => "swift",
             Self::Gradle => "gradle",
@@ -115,6 +119,7 @@ impl Ecosystem {
         match self {
             Self::Rust => "Rust",
             Self::JavaScript => "JavaScript",
+            Self::Deno => "Deno",
             Self::Python => "Python",
             Self::Swift => "Swift",
             Self::Gradle => "Gradle",
@@ -347,6 +352,7 @@ const RULES: &[Rule] = &[
     lockfile("yarn.lock", Ecosystem::JavaScript, PACKAGE_JSON),
     lockfile(BUN_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
     manifest(NPM_MANIFEST, Ecosystem::JavaScript),
+    lockfile("deno.lock", Ecosystem::Deno, Owner::Uncombinable),
     lockfile("uv.lock", Ecosystem::Python, PYPROJECT),
     lockfile("poetry.lock", Ecosystem::Python, PYPROJECT),
     lockfile("pdm.lock", Ecosystem::Python, PYPROJECT),
@@ -505,9 +511,6 @@ pub fn unsupported_hint(path: &Path) -> Option<&'static str> {
         "requirements.txt" => Some(
             "use a supported Python lockfile (uv, Poetry, PDM or Pipenv), or pyproject.toml for manifest resolution",
         ),
-        "deno.lock" => {
-            Some("githits-scan does not upload Deno lockfiles; see README: What gets uploaded")
-        }
         "pom.xml" => {
             Some("githits-scan does not upload Maven manifests; see README: What gets uploaded")
         }
@@ -613,6 +616,7 @@ mod tests {
             ("pnpm-lock.yaml", Ecosystem::JavaScript),
             ("yarn.lock", Ecosystem::JavaScript),
             ("bun.lock", Ecosystem::JavaScript),
+            ("deno.lock", Ecosystem::Deno),
             ("uv.lock", Ecosystem::Python),
             ("poetry.lock", Ecosystem::Python),
             ("pdm.lock", Ecosystem::Python),
@@ -700,6 +704,7 @@ mod tests {
         assert_eq!(classification("gemfile"), None);
         assert_eq!(classification("Bun.lock"), None);
         assert_eq!(classification("BUN.LOCK"), None);
+        assert_eq!(classification("Deno.lock"), None);
         assert_eq!(classification("Go.mod"), None);
         assert_eq!(classification("VCPKG.json"), None);
     }
@@ -709,6 +714,9 @@ mod tests {
         for path in [
             "bun.lock.bak",
             "bun.lockb",
+            "deno.lock.bak",
+            "deno.json",
+            "deno.jsonc",
             ".githits-go.json",
             "build.zig",
             "vcpkg-configuration.json",
@@ -778,7 +786,7 @@ mod tests {
         let names: Vec<_> = lockfile_names().collect();
         assert_eq!(names.first(), Some(&"Cargo.lock"));
         assert_eq!(names.last(), Some(&"Gopkg.lock"));
-        assert_eq!(names.len(), 23);
+        assert_eq!(names.len(), 24);
         assert!(names.contains(&"bun.lock"));
         for name in &names {
             assert!(lockfile_ecosystem(name).is_some(), "{name}");
@@ -838,6 +846,7 @@ mod tests {
             ("pnpm-lock.yaml", Owner::Named("package.json")),
             ("yarn.lock", Owner::Named("package.json")),
             ("bun.lock", Owner::Named("package.json")),
+            ("deno.lock", Owner::Uncombinable),
             ("uv.lock", Owner::Named("pyproject.toml")),
             ("poetry.lock", Owner::Named("pyproject.toml")),
             ("pdm.lock", Owner::Named("pyproject.toml")),

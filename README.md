@@ -108,6 +108,7 @@ make its format supported. Owning manifests are included when present.
 | --- | --- | --- |
 | Rust | `Cargo.lock` | `Cargo.toml` |
 | JavaScript (npm, pnpm, Yarn, Bun) | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` |
+| Deno | `deno.lock` versions 3–5 | No paired manifest |
 | Python (uv, Poetry, PDM) | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` |
 | Python (Pipenv) | `Pipfile.lock` | No paired manifest |
 | Swift | `Package.resolved` | `Package.swift` |
@@ -143,12 +144,11 @@ See the [catalog](docs/implementation/package-file-catalog.md) and
 | Unsupported input | Alternative / limitation |
 | --- | --- |
 | Python `requirements.txt`, `constraints.txt`, `setup.py`, `setup.cfg` | Use a supported lockfile or `pyproject.toml` |
-| Deno `deno.lock` | No native Deno input support |
 | Maven `pom.xml` | No native Maven input support |
 | Binary Bun `bun.lockb` | Use text `bun.lock` |
 | CocoaPods `Podfile.lock`, Nix `flake.lock`, NuGet `packages.config` / `project.assets.json` | Not cataloged |
 
-Notices identify `requirements.txt`, `deno.lock`, and `pom.xml`. Other omitted
+Notices identify `requirements.txt` and `pom.xml`. Other omitted
 formats are listed in the [catalog](docs/implementation/package-file-catalog.md#deliberate-omissions).
 
 Discovery honors Git ignore rules and skips hidden entries, symbolic links, and

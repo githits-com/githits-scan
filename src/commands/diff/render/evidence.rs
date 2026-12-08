@@ -540,6 +540,14 @@ fn gap_message(row: &view::Gap, side: &str, reason: Option<&str>) -> String {
         .version
         .as_ref()
         .map_or(String::new(), |v| format!(" {v}"));
+    if let Some(explanation) = reason.and_then(crate::commands::evidence::deno_reason) {
+        let subject = if row.name.is_some() {
+            format!("{name}{version} in {context}")
+        } else {
+            context
+        };
+        return format!("Could not fully check {subject} because {explanation}.");
+    }
     match reason {
         Some("dependency_scope_unknown") => format!("The service could not determine which packages from {context} belong in this comparison. Review the dependency declarations and lockfile entries manually."),
         Some("required_input_not_supplied") => row.required_path.as_ref().map_or_else(

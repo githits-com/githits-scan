@@ -14,6 +14,9 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "invalid_range" => "advisory range could not be evaluated",
         "metadata_unavailable" => "package metadata missing",
         "comparison_unknown" => "version comparison could not be determined",
+        "related_applicability_unproved" => {
+            "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        }
         "composer_assignment_unverified" => {
             "a set of Composer package versions satisfying all requirements could not be verified"
         }
@@ -61,6 +64,20 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         }
         "missing_ranges" => "advisory affected-version ranges unavailable",
         "dependency_list_unavailable" => "dependency list unavailable",
+        _ => return deno_reason(value),
+    })
+}
+
+/// Explain Deno coverage without changing how commands classify its impact.
+pub(super) fn deno_reason(value: &str) -> Option<&'static str> {
+    Some(match value {
+        "deno_inline_import_ownership_unavailable" => {
+            "the Deno lockfile does not identify which projects use inline imports"
+        }
+        "deno_url_modules_not_projected" => {
+            "the service could not include Deno URL imports in the package dependency graph"
+        }
+        "jsr_advisories_unavailable" => "the service does not check JSR packages for advisories",
         _ => return None,
     })
 }

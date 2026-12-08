@@ -3,6 +3,39 @@ use super::*;
 use crate::support::audit::clean;
 use serde_json::{Value, json};
 
+#[test]
+fn audit_explains_deno_coverage_with_the_file_and_package() {
+    let mut report = clean();
+    report["unknowns"]["sources"] = json!([{"path":"deno.lock", "reasons":[
+        "deno_inline_import_ownership_unavailable", "deno_url_modules_not_projected"
+    ]}]);
+    report["unknowns"]["excluded_dependencies"] = json!([{
+        "name":"@std/bytes", "version":"1.0.6", "paths":["deno.lock"],
+        "reason":"jsr_advisories_unavailable"
+    }]);
+    report["summary"]["incomplete_sources"] = 1.into();
+    report["summary"]["excluded_dependencies"] = 1.into();
+    let api = server(&serde_json::to_vec(&report).expect("report"));
+    let root = repository(&[("deno.lock", r#"{"version":"5"}"#)]);
+    let output = run(root.path(), Some(&api.origin()), &["--no-color"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    for detail in [
+        "the Deno lockfile does not identify which projects use inline imports",
+        "the service could not include Deno URL imports in the package dependency graph",
+        "@std/bytes@1.0.6 — the service does not check JSR packages for advisories [deno.lock]",
+    ] {
+        assert!(text.contains(detail), "missing {detail}: {text}");
+    }
+    for code in [
+        "deno_inline_import_ownership_unavailable",
+        "deno_url_modules_not_projected",
+        "jsr_advisories_unavailable",
+    ] {
+        assert!(!text.contains(code), "{text}");
+    }
+}
+
 fn mismatch(reason: &str) -> Value {
     json!({"path":"package-lock.json","declaration_path":"package.json","name":"demo",
         "requested_requirement":"^2","requirement_status":"recorded","locked_versions":["1.5.0"],
