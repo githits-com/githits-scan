@@ -34,7 +34,7 @@ pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -
 
 fn filtered_pool(pool: &FilteredPool, has_pin: bool, out: &mut dyn Write) -> io::Result<()> {
     let guidance = if has_pin {
-        "Allow a compatible release outside the affected ranges."
+        "Before changing the pin, check whether your project can use a version these Packagist advisories don't flag."
     } else {
         "Check Packagist's affected ranges before changing constraints."
     };

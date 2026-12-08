@@ -103,7 +103,7 @@ fn assert_human(text: &str, file: &Path, control: &Value) {
     for phrase in [
         "Composer advisory selection",
         "Composer's default policy blocked the pinned twig/twig 2.16.1 (20 Packagist advisories).",
-        "The remaining releases cannot satisfy all constraints. Allow a compatible release outside the affected ranges.",
+        "The remaining releases cannot satisfy all constraints. Before changing the pin, check whether your project can use a version these Packagist advisories don't flag.",
         "Composer policies for malware, abandoned packages, release cooldown, custom lists were not checked.",
     ] {
         assert_eq!(text.matches(phrase).count(), 1, "{phrase}: {text}");
@@ -240,7 +240,7 @@ fn audit_composer_advisory_distinguishes_unavailable_evidence_from_a_block() {
         );
         for absent in [
             "blocked twig/twig",
-            "Allow a compatible release",
+            "Before changing the pin",
             "composer_advisory_",
         ] {
             assert!(!text.contains(absent), "{absent}: {text}");
@@ -274,7 +274,7 @@ fn audit_composer_advisory_identifies_the_replaced_package_to_check() {
     let text = stdout(&output);
     assert!(text.contains("blocked vendor/replacement 1.0.0 (1 Packagist advisory)."));
     assert!(text.contains("Check the candidate's replacement declarations and Packagist affected ranges for vendor/original."));
-    assert!(!text.contains("Allow a compatible release"));
+    assert!(!text.contains("Before changing the pin"));
     assert!(!text.contains("PKSA-example"));
 }
 
@@ -304,7 +304,7 @@ fn audit_composer_advisory_does_not_borrow_a_pin_from_another_manifest() {
     assert!(text.contains("The remaining releases cannot satisfy all constraints."));
     assert!(text.contains("Check Packagist's affected ranges before changing constraints."));
     assert!(!text.contains("pinned twig/twig"));
-    assert!(!text.contains("Allow a compatible release"));
+    assert!(!text.contains("Before changing the pin"));
 
     let output = audit(root.path(), &report, &["--json"]);
     let compact: Value = serde_json::from_slice(&output.stdout).expect("compact audit");

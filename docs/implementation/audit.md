@@ -738,8 +738,9 @@ Composer advisory selection groups observed candidate blocks and resolver covera
 manifest. For a blocked release, Scan names the package, exact candidate and reported
 advisory count. A failed selection explains that the remaining releases could not
 satisfy the project requirements. Scan identifies an exact pin only when the report
-records a matching requirement for that candidate and path. It points to the
-Packagist affected ranges and to changing a pin that requires a blocked release.
+records a matching requirement for that candidate and path. Before changing
+the pin, it asks users to check whether their project can use a release
+outside the ranges flagged by Packagist.
 Blocked candidates alone can be part of a successful selection.
 
 A missing policy, unreachable advisory source, unusable advisory record, unverified
