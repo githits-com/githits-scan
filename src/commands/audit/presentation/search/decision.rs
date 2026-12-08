@@ -87,10 +87,15 @@ fn issue_subject<'a>(cause: &'a Cause, witness: &'a SearchWitness) -> IssueSubje
             .and_then(Value::as_str)
     };
     let coordinate = witness.coordinate.as_ref().and_then(Option::as_ref);
+    let package = witness
+        .package
+        .as_ref()
+        .map(|p| (p.registry.as_str(), p.name.as_str()))
+        .or_else(|| coordinate.map(|c| (c.registry.as_str(), c.name.as_str())));
     IssueSubject {
-        registry: field("registry").or_else(|| coordinate.map(|c| c.registry.as_str())),
+        registry: field("registry").or_else(|| package.map(|(registry, _)| registry)),
         name: field("name")
-            .or_else(|| coordinate.map(|c| c.name.as_str()))
+            .or_else(|| package.map(|(_, name)| name))
             .unwrap_or("the candidate dependency"),
         selected_version: field("selected_version"),
     }

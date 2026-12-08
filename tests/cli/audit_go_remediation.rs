@@ -431,6 +431,13 @@ fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
                 "issue": {"operation": "closure", "reason": "dependency_list_unavailable"}
             }
         }, {
+            "kind": "unavailable", "operation": "catalog",
+            "reason": "catalog_not_held", "next_action": "none_available",
+            "witness": {
+                "package": {"registry": "npm", "name": "example-helper"},
+                "issue": {"operation": "catalog", "reason": "catalog_not_held"}
+            }
+        }, {
             "kind": "blocker", "operation": "advisories",
             "reason": "added_coordinate_affected", "next_action": "none_available",
             "witness": {"issue": {
@@ -469,6 +476,7 @@ fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
         assert!(text.contains(
             "Dependency check for npm:example-helper — the dependency list was unavailable"
         ));
+        assert!(text.contains("Registry version catalog lookup for npm:example-helper — no version catalog was available."));
         assert_eq!(text.matches("Retry the check").count(), 1);
     }
 }
