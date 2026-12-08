@@ -177,26 +177,40 @@ fn audit_project_verification_keeps_rejected_action_and_remaining_advisory_separ
 }
 
 #[test]
-fn audit_project_verification_conflict_keeps_advisory_facts_and_qualifies_the_candidate() {
+fn audit_project_verification_conflict_and_unfamiliar_verdict_keep_advisory_facts() {
     let cases = cases();
     let mut action = cases["rejection"]["changes"][0].clone();
     action["project_verification"] = cases["rejection"]["project_verification"].clone();
-    let saved = archive(&action);
     let root = repo();
-    let path = file(&saved, root.path());
-    let text = prose(&stdout(&replay(&path, &[])));
-    assert!(
-        text.contains("Candidate: packagist:twig/twig 2.16.1 -> 3.31.1"),
-        "{text}"
-    );
-    assert!(
-        text.contains("Project verification found a conflict for these changes."),
-        "{text}"
-    );
-    assert!(!text.contains("Suggested updates"), "{text}");
-    let compact = json_record(&path, &["--json"]);
-    assert_eq!(compact["addressed_findings"][0]["advisory"], "GHSA-example");
-    assert_eq!(compact["checks"]["advisories"], "non_affecting");
+    for (outcome, verdict) in [
+        (
+            "conflict",
+            "Project verification found a conflict for these changes.",
+        ),
+        (
+            "future_outcome",
+            "Scan could not interpret the service's project verification result.",
+        ),
+    ] {
+        action["project_verification"]["outcome"] = outcome.into();
+        action["project_verification"]["scopes"][0]["outcome"] = outcome.into();
+        let saved = archive(&action);
+        let path = file(&saved, root.path());
+        let text = prose(&stdout(&replay(&path, &[])));
+        assert!(
+            text.contains("Candidate: packagist:twig/twig 2.16.1 -> 3.31.1"),
+            "{text}"
+        );
+        assert!(text.contains(verdict), "{text}");
+        assert!(
+            !text.contains("Suggested updates") && !text.contains("future_outcome"),
+            "{text}"
+        );
+        let compact = json_record(&path, &["--json"]);
+        assert_eq!(compact["addressed_findings"][0]["advisory"], "GHSA-example");
+        assert_eq!(compact["checks"]["advisories"], "non_affecting");
+        assert_eq!(compact["project_verification"]["outcome"], outcome);
+    }
 }
 
 #[test]

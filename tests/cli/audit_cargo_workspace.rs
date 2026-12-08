@@ -284,7 +284,8 @@ fn audit_cargo_workspace_limited_edit_keeps_target_and_names_source_patch() {
 }
 
 #[test]
-fn audit_cargo_workspace_incomplete_project_verification_keeps_the_edit_conditional() {
+fn audit_cargo_workspace_incomplete_or_unfamiliar_project_verification_keeps_the_edit_conditional()
+{
     let cases = controls();
     let mut saved = archive("1.1.0");
     outstanding_pin(&mut saved, &cases["pin_check"]);
@@ -301,16 +302,28 @@ fn audit_cargo_workspace_incomplete_project_verification_keeps_the_edit_conditio
             }
         }]
     });
-    let summary = compact_summary(&saved);
-    assert!(
-        summary.contains("Applying the proposal requires updating"),
-        "{summary}"
-    );
-    assert!(
-        summary.contains("Project verification could not fully check these changes."),
-        "{summary}"
-    );
-    assert!(!summary.contains("Update version constraint"), "{summary}");
+    for (outcome, verdict) in [
+        (
+            "incomplete",
+            "Project verification could not fully check these changes.",
+        ),
+        (
+            "future_outcome",
+            "Scan could not interpret the service's project verification result.",
+        ),
+    ] {
+        let verification =
+            &mut saved.pointer_mut(REC).expect("recommendation")["project_verification"];
+        verification["outcome"] = outcome.into();
+        verification["scopes"][0]["outcome"] = outcome.into();
+        let summary = compact_summary(&saved);
+        assert!(
+            summary.contains("Applying the proposal requires updating"),
+            "{summary}"
+        );
+        assert!(summary.contains(verdict), "{summary}");
+        assert!(!summary.contains("Update version constraint"), "{summary}");
+    }
 }
 
 fn compact_summary(saved: &Value) -> String {

@@ -41,10 +41,17 @@ impl Qualification {
             .changes
             .iter()
             .any(|change| added_branches(change).iter().any(super::added::has_problem));
+        let project_allows_suggestion =
+            r.project_verification.as_ref().is_none_or(|verification| {
+                matches!(
+                    verification.outcome,
+                    Outcome::Resolved | Outcome::Incomplete | Outcome::NotChecked
+                )
+            });
         Self {
             checked_upgrade,
             target_supported,
-            suggested: target_supported && !added_branch_problem && !r.project_conflicts(),
+            suggested: target_supported && !added_branch_problem && project_allows_suggestion,
         }
     }
 
@@ -169,9 +176,9 @@ impl Plan {
         let clear_project_edit = qualification.checked_upgrade
             && cargo_diagnostic.is_none()
             && r.project_verification.as_ref().is_none_or(|verification| {
-                !matches!(
+                matches!(
                     verification.outcome,
-                    Outcome::Conflict | Outcome::Incomplete
+                    Outcome::Resolved | Outcome::NotChecked
                 )
             })
             && clear_project_edit(r, &constraints);

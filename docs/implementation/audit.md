@@ -472,7 +472,8 @@ Scan uses the same descriptions for all ecosystems. An exact action can include
 a requirement edit, a project setting such as a Go directive, or both. Each
 scope names the changes it covers, the source paths, and any supplied authored
 edits, checked contexts, policy conditions, and reason or next step. A
-recommendation with a proven project conflict is shown as a candidate.
+recommendation with a proven project conflict or an unfamiliar verdict is
+shown as a candidate.
 
 V3 also attaches project verification to rejected actions in search details.
 Scan shows each rejected action with its own releases and scopes, including when
