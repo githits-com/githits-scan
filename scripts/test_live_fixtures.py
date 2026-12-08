@@ -74,6 +74,31 @@ def observed_remediation(target):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_zig_license_witnesses_require_both_exact_repository_conclusions(self):
+        fixture, = runner.select_fixtures(runner.FIXTURES / "fixtures.json", "zig")
+        expected = fixture["checks"]["license_report"]["witnesses"]
+        rows = runner.read_object(runner.FIXTURES / "baselines/zig.json")["license_report"]["observations"]
+        components = [
+            {**row, "external_references": [link for link in rows["links"] if link["name"] == row["name"]]}
+            for row in rows["resolved"]
+        ]
+        self.assertEqual(len(expected), 2)
+        reports.assertions(expected, components)
+        for component in components:
+            for key, wrong in [
+                ("version", "another-revision"),
+                ("paths", ["other/build.zig.zon"]),
+                ("licenses", [{"expression": "MIT", "acknowledgement": "declared"}]),
+                ("external_references", [
+                    {"type": "license", "url": "https://github.com/ziglibs/diffz/blob/main/LICENSE"},
+                ]),
+                ("license_evidence", {**component["license_evidence"], "artifact_verification": "verified"}),
+            ]:
+                damaged = [{**row, key: wrong} if row is component else row for row in components]
+                with self.subTest(package=component["name"], field=key):
+                    with self.assertRaisesRegex(reports.Regression, component["name"]):
+                        reports.assertions(expected, damaged)
+
     def test_qualified_target_drift_passes_and_prints_changed_versions(self):
         snapshots = []
         for target in ("0.2.4", "0.2.5"):

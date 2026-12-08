@@ -9,7 +9,10 @@ use crate::commands::audit::{
         context::{Context, facts},
         remediation::Qualification,
     },
-    view::remediation::{Finding, Record, Remediation},
+    view::{
+        View,
+        remediation::{Finding, Record, Remediation},
+    },
 };
 use crate::style::Palette;
 
@@ -40,6 +43,7 @@ impl Alternative<'_> {
 }
 
 pub(super) fn write(
+    view: &View,
     data: &Remediation,
     details: bool,
     out: &mut dyn Write,
@@ -70,7 +74,7 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        compact_group(subject, &group, data, &context, &displayed, out)?;
+        compact_group(view, subject, &group, data, &context, &displayed, out)?;
     }
     Ok(())
 }
@@ -150,6 +154,7 @@ fn detailed_alternatives(
 }
 
 fn compact_group(
+    view: &View,
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
@@ -161,6 +166,7 @@ fn compact_group(
     let leading_advisory = findings.first().copied().filter(|finding| {
         findings.len() == 1
             && finding.title.is_some()
+            && !view.tentative_composer_finding(&finding.files, finding.malicious)
             && group
                 .alternatives
                 .iter()
@@ -170,7 +176,7 @@ fn compact_group(
             })
     });
     if leading_advisory.is_some() {
-        compact_advisories(subject, findings, true, out)?;
+        compact_advisories(view, subject, findings, true, out)?;
     }
     let mut search_limits = Vec::new();
     for a in &group.alternatives {
@@ -188,12 +194,13 @@ fn compact_group(
         super::line(limit, "    ", out)?;
     }
     if leading_advisory.is_none() {
-        compact_advisories(subject, findings, false, out)?;
+        compact_advisories(view, subject, findings, false, out)?;
     }
     Ok(())
 }
 
 fn compact_advisories(
+    view: &View,
     subject: &str,
     findings: &[&Finding],
     include_title: bool,
@@ -213,6 +220,14 @@ fn compact_advisories(
             format!(" {}", safe(package))
         };
         let source = paths(files);
+        if view.tentative_composer_finding(files, advisories.iter().any(|f| f.malicious)) {
+            writeln!(
+                out,
+                "    {} on a candidate{package} retained after Composer selection failed{source}.",
+                crate::commands::plural(advisories.len(), "finding")
+            )?;
+            continue;
+        }
         let advisories = advisories
             .iter()
             .map(|finding| compact_advisory(finding, include_title))

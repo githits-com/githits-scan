@@ -310,6 +310,7 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
+        sentences.extend(composer_resolution_check(r).map(str::to_owned));
         sentences.extend(search_notes);
         let summary = sentences
             .into_iter()
@@ -695,6 +696,33 @@ fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
 fn project_edit(b: &Blocker) -> bool {
     b.owner_role == "project" && b.reason == "project_request_change"
 }
+
+/// A checked Composer candidate that requires changing a recorded project constraint.
+pub(in crate::commands::audit) fn composer_project_edit(
+    r: &Record,
+) -> Option<(&ChangeView, &Blocker)> {
+    let ([change], [blocker]) = (r.changes.as_slice(), r.blockers.as_slice()) else {
+        return None;
+    };
+    (r.outcome == "proposed"
+        && r.checks.requirements == "blocked"
+        && r.checks.release_availability == "observed"
+        && r.checks.advisories == "non_affecting"
+        && change.data.registry == "packagist"
+        && change.data.strategy == "upgrade"
+        && project_edit(blocker)
+        && blocker.requirement_status == "recorded"
+        && blocker.requested_requirement.is_some()
+        && blocker.dependency_name.as_deref() == Some(change.data.name.as_str()))
+    .then_some((change, blocker))
+}
+
+fn composer_resolution_check(r: &Record) -> Option<&'static str> {
+    (r.checks.native_resolution == "not_checked" && composer_project_edit(r).is_some()).then_some(
+        "Verify in Composer that the proposed upgrade resolves with all project dependencies.",
+    )
+}
+
 fn edit_instruction(b: &Blocker) -> Option<(String, String)> {
     if !project_edit(b) || b.requirement_status != "recorded" {
         return None;
@@ -878,6 +906,7 @@ fn checks(r: &Record, compact: bool) -> Vec<String> {
 fn other_checks(r: &Record, compact: bool, include_search: bool) -> Vec<String> {
     let c = &r.checks;
     let mut lines = Vec::new();
+    lines.extend(composer_resolution_check(r).map(str::to_owned));
     for (label, value, ordinary) in [
         (
             "release withdrawal",

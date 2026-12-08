@@ -66,6 +66,8 @@ pub(super) fn evidence_code(value: &str) -> &'static str {
         "recorded" => "recorded",
         "manifest_declared" => "uploaded manifest",
         "registry_declared" => "registry declaration",
+        "repository_detected" => "detected in the source repository",
+        "repository_source_license" => "applies to the repository source used by this dependency",
         "manifest" => "manifest",
         "release" => "release",
         "package" => "package",

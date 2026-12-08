@@ -236,6 +236,12 @@ pub(crate) struct ResolutionGap {
     pub context: Option<NativeConditions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requester_scope: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::composer_advisory::contexts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub declaration_contexts: Vec<super::composer_advisory::Context>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

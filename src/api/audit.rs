@@ -4,6 +4,11 @@ use serde::Deserialize;
 
 #[expect(
     clippy::redundant_pub_crate,
+    reason = "crate-only consumed Composer advisory selection evidence"
+)]
+pub(crate) mod composer_advisory;
+#[expect(
+    clippy::redundant_pub_crate,
     reason = "crate-only consumed Composer platform evidence"
 )]
 pub(crate) mod composer_platform;

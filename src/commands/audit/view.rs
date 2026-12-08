@@ -12,6 +12,7 @@ use crate::api::audit::{
 use crate::audit::Assessment;
 use crate::coverage::Attention;
 
+pub(super) mod composer_advisory;
 pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
@@ -37,6 +38,8 @@ pub(super) struct View {
     pub manifest_lock_mismatches: Vec<ManifestLockMismatch>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub issues: Vec<Issue>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub composer_advisory_selection: BTreeMap<String, composer_advisory::Selection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub composer_platform: Vec<composer_platform::Platform>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -135,7 +138,7 @@ pub(super) struct Issue {
     #[serde(skip)]
     pub summarize_coverage: bool,
     #[serde(skip)]
-    pub human_platform_packages: Option<BTreeSet<String>>,
+    pub display_packages: Option<BTreeSet<String>>,
     #[serde(skip)]
     has_unnamed_human_row: bool,
     pub check: String,
@@ -162,15 +165,13 @@ impl Issue {
     pub(super) fn has_human_issue(&self) -> bool {
         self.has_unnamed_human_row
             || self
-                .human_platform_packages
+                .display_packages
                 .as_ref()
                 .is_none_or(|packages| !packages.is_empty())
     }
 
     pub(super) fn human_packages(&self) -> &BTreeSet<String> {
-        self.human_platform_packages
-            .as_ref()
-            .unwrap_or(&self.packages)
+        self.display_packages.as_ref().unwrap_or(&self.packages)
     }
 }
 
@@ -234,15 +235,14 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
         issue.files.clone(),
     );
     let group = groups.entry(key).or_default();
-    group.has_unnamed_human_row |=
-        issue.human_platform_packages.is_none() && issue.packages.is_empty();
-    if group.human_platform_packages.is_some() || issue.human_platform_packages.is_some() {
+    group.has_unnamed_human_row |= issue.display_packages.is_none() && issue.packages.is_empty();
+    if group.display_packages.is_some() || issue.display_packages.is_some() {
         group
-            .human_platform_packages
+            .display_packages
             .get_or_insert_with(|| group.packages.clone())
             .extend(
                 issue
-                    .human_platform_packages
+                    .display_packages
                     .take()
                     .unwrap_or_else(|| issue.packages.clone()),
             );
@@ -290,6 +290,7 @@ impl View {
             duplicates: Vec::new(),
             manifest_lock_mismatches: Vec::new(),
             issues: Vec::new(),
+            composer_advisory_selection: composer_advisory::collect(&report.data),
             composer_platform: report
                 .data
                 .composer_platform
@@ -313,6 +314,24 @@ impl View {
         view.summary.ignored_vulnerabilities = (ignored != 0).then_some(ignored as u64);
         view.remediation = remediation::State::new(report, a);
         view
+    }
+
+    pub(super) fn failed_composer_selection(&self, path: &str) -> bool {
+        self.composer_advisory_selection
+            .get(path)
+            .is_some_and(|group| group.filtered_pool_unsatisfied.is_some())
+    }
+
+    pub(super) fn tentative_composer_finding(
+        &self,
+        files: &BTreeSet<String>,
+        malicious: bool,
+    ) -> bool {
+        !malicious
+            && !files.is_empty()
+            && files
+                .iter()
+                .all(|file| self.failed_composer_selection(file))
     }
 }
 
