@@ -19,7 +19,11 @@ pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -
             blocked(candidate, group.filtered_pool_unsatisfied.is_some(), out)?;
         }
         if let Some(pool) = &group.filtered_pool_unsatisfied {
-            filtered_pool(pool, out)?;
+            let has_pin = group
+                .blocked_candidates
+                .iter()
+                .any(|candidate| candidate.exact_requirement.is_some());
+            filtered_pool(pool, has_pin, out)?;
         }
         for limit in &group.limitations {
             limitation(limit, out)?;
@@ -28,29 +32,20 @@ pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -
     Ok(())
 }
 
-fn filtered_pool(pool: &FilteredPool, out: &mut dyn Write) -> io::Result<()> {
-    let removed = pool.removed_count.map_or_else(String::new, |count| {
-        let noun = if count == 1 {
-            "candidate"
-        } else {
-            "candidates"
-        };
-        format!(" removed {count} {noun}")
-    });
+fn filtered_pool(pool: &FilteredPool, has_pin: bool, out: &mut dyn Write) -> io::Result<()> {
+    let guidance = if has_pin {
+        "Allow a compatible release outside the affected ranges."
+    } else {
+        "Check Packagist's affected ranges before changing constraints."
+    };
     writeln!(
         out,
-        "    After advisory blocking{removed}, the service could not find a set of releases that satisfied the project requirements."
+        "    The remaining releases cannot satisfy all constraints. {guidance}"
     )?;
     if pool.examples_truncated == Some(true) {
-        writeln!(
-            out,
-            "    The service supplied examples for only some of the blocked candidates."
-        )?;
+        writeln!(out, "    More candidates were blocked than are shown.")?;
     }
-    writeln!(
-        out,
-        "    Check the affected ranges in Packagist. Update any constraint that pins a blocked release to allow a compatible release outside those ranges."
-    )
+    Ok(())
 }
 
 fn limitation(limit: &Limitation, out: &mut dyn Write) -> io::Result<()> {
@@ -82,15 +77,15 @@ fn blocked(candidate: &Candidate, resolution_failed: bool, out: &mut dyn Write) 
     } else {
         "Composer advisory policy"
     };
-    write!(out, "    {policy} blocked {subject} based on {advisories}.")?;
-    if resolution_failed && let Some(requirement) = &candidate.exact_requirement {
-        write!(
-            out,
-            " The exact {} pin cannot use another release.",
-            safe(requirement)
-        )?;
-    }
-    writeln!(out)?;
+    let pinned = if resolution_failed && candidate.exact_requirement.is_some() {
+        "the pinned "
+    } else {
+        ""
+    };
+    writeln!(
+        out,
+        "    {policy} blocked {pinned}{subject} ({advisories})."
+    )?;
     let affected: BTreeSet<_> = evidence
         .advisories
         .iter()

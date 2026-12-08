@@ -102,10 +102,8 @@ fn audit_composer_advisory_explains_the_pin_once_and_keeps_locked_findings() {
 fn assert_human(text: &str, file: &Path, control: &Value) {
     for phrase in [
         "Composer advisory selection",
-        "Composer's default policy blocked twig/twig 2.16.1 based on 20 Packagist advisories.",
-        "The exact 2.16.1 pin cannot use another release.",
-        "After advisory blocking removed 1 candidate, the service could not find a set of releases that satisfied the project requirements.",
-        "Update any constraint that pins a blocked release to allow a compatible release outside those ranges.",
+        "Composer's default policy blocked the pinned twig/twig 2.16.1 (20 Packagist advisories).",
+        "The remaining releases cannot satisfy all constraints. Allow a compatible release outside the affected ranges.",
         "Composer policies for malware, abandoned packages, release cooldown, custom lists were not checked.",
     ] {
         assert_eq!(text.matches(phrase).count(), 1, "{phrase}: {text}");
@@ -242,7 +240,7 @@ fn audit_composer_advisory_distinguishes_unavailable_evidence_from_a_block() {
         );
         for absent in [
             "blocked twig/twig",
-            "Update any constraint",
+            "Allow a compatible release",
             "composer_advisory_",
         ] {
             assert!(!text.contains(absent), "{absent}: {text}");
@@ -274,9 +272,9 @@ fn audit_composer_advisory_identifies_the_replaced_package_to_check() {
     )]);
     let output = audit(root.path(), &report, &["--quiet"]);
     let text = stdout(&output);
-    assert!(text.contains("blocked vendor/replacement 1.0.0 based on 1 Packagist advisory"));
+    assert!(text.contains("blocked vendor/replacement 1.0.0 (1 Packagist advisory)."));
     assert!(text.contains("Check the candidate's replacement declarations and Packagist affected ranges for vendor/original."));
-    assert!(!text.contains("Update any constraint"));
+    assert!(!text.contains("Allow a compatible release"));
     assert!(!text.contains("PKSA-example"));
 }
 
@@ -302,8 +300,11 @@ fn audit_composer_advisory_does_not_borrow_a_pin_from_another_manifest() {
     let output = audit(root.path(), &report, &["--quiet"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let text = stdout(&output);
-    assert!(text.contains("blocked twig/twig 2.16.1 based on 20 Packagist advisories."));
-    assert!(!text.contains("The exact 2.16.1 pin"));
+    assert!(text.contains("blocked twig/twig 2.16.1 (20 Packagist advisories)."));
+    assert!(text.contains("The remaining releases cannot satisfy all constraints."));
+    assert!(text.contains("Check Packagist's affected ranges before changing constraints."));
+    assert!(!text.contains("pinned twig/twig"));
+    assert!(!text.contains("Allow a compatible release"));
 
     let output = audit(root.path(), &report, &["--json"]);
     let compact: Value = serde_json::from_slice(&output.stdout).expect("compact audit");
