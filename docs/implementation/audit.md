@@ -741,6 +741,10 @@ satisfy the project requirements. Scan identifies an exact pin only when the rep
 records a matching requirement for that candidate and path. Before changing
 the pin, it asks users to check whether their project can use a release
 outside the ranges flagged by Packagist.
+When Audit proposes an upgrade for that exact release and manifest, Scan
+shows the proposed version and the required constraint edit in the mitigation
+section. If native resolution was unchecked, the guidance asks users to verify
+the proposed upgrade with all project dependencies in Composer.
 Blocked candidates alone can be part of a successful selection.
 
 A missing policy, unreachable advisory source, unusable advisory record, unverified

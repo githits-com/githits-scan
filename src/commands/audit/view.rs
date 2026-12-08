@@ -321,6 +321,18 @@ impl View {
             .get(path)
             .is_some_and(|group| group.filtered_pool_unsatisfied.is_some())
     }
+
+    pub(super) fn tentative_composer_finding(
+        &self,
+        files: &BTreeSet<String>,
+        malicious: bool,
+    ) -> bool {
+        !malicious
+            && !files.is_empty()
+            && files
+                .iter()
+                .all(|file| self.failed_composer_selection(file))
+    }
 }
 
 fn compact_issue(mut issue: Issue) -> Issue {

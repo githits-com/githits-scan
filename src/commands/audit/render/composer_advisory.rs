@@ -1,14 +1,22 @@
 //! Human explanation of Composer's advisory selection and its limits.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 
 use super::{
-    super::view::composer_advisory::{Candidate, FilteredPool, Limitation, Selection},
+    super::{
+        presentation::remediation::composer_project_edit,
+        view::{
+            View,
+            composer_advisory::{Candidate, FilteredPool, Limitation},
+            remediation::State,
+        },
+    },
     safe,
 };
 
-pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -> io::Result<()> {
+pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
+    let groups = &view.composer_advisory_selection;
     if groups.is_empty() {
         return Ok(());
     }
@@ -19,11 +27,11 @@ pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -
             blocked(candidate, group.filtered_pool_unsatisfied.is_some(), out)?;
         }
         if let Some(pool) = &group.filtered_pool_unsatisfied {
-            let has_pin = group
-                .blocked_candidates
-                .iter()
-                .any(|candidate| candidate.exact_requirement.is_some());
-            filtered_pool(pool, has_pin, out)?;
+            filtered_pool(
+                pool,
+                fallback_guidance(view, path, &group.blocked_candidates),
+                out,
+            )?;
         }
         for limit in &group.limitations {
             limitation(limit, out)?;
@@ -32,16 +40,55 @@ pub(super) fn write(groups: &BTreeMap<String, Selection>, out: &mut dyn Write) -
     Ok(())
 }
 
-fn filtered_pool(pool: &FilteredPool, has_pin: bool, out: &mut dyn Write) -> io::Result<()> {
-    let guidance = if has_pin {
-        "Before changing the pin, check whether your project can use a version these Packagist advisories don't flag."
-    } else {
-        "Check Packagist's affected ranges before changing constraints."
+fn fallback_guidance(
+    view: &View,
+    path: &str,
+    candidates: &BTreeSet<Candidate>,
+) -> Option<&'static str> {
+    let mut uncovered = candidates
+        .iter()
+        .filter(|candidate| !covered_by_proposal(view, path, candidate))
+        .peekable();
+    if !candidates.is_empty() && uncovered.peek().is_none() {
+        return None;
+    }
+    Some(
+        if uncovered.any(|candidate| candidate.exact_requirement.is_some()) {
+            "Before changing the pin, check whether your project can use a version these Packagist advisories don't flag."
+        } else {
+            "Check Packagist's affected ranges before changing constraints."
+        },
+    )
+}
+
+fn covered_by_proposal(view: &View, path: &str, candidate: &Candidate) -> bool {
+    let State::Present(data) = &view.remediation else {
+        return false;
     };
-    writeln!(
+    data.recommendations
+        .iter()
+        .filter_map(composer_project_edit)
+        .any(|(change, blocker)| {
+            blocker.path == path
+                && change.data.paths.iter().any(|source| source == path)
+                && candidate.package.as_deref() == Some(change.data.name.as_str())
+                && candidate.evidence.version.as_deref() == Some(change.data.from_version.as_str())
+        })
+}
+
+fn filtered_pool(
+    pool: &FilteredPool,
+    guidance: Option<&str>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    write!(
         out,
-        "    The remaining releases cannot satisfy all constraints. {guidance}"
+        "    The remaining releases cannot satisfy all constraints."
     )?;
+    if let Some(guidance) = guidance {
+        write!(out, " {guidance}")?;
+    }
+    writeln!(out)?;
     if pool.examples_truncated == Some(true) {
         writeln!(out, "    More candidates were blocked than are shown.")?;
     }

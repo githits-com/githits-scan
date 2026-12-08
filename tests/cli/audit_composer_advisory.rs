@@ -73,6 +73,52 @@ fn twig_findings(control: &Value) -> Vec<Value> {
     .collect()
 }
 
+fn twig_remediation() -> Value {
+    let proposals: Vec<_> = [
+        ("2.16.1", "default/composer.json", "default/composer.json", 0..13),
+        ("v2.16.1", "locked/composer.lock", "locked/composer.json", 13..26),
+    ]
+    .into_iter()
+    .map(|(from, source, manifest, refs)| {
+        let refs: Vec<_> = refs.collect();
+        json!({
+            "outcome": "proposed", "subject": {"registry": "packagist", "name": "twig/twig", "version": from},
+            "checks": {
+                "release_availability": "observed", "availability_source": "catalog",
+                "withdrawal": "unknown", "advisories": "non_affecting", "requirements": "blocked",
+                "preference_differences": 0, "native_resolution": "not_checked", "parent_search": "not_assessed",
+                "catalog_freshness": "unknown", "prerelease_target": false, "deprecated_target": false
+            },
+            "changes": [{
+                "name": "twig/twig", "registry": "packagist", "strategy": "upgrade",
+                "paths": [source], "from_version": from, "target_version": "3.27.0",
+                "added_dependencies": [{
+                    "name": "symfony/deprecation-contracts", "scope": "runtime", "registry": "packagist",
+                    "selected_version": "3.8.1", "selection_basis": "registry_resolution",
+                    "coordinates": [{"name": "symfony/deprecation-contracts", "version": "3.8.1",
+                        "registry": "packagist", "advisory_ids": [], "advisory_status": "non_affecting"}],
+                    "authored_name": "symfony/deprecation-contracts", "requested_requirement": "^2.5|^3",
+                    "requirement_status": "recorded", "issues": []
+                }]
+            }],
+            "blockers": [{
+                "reason": "project_request_change", "path": manifest, "owner": {"name": "fixture/root", "version": null},
+                "owner_role": "project", "kind": "runtime", "dependency_name": "twig/twig",
+                "requested_requirement": "2.16.1", "requirement_status": "recorded", "basis": "manifest", "context": {}
+            }],
+            "finding_refs": refs, "occurrence_refs": [], "addressed_finding_refs": refs,
+            "remaining_finding_refs": [], "request_checks": [], "limitations": ["withdrawal_not_observed"],
+            "detail_status": "retained", "search_detail_status": "retained", "search_details": []
+        })
+    })
+    .collect();
+    json!({
+        "status": "completed", "recommendations": proposals,
+        "trace": {"status": "retained", "occurrences": [], "relations": []},
+        "limits": {"reasons": [], "omitted_recommendations": 0, "omitted_occurrences": 0, "omitted_relations": 0}
+    })
+}
+
 fn audit(root: &Path, report: &Value, flags: &[&str]) -> Output {
     let mock = server(&serde_json::to_vec(report).expect("report"));
     let output = run(root, Some(&mock.origin()), flags);
@@ -180,6 +226,105 @@ fn assert_compact(compact: &Value, control: &Value) {
             .count(),
         1
     );
+}
+
+#[test]
+fn audit_composer_advisory_uses_the_proposed_bump_and_qualifies_project_resolution() {
+    let control = controls();
+    let root = inputs(&control);
+    let mut report = producer(&control);
+    report["remediation"] = twig_remediation();
+    let file = root.path().join("analysis.json");
+    let saved = audit(
+        root.path(),
+        &report,
+        &["--save-analysis", file.to_str().expect("path"), "-q"],
+    );
+    assert_eq!(saved.status.code(), Some(1), "{}", stderr(&saved));
+    let text = stdout(&saved);
+    let (selection, recommendations) = text
+        .split_once("Needs a decision")
+        .expect("recommendations");
+    assert!(selection.contains("The remaining releases cannot satisfy all constraints."));
+    assert!(
+        !selection.contains("Before changing the pin"),
+        "{selection}"
+    );
+    for (from, manifest) in [
+        ("2.16.1", "default/composer.json"),
+        ("v2.16.1", "locked/composer.json"),
+    ] {
+        assert!(
+            recommendations.contains(&format!("Candidate: packagist:twig/twig {from} -> 3.27.0"))
+        );
+        assert!(
+            recommendations.contains(&format!("updating the twig/twig requirement in {manifest}"))
+        );
+    }
+    let check =
+        "Verify in Composer that the proposed upgrade resolves with all project dependencies.";
+    assert_eq!(recommendations.matches(check).count(), 2, "{text}");
+    assert!(recommendations.contains("13 findings on a candidate retained after Composer selection failed [default/composer.json]."));
+    assert!(recommendations.contains("Advisories [locked/composer.lock]"));
+    let details = stdout(&offline(&file, &["--details"]));
+    assert_eq!(details.matches(check).count(), 2, "{details}");
+    for advisory in control["twig_advisories"].as_array().expect("ids") {
+        let id = advisory.as_str().expect("id");
+        assert_eq!(text.matches(id).count(), 1, "{id}: {text}");
+        assert!(details.matches(id).count() >= 2, "{id}: {details}");
+    }
+    let output = offline(&file, &["--json"]);
+    let compact: Value = serde_json::from_slice(&output.stdout).expect("compact audit");
+    assert_compact(&compact, &control);
+    assert_eq!(
+        compact["remediation"]["recommendations"][0]["checks"]["native_resolution"],
+        "not_checked"
+    );
+}
+
+#[test]
+fn audit_composer_advisory_does_not_substitute_a_proposal_for_a_different_manifest() {
+    let control = controls();
+    let root = inputs(&control);
+    let mut report = producer(&control);
+    let remediation = twig_remediation();
+    report["remediation"] = remediation.clone();
+    report["remediation"]["recommendations"] = json!([remediation["recommendations"][1]]);
+    let mut different_occurrence = remediation["recommendations"][0].clone();
+    different_occurrence["changes"][0]["paths"] = json!(["locked/composer.lock"]);
+    for proposals in [
+        json!([remediation["recommendations"][1]]),
+        json!([different_occurrence]),
+    ] {
+        report["remediation"]["recommendations"] = proposals;
+        let output = audit(root.path(), &report, &["--quiet"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        assert!(stdout(&output).contains("Before changing the pin, check whether your project"));
+    }
+}
+
+#[test]
+fn audit_composer_advisory_keeps_guidance_for_another_pin_without_a_proposal() {
+    let control = controls();
+    let root = inputs(&control);
+    let mut report = producer(&control);
+    report["remediation"] = twig_remediation();
+    report["unknowns"]["resolution"]
+        .as_array_mut()
+        .expect("resolution rows")
+        .push(json!({
+            "reason": "composer_advisory_blocked_candidate", "path": "default/composer.json",
+            "name": "vendor/other", "requested_requirement": "1.0.0",
+            "declaration_contexts": [{
+                "kind": "composer_advisory_block", "version": "1.0.0", "advisory_count": 1
+            }]
+        }));
+    let output = audit(root.path(), &report, &["--quiet"]);
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(text.contains("blocked the pinned vendor/other 1.0.0"));
+    assert!(text.contains("Before changing the pin, check whether your project"));
+    assert!(text.contains("Candidate: packagist:twig/twig 2.16.1 -> 3.27.0"));
 }
 
 #[test]

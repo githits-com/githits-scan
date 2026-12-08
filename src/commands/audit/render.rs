@@ -56,7 +56,7 @@ pub(super) fn write(
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
     }
-    composer_advisory::write(&view.composer_advisory_selection, out)?;
+    composer_advisory::write(view, out)?;
     let lead_with_guidance = !details
         && matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty());
     if lead_with_guidance {
@@ -311,14 +311,7 @@ fn vulnerability_rows(
 ) -> io::Result<()> {
     let mut candidates = BTreeMap::<_, usize>::new();
     for finding in findings {
-        if !details
-            && !finding.malicious
-            && !finding.files.is_empty()
-            && finding
-                .files
-                .iter()
-                .all(|file| view.failed_composer_selection(file))
-        {
+        if !details && view.tentative_composer_finding(&finding.files, finding.malicious) {
             *candidates
                 .entry((&finding.package, &finding.files))
                 .or_default() += 1;

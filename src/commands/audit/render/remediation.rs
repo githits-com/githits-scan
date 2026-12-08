@@ -41,10 +41,10 @@ pub(super) fn write(
         for message in presentation::messages(view) {
             writeln!(out, "  {message}")?;
         }
-        problems::write(data, details, out, palette)?;
+        problems::write(view, data, details, out, palette)?;
         return shared_limits(data, out);
     }
-    problems::write(data, details, out, palette)?;
+    problems::write(view, data, details, out, palette)?;
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
