@@ -240,7 +240,7 @@ impl Plan {
                         .iter()
                         .map(|reason| sentence(capitalize(reason.summary.clone()))),
                 )
-                .chain(change.cargo.iter().chain(&change.go).cloned())
+                .chain(change.project.iter().cloned())
                 .chain(
                     added_branches(supplied)
                         .iter()

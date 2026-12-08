@@ -328,7 +328,7 @@ fn audit_binary_semantic_discrepancy_is_incomplete_without_dumping_raw_evidence(
 
 #[test]
 fn audit_binary_unsupported_reports_fail_without_emitting_or_resubmitting() {
-    for version in [1, 2, 5, u64::MAX] {
+    for version in [1, 2, 4, 5, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"private_field":"opaque"}),
         )

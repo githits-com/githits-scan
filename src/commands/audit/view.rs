@@ -62,8 +62,10 @@ pub(super) struct Summary {
     pub vulnerabilities: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_vulnerabilities: Option<u64>,
-    pub lifecycle: u64,
-    pub retained_lifecycle_warnings: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retained_lifecycle_warnings: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deprecated: Option<u64>,
     pub outdated: u64,
@@ -287,8 +289,12 @@ impl View {
                 dependencies: s.dependencies,
                 vulnerabilities: s.vulnerabilities,
                 ignored_vulnerabilities: None,
-                lifecycle: s.lifecycle,
-                retained_lifecycle_warnings: s.retained_lifecycle_warnings,
+                lifecycle: report.data.lifecycle.as_ref().map(|_| s.lifecycle),
+                retained_lifecycle_warnings: report
+                    .data
+                    .lifecycle
+                    .as_ref()
+                    .map(|_| s.retained_lifecycle_warnings),
                 deprecated: report.data.summary.deprecated,
                 outdated: s.outdated,
                 duplicates: s.duplicates,

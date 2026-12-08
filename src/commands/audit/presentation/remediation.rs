@@ -123,9 +123,7 @@ pub(in crate::commands::audit) struct Change {
     #[serde(skip)]
     target_caveat: bool,
     #[serde(skip)]
-    cargo: Vec<String>,
-    #[serde(skip)]
-    go: Vec<String>,
+    project: Vec<String>,
     /// Position in the owning fact record’s changes array.
     #[serde(rename = "change_index")]
     pub index: usize,
@@ -223,13 +221,14 @@ impl Plan {
                     _ => "the workspace lock",
                 };
                 change
-                    .cargo
+                    .project
                     .extend(super::added::cargo_summary(branches, path));
                 change
                     .details
                     .extend(super::added::cargo_changes(branches, path));
-                change.go = super::added::go_changes(branches, &c.data.paths);
-                change.details.extend(change.go.iter().cloned());
+                let selected = super::added::go_changes(branches, &c.data.paths);
+                change.details.extend(selected.iter().cloned());
+                change.project.extend(selected);
                 change.details.extend(super::added::change_lines(branches));
                 change.details.extend(super::added::installer_note(
                     branches,
@@ -292,7 +291,7 @@ impl Plan {
         sentences.extend(
             self.changes
                 .iter()
-                .flat_map(|change| change.cargo.iter().chain(&change.go).cloned()),
+                .flat_map(|change| change.project.iter().cloned()),
         );
         sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
@@ -317,10 +316,9 @@ impl Plan {
             || (issue.is_some() && !clear_edit)
             || target_caveat
             || self.has_request_limits
-            || self.changes.iter().any(|change| !change.cargo.is_empty())
+            || self.changes.iter().any(|change| !change.project.is_empty())
             || !self.decision_causes.is_empty()
             || addition.is_some()
-            || self.changes.iter().any(|change| !change.go.is_empty())
             || r.project_verification
                 .as_ref()
                 .is_some_and(project_verification::has_details)
@@ -640,8 +638,7 @@ fn change(
         application_issue: qualification
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
         target_caveat: !details.is_empty(),
-        cargo: Vec::new(),
-        go: Vec::new(),
+        project: Vec::new(),
         summary: format!("{action} {version_change}{partial}{edit}"),
         details,
         files,

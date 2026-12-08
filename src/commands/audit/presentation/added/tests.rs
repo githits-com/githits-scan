@@ -55,7 +55,7 @@ fn audit_cargo_workspace_replay_explains_observed_inputs_and_future_causes() {
         ),
     ] {
         let branch = branch("crates", &issue);
-        assert_eq!(issue_lines(&branch.issues[0], &branch), [expected]);
+        assert_eq!(issue_lines(&branch.issues[0], (&branch).into()), [expected]);
     }
     let mut branch = branch(
         "crates",

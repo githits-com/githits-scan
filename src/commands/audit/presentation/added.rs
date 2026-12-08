@@ -227,7 +227,7 @@ impl SearchProblem<'_> {
     fn explain(&self, branch: &Branch) -> String {
         match self {
             Self::Affected(checked) | Self::Unchecked(checked) => advisory_check(checked),
-            Self::Issue(issue) => issue_summary(issue, branch),
+            Self::Issue(issue) => issue_summary(issue, branch.into()),
         }
     }
 }
@@ -313,7 +313,7 @@ pub(super) fn problem_lines(branch: &Branch) -> impl Iterator<Item = String> + '
                 .issues
                 .iter()
                 .filter(move |issue| !reported_by_advisory_check(issue, &branch.coordinates))
-                .flat_map(move |issue| issue_lines(issue, branch)),
+                .flat_map(move |issue| issue_lines(issue, branch.into())),
         )
 }
 
@@ -368,7 +368,24 @@ fn reported_by_advisory_check(issue: &Issue, coordinates: &[CheckedCoordinate]) 
     })
 }
 
-fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
+#[derive(Clone, Copy)]
+pub(super) struct IssueSubject<'a> {
+    pub registry: Option<&'a str>,
+    pub name: &'a str,
+    pub selected_version: Option<&'a str>,
+}
+
+impl<'a> From<&'a Branch> for IssueSubject<'a> {
+    fn from(branch: &'a Branch) -> Self {
+        Self {
+            registry: Some(&branch.registry),
+            name: &branch.name,
+            selected_version: branch.selected_version.as_deref(),
+        }
+    }
+}
+
+pub(super) fn issue_lines(issue: &Issue, branch: IssueSubject<'_>) -> Vec<String> {
     if issue.operation == "cargo_project" {
         return cargo::issue_lines(issue);
     }
@@ -382,7 +399,7 @@ fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
     lines
 }
 
-fn issue_summary(issue: &Issue, branch: &Branch) -> String {
+fn issue_summary(issue: &Issue, branch: IssueSubject<'_>) -> String {
     let operation = match issue.operation.as_str() {
         "catalog" => "Registry version catalog lookup",
         "selection" => "Registry version selection",
@@ -390,6 +407,7 @@ fn issue_summary(issue: &Issue, branch: &Branch) -> String {
         "closure" => "Dependency check",
         "advisories" => "Advisory check",
         "go_project" => "Go module graph check",
+        "python_project" => "Python project dependency check",
         _ => "Check the service did not identify in terms Scan recognizes",
     };
     let input = issue_input(issue, branch);
@@ -403,22 +421,9 @@ fn issue_message(operation: &str, input: &str, cause: &str, http_status: Option<
     )
 }
 
-pub(super) fn go_decision_issue(issue: &Issue, module_name: &str) -> (String, Vec<String>) {
-    let input = go::issue_input(issue, module_name);
-    (
-        issue_message(
-            "Go module graph check",
-            &input,
-            cause(issue),
-            issue.http_status,
-        ),
-        go::issue_details(issue).collect(),
-    )
-}
-
-fn issue_input(issue: &Issue, branch: &Branch) -> String {
+fn issue_input(issue: &Issue, branch: IssueSubject<'_>) -> String {
     if issue.operation == "go_project" {
-        return go::issue_input(issue, &branch.name);
+        return go::issue_input(issue, branch.name);
     }
     let declaring_release = issue.owner.as_ref().and_then(Option::as_deref);
     let input = match (&issue.coordinate, declaring_release, &issue.name) {
@@ -426,8 +431,7 @@ fn issue_input(issue: &Issue, branch: &Branch) -> String {
         (None, Some(owner), Some(name)) => format!("{} requesting {}", safe(owner), safe(name)),
         (None, Some(owner), None) => safe(owner),
         (None, None, Some(name)) => {
-            let registry = issue.registry.as_deref().unwrap_or(&branch.registry);
-            format!("{}:{}", safe(registry), safe(name))
+            issue_package(issue.registry.as_deref().or(branch.registry), name)
         }
         (None, None, None) => branch_input(branch, &issue.operation),
     };
@@ -449,14 +453,21 @@ fn issue_input(issue: &Issue, branch: &Branch) -> String {
     }
 }
 
-fn branch_input(branch: &Branch, operation: &str) -> String {
-    let package = package(branch);
+fn branch_input(branch: IssueSubject<'_>, operation: &str) -> String {
+    let package = issue_package(branch.registry, branch.name);
     if matches!(operation, "release" | "advisories")
-        && let Some(version) = &branch.selected_version
+        && let Some(version) = branch.selected_version
     {
         return format!("{package}@{}", safe(version));
     }
     package
+}
+
+fn issue_package(registry: Option<&str>, name: &str) -> String {
+    registry.map_or_else(
+        || safe(name),
+        |registry| format!("{}:{}", safe(registry), safe(name)),
+    )
 }
 
 fn package(branch: &Branch) -> String {

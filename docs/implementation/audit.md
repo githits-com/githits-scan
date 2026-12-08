@@ -40,8 +40,8 @@ are omitted. `summary` is required. Native lifecycle evidence is present for
 version 3, and deprecation findings and coverage are present for version 4.
 `incomplete`
 means factual coverage gaps or inconsistent consumed evidence, independently of
-positive findings. Producer schemas 3 and 4 are supported. Other returned
-versions fail with exit 3, request ID and an explanation before writing output;
+positive findings. Replay supports producer schemas 3 and 4. A live result in
+a format other than version 3 fails with exit 3, request ID and an explanation before writing output;
 Scan never converts them or resubmits the completed job. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
 

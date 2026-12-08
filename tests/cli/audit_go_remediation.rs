@@ -389,6 +389,12 @@ fn audit_go_remediation_v4_replays_exact_scoped_stop_and_competing_fixes() {
     assert!(facts["analysis"].get("archive_schema_version").is_none());
     assert!(facts["analysis"].get("writer_version").is_none());
     assert!(facts.get("lifecycle").is_none());
+    assert!(facts["summary"].get("lifecycle").is_none());
+    assert!(
+        facts["summary"]
+            .get("retained_lifecycle_warnings")
+            .is_none()
+    );
     let scope = &facts["remediation"]["scope_causes"][0];
     assert_eq!(scope["findings"][0]["advisory"], "GO-EXAMPLE-NET");
     assert_eq!(scope["cause"]["witness"]["eligible"], 28);
@@ -418,6 +424,13 @@ fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
             "next_action": "supply_project_input",
             "witness": {"source": {"coordinate": subject, "path": PATH}}
         }, {
+            "kind": "unavailable", "operation": "closure",
+            "reason": "dependency_list_unavailable", "next_action": "none_available",
+            "witness": {
+                "dependency": {"registry": "npm", "name": "example-helper", "selected_version": "1.2.0"},
+                "issue": {"operation": "closure", "reason": "dependency_list_unavailable"}
+            }
+        }, {
             "kind": "blocker", "operation": "advisories",
             "reason": "added_coordinate_affected", "next_action": "none_available",
             "witness": {"issue": {
@@ -434,7 +447,7 @@ fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
         );
         assert!(
             text.contains(
-                "Candidate go:golang.org/x/net@v0.35.0 → v0.62.0 in services/api/go.mod."
+                "Candidate go:golang.org/x/net@v0.35.0 -> v0.62.0 in services/api/go.mod."
             )
         );
         assert!(text.contains(
@@ -452,6 +465,9 @@ fn audit_go_remediation_v4_explains_unselected_path_and_supplied_actions() {
         ));
         assert!(text.contains(
             "The advisory check for go:golang.org/x/text@v0.43.0 found GO-EXAMPLE-TEXT."
+        ));
+        assert!(text.contains(
+            "Dependency check for npm:example-helper — the dependency list was unavailable"
         ));
         assert_eq!(text.matches("Retry the check").count(), 1);
     }

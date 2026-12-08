@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::api::audit::remediation::{added::Issue, decisions::Cause};
+use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
 use crate::commands::audit::view::remediation::{Finding, Remediation};
 
 use super::{SearchWitness, context, request_text, safe, stopped, subject, unavailable};
@@ -49,18 +50,13 @@ fn message(cause: &Cause, witness: &SearchWitness) -> (String, Vec<String>) {
             context(witness, subject(witness, Some("advisories"))),
         );
     }
-    if cause.operation == "go_project"
-        && let Some(issue) = cause.witness.get("issue")
+    if let Some(issue) = cause.witness.get("issue")
         && let Ok(issue) = serde_json::from_value::<Issue>(issue.clone())
     {
-        let module = witness
-            .coordinate
-            .as_ref()
-            .and_then(Option::as_ref)
-            .map_or("the candidate module", |coordinate| {
-                coordinate.name.as_str()
-            });
-        return super::super::added::go_decision_issue(&issue, module);
+        let mut lines = issue_lines(&issue, issue_subject(cause, witness)).into_iter();
+        if let Some(summary) = lines.next() {
+            return (summary, lines.collect());
+        }
     }
     if cause.kind == "stopped" {
         return (
@@ -81,6 +77,23 @@ fn message(cause: &Cause, witness: &SearchWitness) -> (String, Vec<String>) {
         ),
         context(witness, subject(witness, Some(&cause.operation))),
     )
+}
+
+fn issue_subject<'a>(cause: &'a Cause, witness: &'a SearchWitness) -> IssueSubject<'a> {
+    let dependency = cause.witness.get("dependency");
+    let field = |key| {
+        dependency
+            .and_then(|value| value.get(key))
+            .and_then(Value::as_str)
+    };
+    let coordinate = witness.coordinate.as_ref().and_then(Option::as_ref);
+    IssueSubject {
+        registry: field("registry").or_else(|| coordinate.map(|c| c.registry.as_str())),
+        name: field("name")
+            .or_else(|| coordinate.map(|c| c.name.as_str()))
+            .unwrap_or("the candidate dependency"),
+        selected_version: field("selected_version"),
+    }
 }
 
 fn direct_request(cause: &Cause) -> Option<String> {
@@ -105,20 +118,18 @@ fn advisory_blocker(cause: &Cause) -> Option<String> {
     ) {
         return None;
     }
-    let issue = cause.witness.get("issue");
-    let (coordinate, ids) = if let Some(issue) = issue {
-        (issue.get("coordinate")?, issue.get("advisory_ids"))
-    } else {
-        (
-            cause.witness.get("coordinate")?,
-            cause.witness.get("advisory_ids"),
-        )
-    };
-    let mut release: Coordinate = serde_json::from_value(coordinate.clone()).ok()?;
+    let evidence = cause
+        .witness
+        .get("issue")
+        .and_then(Value::as_object)
+        .unwrap_or(&cause.witness);
+    let mut release: Coordinate =
+        serde_json::from_value(evidence.get("coordinate")?.clone()).ok()?;
     if let Some(version) = cause.witness.get("target_version").and_then(Value::as_str) {
         release.version = version.into();
     }
-    let ids = ids
+    let ids = evidence
+        .get("advisory_ids")
         .and_then(|ids| serde_json::from_value::<Vec<String>>(ids.clone()).ok())
         .filter(|ids| !ids.is_empty());
     let release = safe(&release.to_string());
@@ -167,7 +178,7 @@ pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
                     format!(" in {}", super::super::list(&change.paths))
                 };
                 format!(
-                    "Candidate {} → {}{paths}.",
+                    "Candidate {} -> {}{paths}.",
                     safe(&change.coordinate.to_string()),
                     safe(&change.target_version)
                 )

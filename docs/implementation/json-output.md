@@ -103,10 +103,18 @@ are preserved. A saved analysis is a separate format with
 `format: githits-scan-analysis`, archive schema 2, and producer report version 3 or 4. Raw version 4 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
-Version 4 fix guidance preserves recommendation `causes`, `path_explanations` and
-`scope_causes`. Candidate paths and scoped causes resolve finding references to
-the displayed findings. The compact witness retains the supplied check and its
-diagnostic data. Presentation JSON adds their readable decision explanations.
+Version 4 fix guidance preserves each recommendation's `causes`. A cause carries
+`kind`, `operation`, `reason`, `witness` with its diagnostic data, and `next_action`.
+Each remediation-level `path_explanations` row carries `findings`, the candidate
+`changes` with coordinate, target version and paths, its `state`, and `causes`.
+A `scope_causes` row carries `scope` (`findings`, `vulnerabilities` or `report`),
+`findings` when scoped to a subset, and `cause`. Finding references resolve to the
+same package, advisory and files used by recommendations. Version 4 summaries
+omit native lifecycle counts.
+
+Presentation JSON adds readable `decision_causes` with `summary` and `details`
+to recommendations. Remediation-level `decision_explanations` each provide a
+`summary`, candidate `changes`, and readable `checks` with summary and details.
 
 ### Routine update guidance
 

@@ -429,3 +429,13 @@ fn audit_native_facet_fields_are_required_and_correctly_typed() {
         assert!(Report::from_bytes(&serde_json::to_vec(&value).expect("JSON")).is_err());
     }
 }
+
+#[test]
+fn audit_native_keeps_compact_reports_out_of_the_live_job_path() {
+    let v4 = include_bytes!("../../../tests/fixtures/audit/go-remediation-v4.json");
+    assert!(Report::from_bytes(v4).is_ok());
+    assert!(matches!(
+        Report::from_job(v4, 0),
+        Err(ApiError::UnsupportedAuditVersion { version: 4, .. })
+    ));
+}

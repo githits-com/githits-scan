@@ -58,7 +58,7 @@ struct Envelope {
 
 impl Report {
     pub(super) fn from_job(bytes: &[u8], minimum_release_age_days: u16) -> Result<Self, ApiError> {
-        let report = Self::from_bytes(bytes)?;
+        let report = Self::decode(bytes, false)?;
         if report.data.minimum_release_age_days.unwrap_or(0) == minimum_release_age_days {
             return Ok(report);
         }
@@ -80,15 +80,17 @@ impl Report {
     /// Returns an API error for oversized bodies, invalid JSON, unsupported versions
     /// or malformed consumed fields. Semantic accounting belongs to pure assessment.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ApiError> {
+        Self::decode(bytes, true)
+    }
+
+    fn decode(bytes: &[u8], allow_compact: bool) -> Result<Self, ApiError> {
         if bytes.len() > MAX_RESPONSE_BYTES {
             return Err(ApiError::ResponseTooLarge);
         }
         let envelope: Envelope = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report version"))?;
-        if !matches!(
-            envelope.schema_version,
-            SCHEMA_VERSION | COMPACT_SCHEMA_VERSION
-        ) {
+        let compact = envelope.schema_version == COMPACT_SCHEMA_VERSION;
+        if !(envelope.schema_version == SCHEMA_VERSION || (allow_compact && compact)) {
             return Err(ApiError::UnsupportedAuditVersion {
                 version: envelope.schema_version,
                 request_id: None,
@@ -106,7 +108,6 @@ impl Report {
                 "invalid routine update guidance in audit report",
             ));
         }
-        let compact = envelope.schema_version == COMPACT_SCHEMA_VERSION;
         if !data.valid_layout(compact) {
             return Err(ApiError::protocol(
                 "invalid audit report version layout or remediation evidence",

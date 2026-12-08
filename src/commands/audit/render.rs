@@ -129,8 +129,11 @@ pub(super) fn write(
 }
 
 fn has_package_warnings(view: &View) -> bool {
-    view.summary.lifecycle != 0
-        || view.summary.retained_lifecycle_warnings != 0
+    view.summary.lifecycle.is_some_and(|count| count != 0)
+        || view
+            .summary
+            .retained_lifecycle_warnings
+            .is_some_and(|count| count != 0)
         || view.summary.deprecated.is_some_and(|count| count != 0)
 }
 
@@ -210,7 +213,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         let mut findings: Vec<_> = [
             (s.vulnerabilities, "vulnerability", "vulnerabilities"),
             (
-                s.lifecycle + s.retained_lifecycle_warnings,
+                s.lifecycle.unwrap_or_default() + s.retained_lifecycle_warnings.unwrap_or_default(),
                 "package warning",
                 "package warnings",
             ),
