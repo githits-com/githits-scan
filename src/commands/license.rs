@@ -618,7 +618,7 @@ fn violation_identity(
 
 fn violation_evidence(v: &license::Violation) -> display::Text {
     if let Some(denial) = &v.license_policy_evidence {
-        return display::Text::new(&denial.detection.terms.join(", "), display::LICENSE);
+        return display::Text::new(&denial.evidence.terms.join(", "), display::LICENSE);
     }
     let value = v.expression.as_deref().unwrap_or("-");
     if v.reason == license::Reason::NonSpdxName {
@@ -642,7 +642,7 @@ fn write_violation(
     let denial = violation.license_policy_evidence.as_ref();
     let reason = denial.map_or_else(
         || violation.reason.describe(),
-        |_| "not allowed (detected in a license file)",
+        |_| "not allowed (reported license terms)",
     );
     writeln!(
         out,
@@ -676,13 +676,13 @@ fn write_detection(
     terms_shortened: bool,
     out: &mut dyn Write,
 ) -> std::io::Result<bool> {
-    let source = &denial.detection;
+    let evidence = &denial.evidence;
     let mut shortened = false;
     if terms_shortened {
         shortened |= display::field(
             out,
-            "  Detected SPDX IDs: ",
-            &source.terms.join(", "),
+            "  Reported SPDX IDs: ",
+            &evidence.terms.join(", "),
             false,
         )?;
     }
@@ -692,10 +692,11 @@ fn write_detection(
         &denial.rejected_ids.join(", "),
         false,
     )?;
-    shortened |= display::field(out, "  License file: ", &source.path, false)?;
-    shortened |= display::field(out, "  At commit: ", &source.commit_sha, false)?;
-    if let Some(url) = &source.source_url {
-        shortened |= display::field(out, "  Source URL: ", url, false)?;
+    for reference in &evidence.references {
+        shortened |= display::field(out, "  Evidence location: ", &reference.label, false)?;
+        if let Some(url) = &reference.url {
+            shortened |= display::field(out, "    Source URL: ", url, false)?;
+        }
     }
     Ok(shortened)
 }

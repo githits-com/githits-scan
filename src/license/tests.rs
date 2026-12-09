@@ -953,10 +953,10 @@ fn provider_detection() -> Value {
     serde_json::json!({
         "basis": "provider_detection",
         "terms": DETECTION_TERMS,
-        "path": "LICENSE",
-        "commit_sha": "a".repeat(40),
-        "sha256": "b".repeat(64),
-        "source_url": format!("https://example.invalid/repo/blob/{}/LICENSE", "a".repeat(40)),
+        "references": [{
+            "label": format!("LICENSE at commit {}", "a".repeat(40)),
+            "url": format!("https://example.invalid/repo/blob/{}/LICENSE", "a".repeat(40)),
+        }],
     })
 }
 
@@ -1023,9 +1023,9 @@ fn provider_detection_preserves_term_order_and_a_commit_query_link() {
     use serde_json::json;
     let mut evidence = provider_detection();
     evidence["terms"] = json!(["BSD-3-Clause", "GPL-2.0-or-later", "Apache-2.0"]);
-    evidence["source_url"] = json!(format!(
+    evidence["references"][0]["url"] = json!(format!(
         "https://example.invalid/repo/tree/LICENSE?id={}",
-        "a".repeat(40)
+        "b".repeat(40)
     ));
     let component = detection_component(&evidence.to_string().into());
     let report = check_detection(&component, &policy(&[], &[]));
@@ -1100,12 +1100,26 @@ fn assert_no_usable_detection(component: &Value) {
 fn provider_detection_rejects_bad_and_repeated_values() {
     use serde_json::json;
     assert_no_usable_detection(&json!({"name":"example"}));
-    for value in [provider_detection(), json!("broken JSON"), json!("[]")] {
+    let flat = json!({
+        "basis": "provider_detection", "terms": DETECTION_TERMS,
+        "path": "LICENSE", "commit_sha": "a".repeat(40), "sha256": "b".repeat(64),
+    });
+    for value in [
+        provider_detection(),
+        json!("broken JSON"),
+        json!("[]"),
+        flat.to_string().into(),
+    ] {
         assert_no_usable_detection(&detection_component(&value));
     }
 
     for (key, value) in [
-        ("basis", json!("repository_conclusion")),
+        ("basis", json!("")),
+        ("basis", json!("a".repeat(65))),
+        ("basis", json!("1provider_detection")),
+        ("basis", json!("Provider_detection")),
+        ("basis", json!("provider-detection")),
+        ("basis", json!("détection")),
         ("terms", json!(["Apache-2.0"])),
         ("terms", json!(["Apache-2.0", "Apache-2.0"])),
         ("terms", json!(["Apache-2.0", "LicenseRef-Custom"])),
@@ -1117,22 +1131,21 @@ fn provider_detection_rejects_bad_and_repeated_values() {
             json!(["Apache-2.0", "Apache-2.0 WITH LLVM-exception"]),
         ),
         ("terms", json!(["Apache-2.0", 2])),
-        ("path", json!("/LICENSE")),
-        ("path", json!("../LICENSE")),
-        ("sha256", json!("g".repeat(64))),
-        ("commit_sha", json!("a".repeat(39))),
-        ("commit_sha", json!("A".repeat(40))),
-        ("source_url", json!(null)),
+        ("references", json!([])),
+        ("references", json!(vec![json!({"label":"LICENSE"}); 65])),
         (
-            "source_url",
-            json!("https://example.invalid/file?query=value"),
+            "references",
+            json!([["LICENSE", "https://example.invalid/file"]]),
         ),
         (
-            "source_url",
-            json!(format!(
-                "https://example.invalid/file?id={}",
-                "b".repeat(40)
-            )),
+            "references",
+            json!([{"url":"https://example.invalid/file"}]),
+        ),
+        ("references", json!([{"label":"  \u{2003}"}])),
+        ("references", json!([{"label":"directory\n/LICENSE"}])),
+        (
+            "references",
+            json!([{"label":format!("{}x", "é".repeat(1024))}]),
         ),
     ] {
         let mut evidence = provider_detection();
@@ -1151,15 +1164,88 @@ fn provider_detection_rejects_bad_and_repeated_values() {
 }
 
 #[test]
-fn provider_detection_bounds_property_bytes_and_accepts_empty_choices() {
-    let mut raw = provider_detection().to_string();
-    raw.extend(std::iter::repeat_n(' ', 64 * 1024 - raw.len()));
+fn policy_evidence_rejects_malformed_and_unsafe_links() {
+    use serde_json::json;
+    for url in [
+        json!(null),
+        json!(4),
+        json!("https:///example.invalid/license"),
+        json!("https://@example.invalid/license"),
+        json!("https://reader@example.invalid/license"),
+        json!("https:reader@example.invalid/path://host"),
+        json!("https://example.invalid/license#top"),
+        json!("https://example.invalid/license?"),
+        json!("https://example.invalid/licenses MIT"),
+        json!("https://example.invalid/licen\tse"),
+        json!("https://example.invalid/license\u{7f}"),
+        json!("https://example.invalid/license%0a"),
+        json!("https://example.invalid/license%ZZ"),
+        json!("https://example.invalid/license?id=abc"),
+        json!(format!(
+            "https://example.invalid/license?id={}",
+            "F".repeat(40)
+        )),
+        json!(format!(
+            "https://example.invalid/license?id={}&format=text",
+            "a".repeat(40)
+        )),
+        json!("ssh://example.invalid/license"),
+    ] {
+        let mut evidence = provider_detection();
+        evidence["references"][0]["url"] = url;
+        assert_no_usable_detection(&detection_component(&evidence.to_string().into()));
+    }
+}
+
+#[test]
+fn policy_evidence_accepts_exact_field_and_property_bounds() {
+    use serde_json::json;
+    let mut evidence = provider_detection();
+    evidence["basis"] = json!("a".repeat(64));
+    evidence["references"] = json!(vec![json!({"label":"LICENSE"}); 64]);
+    evidence["references"][0]["label"] = json!("é".repeat(1024));
+    let mut url = "https://example.invalid/license/".to_owned();
+    evidence["references"][0]["url"] = json!(url);
+    url.push_str(&"a".repeat(64 * 1024 - evidence.to_string().len()));
+    evidence["references"][0]["url"] = json!(url);
+    let raw = evidence.to_string();
+    assert_eq!(raw.len(), 64 * 1024);
     let mut component = detection_component(&raw.as_str().into());
-    component["licenses"] = serde_json::json!([]);
+    component["licenses"] = json!([]);
     let report = check_detection(&component, &policy(DETECTION_TERMS, &[]));
     assert_eq!(report.violations, []);
 
-    raw.push(' ');
-    component["properties"][0]["value"] = raw.into();
+    url.push('a');
+    evidence["references"][0]["url"] = json!(url);
+    component["properties"][0]["value"] = evidence.to_string().into();
     assert_no_usable_detection(&component);
+}
+
+#[test]
+fn policy_evidence_references_cannot_supply_a_git_exception_identity() {
+    use serde_json::json;
+    let mut evidence = provider_detection();
+    evidence["references"] = json!([{
+        "label": "LICENSE at commit 0123456789abcdef",
+        "url": "https://example.invalid/grammar",
+    }]);
+    let mut component = git_component();
+    component["properties"]
+        .as_array_mut()
+        .expect("properties")
+        .push(json!({
+            "name": DETECTION_PROPERTY, "value": evidence.to_string(),
+        }));
+    let report = check_git_component(&component);
+    assert_eq!(report.violations, []);
+    assert_eq!(report.exceptions_applied.len(), 1);
+
+    component["properties"]
+        .as_array_mut()
+        .expect("properties")
+        .remove(1);
+    let violation = git_violation(&component);
+    assert_eq!(violation.reason, Reason::NotAllowed);
+    assert!(violation.source.is_none());
+    assert!(violation.license_policy_evidence.is_some());
 }

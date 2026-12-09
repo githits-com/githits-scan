@@ -56,12 +56,17 @@ fn provider_detection_bom(evidence: &serde_json::Value) -> serde_json::Value {
 fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems() {
     use serde_json::json;
 
+    let archive_labels = [
+        "Crate archive member example-1.0.0/LICENSE at sha256 bbbbbbbbbbbbbbbb",
+        "Crate archive member example-1.0.0/NOTICE",
+    ];
     let evidence = json!({
-        "basis": "provider_detection",
+        "basis": "archive_inspection_v2",
         "terms": ["Apache-2.0", "BSD-3-Clause"],
-        "path": "LICENSE",
-        "commit_sha": "a".repeat(40),
-        "sha256": "b".repeat(64),
+        "references": [
+            {"label": archive_labels[0], "url": "https://example.invalid/archive/example-1.0.0.crate"},
+            {"label": archive_labels[1]},
+        ],
     });
     let mut bom = provider_detection_bom(&evidence);
     let mut cargo = bom["components"][0].clone();
@@ -99,6 +104,29 @@ fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems
         assert_eq!(violation["expression"], "Apache-2.0 AND BSD-3-Clause");
         assert_eq!(violation["license_policy_evidence"], denial);
     }
+
+    let output = evaluate(
+        &bom,
+        "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n",
+        &["--quiet"],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    for label in archive_labels {
+        assert_eq!(
+            human
+                .matches(&format!("Evidence location: {label}\n"))
+                .count(),
+            2
+        );
+    }
+    assert_eq!(
+        human
+            .matches("Source URL: https://example.invalid/archive/example-1.0.0.crate\n")
+            .count(),
+        2
+    );
+    assert!(!human.contains("archive_inspection_v2"));
 }
 
 #[test]
@@ -106,13 +134,11 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     use serde_json::json;
 
     let commit = "a".repeat(40);
-    let digest = "b".repeat(64);
+    let location = format!("module/LICENSE at commit {commit}");
     let evidence = json!({
         "basis": "provider_detection",
         "terms": ["Apache-2.0", "BSD-3-Clause"],
-        "path": "module/LICENSE",
-        "commit_sha": commit,
-        "sha256": digest,
+        "references": [{"label": location}],
     });
     let bom = provider_detection_bom(&evidence);
     let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
@@ -141,10 +167,9 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     for text in [
         "example v1.0.0",
         "Apache-2.0, BSD-3-Clause",
-        "not allowed (detected in a license file)",
+        "not allowed (reported license terms)",
         "Rejected SPDX IDs: BSD-3-Clause",
-        "module/LICENSE",
-        &commit,
+        &format!("Evidence location: {location}"),
     ] {
         assert!(human.contains(text), "missing {text:?} in {human}");
     }
@@ -153,7 +178,6 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
         "provider_detection",
         "rejected_ids",
         "Source URL:",
-        &digest,
         "Apache-2.0 AND BSD-3-Clause",
     ] {
         assert!(
@@ -190,21 +214,18 @@ fn license_check_offline_shows_the_detection_link_and_expands_long_term_lists() 
     let bom = provider_detection_bom(&serde_json::json!({
         "basis": "provider_detection",
         "terms": terms,
-        "path": "LICENSE",
-        "commit_sha": commit,
-        "sha256": "b".repeat(64),
-        "source_url": url,
+        "references": [{"label": format!("LICENSE at commit {commit}"), "url": url}],
     }));
     let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
     let output = evaluate(&bom, policy, &["--quiet"]);
     assert_eq!(output.status.code(), Some(1));
     let human = stdout(&output);
     for (prefix, value) in [
-        ("Detected SPDX IDs", terms.join(", ")),
-        ("Rejected SPDX IDs", terms[1..].join(", ")),
-        ("Source URL", url),
+        ("  Reported SPDX IDs", terms.join(", ")),
+        ("  Rejected SPDX IDs", terms[1..].join(", ")),
+        ("    Source URL", url),
     ] {
-        let line = format!("  {prefix}: {value}");
+        let line = format!("{prefix}: {value}");
         assert!(
             human.lines().any(|actual| actual == line),
             "missing {line:?} in {human}"

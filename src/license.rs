@@ -21,7 +21,7 @@ use crate::config::{Exception, Licenses};
 
 mod detection;
 mod source;
-pub use detection::{DetectionDenial, ProviderDetection};
+pub use detection::{DetectionDenial, EvidenceReference, PolicyEvidence};
 pub use source::GitSource;
 
 /// The allow list and exceptions from the configuration, ready to evaluate.
@@ -201,7 +201,7 @@ pub struct Violation {
     /// The original single license choice, a derived conjunction of multiple
     /// choices or detected terms, or `None` without usable evidence.
     pub expression: Option<String>,
-    /// The detected terms, their pinned file and the IDs the policy rejected.
+    /// Reported terms, their source locations and the IDs the policy rejected.
     pub license_policy_evidence: Option<DetectionDenial>,
     /// Why it is a violation.
     pub reason: Reason,
@@ -345,7 +345,7 @@ fn check_component(
         Failure::Standard(reason) => (reason, evidence(component), None),
         Failure::Detection(denial) => (
             Reason::NotAllowed,
-            Some(denial.detection.terms.join(" AND ")),
+            Some(denial.evidence.terms.join(" AND ")),
             Some(denial),
         ),
     };

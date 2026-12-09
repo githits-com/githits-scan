@@ -76,38 +76,43 @@ check's all-entries rule, not a publisher-supplied expression. Single-entry text
 stays verbatim. `license report` instead preserves separate choices without
 inventing a relationship.
 
-### Qualified license detections
+### Qualified license terms
 
 When a component has no standard license choices, Scan checks for a single
 `githits:license_policy_evidence` property on that component. Scan uses the same
 property shape and allowlist matcher for every ecosystem that supplies this
-evidence. The service owns qualification of the exact release and its complete
-pinned primary license file. Go is the first ecosystem for which it emits the
-property. The detection basis records only what the provider recognized in the
-file, and recognition can be partial. Scan applies the check to the reported
-term set as a whole. Standard CycloneDX license choices carry declarations and
-conclusions and take precedence whenever present.
+evidence. The service owns qualification of the exact release and its evidence.
+For eligible Go releases, it supplies the terms the provider recognized in the
+complete primary license file, which can include partial recognition. Scan
+applies policy to the reported term set as a whole. Standard CycloneDX license
+choices carry declarations and conclusions and take precedence whenever present.
 
 The property value is a JSON object encoded as a string, bounded to 64 KiB.
-It requires `basis` equal to `provider_detection`, at least two distinct
-current SPDX IDs in `terms`, a repository-relative `path`, and lowercase
-hexadecimal `commit_sha` (40 characters) and `sha256` (64 characters).
-These fields describe one Git-pinned file. Evidence based solely on a published
-archive or spanning multiple files needs an extension to the shared contract.
-The optional `source_url` must be a safe HTTP(S) link without credentials,
-whitespace, controls or a fragment. A query is allowed only in the form
-`id=<commit_sha>` for links pinned that way. Scan uses the property as supplied
-by the document and does not fetch the file. An absent, repeated, malformed or
-unsupported property leaves the missing-license finding in place, including
-when this Scan version does not recognize one of the SPDX IDs.
+It requires at least two distinct current SPDX IDs in `terms` and a descriptive
+`basis` of 1–64 ASCII bytes matching `[a-z][a-z0-9_]*`. Every well-formed basis,
+including `provider_detection`, uses the same allowlist rule.
+
+`references` carries 1–64 locations for the whole term set. Each location has
+a nonblank `label` of up to 2,048 UTF-8 bytes without control characters and
+an optional safe HTTP(S) `url`. Links exclude credentials, fragments,
+whitespace and controls. A query may contain only `id=` followed by exactly
+40 lowercase hexadecimal digits. Labels can identify repository files, archive
+members or other sources. Scan renders these locations for review and uses
+the separately recorded Git source to match Git exceptions.
+
+Scan evaluates the supplied terms offline and does not fetch the references.
+An absent, repeated, malformed, oversized or unsupported property leaves the
+missing-license finding in place. This includes the earlier flat shape and
+IDs outside this Scan version's SPDX catalog.
 
 If the policy excludes any reported ID, Scan reports `not_allowed` and applies
-the existing exception rules. Human output lists the detected IDs and highlights
-which are rejected, with the file path, commit and available link for review.
-Schema-1 JSON preserves the basis, reported terms in document order, rejected
-IDs and pinned file details under `license_policy_evidence`. The `expression`
-field joins the whole reported set with ` AND ` for existing report consumers.
-It describes the policy evaluation. The source SBOM is unchanged.
+the existing exception rules. Human output lists the terms and rejected IDs,
+and displays each source label and available link. Schema-1 JSON preserves the
+basis, terms in document order, rejected IDs and full references under
+`license_policy_evidence`. The `expression` field joins the whole reported set
+with ` AND ` for existing report consumers. It describes the policy evaluation.
+
+### Exceptions
 
 Exceptions require a nonblank reason and exactly one selector:
 
