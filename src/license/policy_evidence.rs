@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::{Policy, property_values};
 
+// Matches the producer limit on the encoded property value.
 const MAX_PROPERTY_BYTES: usize = 64 * 1024;
 const MAX_BASIS_BYTES: usize = 64;
 const MAX_REFERENCES: usize = 64;
@@ -58,16 +59,19 @@ fn present_url<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Stri
 
 /// A policy rejection based on reported terms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DetectionDenial {
+pub struct PolicyEvidenceDenial {
     /// The reported terms and their source locations.
     #[serde(flatten)]
     pub evidence: PolicyEvidence,
-    /// The subset of observed IDs that the allowlist did not accept.
+    /// The subset of reported IDs that the allowlist did not accept.
     pub rejected_ids: Vec<String>,
 }
 
 // Err means there is no usable extension. Ok(None) means every term was allowed.
-pub(super) fn evaluate(component: &Value, policy: &Policy) -> Result<Option<DetectionDenial>, ()> {
+pub(super) fn evaluate(
+    component: &Value,
+    policy: &Policy,
+) -> Result<Option<PolicyEvidenceDenial>, ()> {
     let evidence = read(component).ok_or(())?;
     let mut seen = BTreeSet::new();
     let mut rejected_ids = Vec::new();
@@ -84,7 +88,7 @@ pub(super) fn evaluate(component: &Value, policy: &Policy) -> Result<Option<Dete
             rejected_ids.push(term.clone());
         }
     }
-    Ok((!rejected_ids.is_empty()).then_some(DetectionDenial {
+    Ok((!rejected_ids.is_empty()).then_some(PolicyEvidenceDenial {
         evidence,
         rejected_ids,
     }))

@@ -39,7 +39,7 @@ const COMPLETENESS_WARNING: &str =
     "warning: SBOM has no githits:completeness property; inventory completeness is unknown";
 const PARTIAL_WARNING: &str = "warning: dependency resolution is incomplete";
 
-fn provider_detection_bom(evidence: &serde_json::Value) -> serde_json::Value {
+fn policy_evidence_bom(evidence: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "bomFormat": "CycloneDX",
         "components": [{
@@ -68,7 +68,7 @@ fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems
             {"label": archive_labels[1]},
         ],
     });
-    let mut bom = provider_detection_bom(&evidence);
+    let mut bom = policy_evidence_bom(&evidence);
     let mut cargo = bom["components"][0].clone();
     cargo["bom-ref"] = json!("example-cargo");
     cargo["purl"] = json!("pkg:cargo/example@1.0.0");
@@ -140,7 +140,7 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
         "terms": ["Apache-2.0", "BSD-3-Clause"],
         "references": [{"label": location}],
     });
-    let bom = provider_detection_bom(&evidence);
+    let bom = policy_evidence_bom(&evidence);
     let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
     let output = evaluate(&bom, policy, &["--json", "--quiet"]);
     assert_eq!(output.status.code(), Some(1));
@@ -211,7 +211,7 @@ fn license_check_offline_shows_the_detection_link_and_expands_long_term_lists() 
         "CC-BY-NC-SA-4.0",
         "BSD-4-Clause",
     ];
-    let bom = provider_detection_bom(&serde_json::json!({
+    let bom = policy_evidence_bom(&serde_json::json!({
         "basis": "provider_detection",
         "terms": terms,
         "references": [{"label": format!("LICENSE at commit {commit}"), "url": url}],

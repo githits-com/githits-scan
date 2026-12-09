@@ -62,8 +62,8 @@ source text regardless of whether a policy check can interpret it.
 
 | Evidence | Result |
 | --- | --- |
-| Missing or empty license choices with qualified provider detections | Every reported SPDX ID must be allowed |
-| Missing or empty license choices without usable detections | `no_license` finding with the human wording “license not reported” |
+| Missing or empty license choices with qualified license terms | Every reported SPDX ID must be allowed |
+| Missing or empty license choices without usable qualified terms | `no_license` finding with the human wording “license not reported” |
 | Explicit expression or `license.id` | Evaluate `OR` using any permitted operand, `AND` using all operands, `WITH` using the complete requirement |
 | `license.name` | Try explicit SPDX syntax; otherwise `non_spdx_name` |
 | Unknown/malformed expression or slash-separated text | `unparsable_expression` for expression/id, `non_spdx_name` for a name |
@@ -100,7 +100,7 @@ whitespace and controls. A query may contain only `id=` followed by exactly
 members or other sources. Scan renders these locations for review and uses
 the separately recorded Git source to match Git exceptions.
 
-Scan evaluates the supplied terms offline and does not fetch the references.
+Scan evaluates the supplied terms locally and does not fetch the references.
 An absent, repeated, malformed, oversized or unsupported property leaves the
 missing-license finding in place. This includes the earlier flat shape and
 IDs outside this Scan version's SPDX catalog.

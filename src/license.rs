@@ -7,7 +7,7 @@
 //! allowed. Only explicit SPDX identifiers and upper-/lower-case operators
 //! are interpreted; names and slash-separated text are never guessed. Formal
 //! GNU postfix-plus notation is canonicalized. When there are no standard choices,
-//! qualified provider detections must each be allowed. Missing or unrecognized evidence
+//! each qualified license term must be allowed. Missing or unrecognized evidence
 //! is a violation. Exceptions select a versionless package URL or exact named Git source.
 //! Project-root and local-source markers exclude their own node, not descendants.
 //! A local source marker describes location, not proof of first-party ownership.
@@ -19,9 +19,9 @@ use thiserror::Error;
 
 use crate::config::{Exception, Licenses};
 
-mod detection;
+mod policy_evidence;
 mod source;
-pub use detection::{DetectionDenial, EvidenceReference, PolicyEvidence};
+pub use policy_evidence::{EvidenceReference, PolicyEvidence, PolicyEvidenceDenial};
 pub use source::GitSource;
 
 /// The allow list and exceptions from the configuration, ready to evaluate.
@@ -199,10 +199,10 @@ pub struct Violation {
     /// Recorded Git source, when safe and unambiguous; never license evidence.
     pub source: Option<GitSource>,
     /// The original single license choice, a derived conjunction of multiple
-    /// choices or detected terms, or `None` without usable evidence.
+    /// choices or reported terms, or `None` without usable evidence.
     pub expression: Option<String>,
     /// Reported terms, their source locations and the IDs the policy rejected.
-    pub license_policy_evidence: Option<DetectionDenial>,
+    pub license_policy_evidence: Option<PolicyEvidenceDenial>,
     /// Why it is a violation.
     pub reason: Reason,
 }
@@ -343,7 +343,7 @@ fn check_component(
     }
     let (reason, expression, license_policy_evidence) = match failure {
         Failure::Standard(reason) => (reason, evidence(component), None),
-        Failure::Detection(denial) => (
+        Failure::PolicyEvidence(denial) => (
             Reason::NotAllowed,
             Some(denial.evidence.terms.join(" AND ")),
             Some(denial),
@@ -430,15 +430,15 @@ fn is_license_entry(entry: &Value) -> bool {
 
 enum Failure {
     Standard(Reason),
-    Detection(DetectionDenial),
+    PolicyEvidence(PolicyEvidenceDenial),
 }
 
 /// `None` when the component satisfies the policy, otherwise why not.
 fn evaluate(component: &Value, policy: &Policy) -> Option<Failure> {
     let entries: Vec<(&str, bool)> = license_entries(component);
     if entries.is_empty() {
-        return match detection::evaluate(component, policy) {
-            Ok(denial) => denial.map(Failure::Detection),
+        return match policy_evidence::evaluate(component, policy) {
+            Ok(denial) => denial.map(Failure::PolicyEvidence),
             Err(()) => Some(Failure::Standard(Reason::NoLicense)),
         };
     }

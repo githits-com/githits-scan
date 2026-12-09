@@ -227,7 +227,7 @@ struct ViolationEntry<'a> {
     source: Option<&'a crate::license::GitSource>,
     expression: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    license_policy_evidence: Option<&'a license::DetectionDenial>,
+    license_policy_evidence: Option<&'a license::PolicyEvidenceDenial>,
     reason: &'static str,
 }
 
@@ -659,7 +659,7 @@ fn write_violation(
             .as_ref()
             .is_some_and(|(_, value)| value.shortened);
     if let Some(denial) = denial {
-        shortened |= write_detection(denial, text.shortened, out)?;
+        shortened |= write_policy_evidence(denial, text.shortened, out)?;
     } else if text.shortened {
         display::field(
             out,
@@ -671,8 +671,8 @@ fn write_violation(
     Ok(shortened)
 }
 
-fn write_detection(
-    denial: &license::DetectionDenial,
+fn write_policy_evidence(
+    denial: &license::PolicyEvidenceDenial,
     terms_shortened: bool,
     out: &mut dyn Write,
 ) -> std::io::Result<bool> {
