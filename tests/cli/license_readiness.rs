@@ -226,6 +226,21 @@ fn license_check_offline_summary_keeps_both_no_file_inspection_outcomes() {
         assert!(human.contains(&format!("Repository inspection: commit {}", "a".repeat(40))));
         assert!(human.contains("Source URL: https://example.invalid/repo"));
         assert!(!human.contains("Publisher capture is incomplete."));
+
+        let mut with_declaration = bom;
+        with_declaration["components"][0]["externalReferences"] = json!([{
+            "type":"license", "url":"https://example.invalid/repo/README.md",
+            "comment":r#"{"basis":"source_package_declaration","path":"README.md"}"#,
+        }]);
+        let output = evaluate(&with_declaration, UNRESOLVED_POLICY, &["--quiet"]);
+        assert_eq!(output.status.code(), Some(1));
+        let human = stdout(&output);
+        assert!(human.contains(&format!("Provider: {provider}")));
+        assert!(
+            human.contains(
+                "Repository declaration evidence: https://example.invalid/repo/README.md"
+            )
+        );
     }
 }
 
@@ -297,6 +312,7 @@ fn license_check_offline_shows_a_file_term_even_when_only_its_link_survives() {
             "Repository file: https://example.invalid/license\n    Reported file term: MIT"
         )
     );
+    assert!(!human.contains("Use --details"));
 }
 
 #[test]

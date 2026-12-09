@@ -352,7 +352,8 @@ fn write_human(
     } else if report
         .violations
         .iter()
-        .any(|violation| violation.unresolved_license_evidence.is_some())
+        .filter_map(|violation| violation.unresolved_license_evidence.as_ref())
+        .any(has_more_license_evidence)
     {
         writeln!(
             out,
@@ -758,21 +759,41 @@ fn write_unresolved_license_summary(
             true,
         )?
     };
-    if source == Some("repository")
-        && location
-            .is_some_and(|location| location.kind == LicenseLocationKind::RepositoryInspection)
-        && let Some(provider) = evidence
-            .limitations
-            .iter()
-            .find(|limitation| limitation.source == "provider")
-    {
-        // A completed file selection and the provider response are separate observations.
+    if let Some(provider) = no_file_provider_response(evidence) {
         shortened |= write_license_limitation(provider, out)?;
     }
     if let Some(location) = location {
         shortened |= write_license_location(location, out, true)?;
     }
     Ok(shortened)
+}
+
+fn has_more_license_evidence(evidence: &license::UnresolvedLicenseEvidence) -> bool {
+    evidence.locations.len() > 1
+        || (evidence.explanation.is_some() && !evidence.limitations.is_empty())
+        || evidence.limitations.len()
+            > 1 + usize::from(no_file_provider_response(evidence).is_some())
+}
+
+fn no_file_provider_response(
+    evidence: &license::UnresolvedLicenseEvidence,
+) -> Option<&license::LicenseLimitation> {
+    // A completed file selection and the provider response are separate observations.
+    if evidence
+        .locations
+        .iter()
+        .any(|location| location.kind == license::LicenseLocationKind::RepositoryInspection)
+        && evidence
+            .limitations
+            .iter()
+            .any(|limitation| limitation.source == "repository")
+    {
+        return evidence
+            .limitations
+            .iter()
+            .find(|limitation| limitation.source == "provider");
+    }
+    None
 }
 
 fn write_license_limitation(
