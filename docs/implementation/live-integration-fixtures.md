@@ -40,6 +40,9 @@ moving a project root to `metadata.component` preserves its inventory evidence.
 Mixed SBOMs preserve stable versions and relationships for their locked inputs.
 The audit baseline retains required coverage and the accounted dependency count for
 locked inputs. A stable difference exits 1 and prints the changed evidence.
+Advisory coverage gates on the check outcome, actionability, and input paths.
+The audit observations retain the distinct package groups and reasons that can
+change while the same coverage gap remains.
 
 Advisories, latest versions, qualified recommendations, and selections from
 mutable resolution stay visible in observational diffs. A new minimist target

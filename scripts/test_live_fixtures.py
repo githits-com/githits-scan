@@ -148,6 +148,26 @@ class ProjectionTests(unittest.TestCase):
         self.assertTrue(changed)
         self.assertIn("fd audit stable changed", output.getvalue())
 
+    def test_advisory_gap_groups_preserve_coverage_and_keep_reasons_visible(self):
+        document = audit_document()
+        document["incomplete"] = True
+        document["actionable_incomplete"] = True
+        group = {"check": "vulnerabilities", "status": "non_affecting", "actionable": True,
+                 "files": ["Cargo.lock"], "reason": "source not assessed", "packages": ["crates:one@1.0.0"]}
+        document["issues"] = [group]
+        expected = {"manifests": ["Cargo.toml"]}
+        before = reports.audit(document, 1, expected)
+        document["issues"].append({**group, "reason": "applicability unproved", "packages": ["crates:two@1.0.0"]})
+        split = reports.audit(document, 1, expected)
+        self.assertEqual(before["stable"], split["stable"])
+        self.assertEqual(len(split["stable"]["gaps"]), 1)
+        self.assertCountEqual(
+            [(row["packages"], row["reason"]) for row in split["observations"]["advisory_coverage_gaps"]],
+            [(["crates:one@1.0.0"], "source not assessed"), (["crates:two@1.0.0"], "applicability unproved")],
+        )
+        document["issues"][1]["files"] = ["other/Cargo.lock"]
+        self.assertNotEqual(before["stable"], reports.audit(document, 1, expected)["stable"])
+
     def test_lock_only_audit_and_explicit_unassessed_gap(self):
         document = audit_document(dependencies=2)
         del document["manifests"]

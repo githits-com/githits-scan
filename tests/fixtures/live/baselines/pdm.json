@@ -1,6 +1,44 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "packages": [
+            "pypi:py@1.4.34"
+          ],
+          "reason": "the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "packages": [
+            "pypi:requests@2.27.1",
+            "pypi:setuptools@39.2.0"
+          ],
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "7 of 10 packages checked",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -662,15 +700,6 @@
           ],
           "required_files": [],
           "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "pdm.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
         },
         {
           "actionable": true,
