@@ -1,6 +1,28 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "build.zig.zon"
+          ],
+          "packages": [],
+          "reason": "the service has no package-version advisory data for this registry",
+          "required_files": [],
+          "status": "unsupported"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "0 of 2 packages checked",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "dependencies": 2,
       "duplicates": [],
       "exit": 1,

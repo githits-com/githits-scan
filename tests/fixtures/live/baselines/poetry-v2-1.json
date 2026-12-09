@@ -1,6 +1,43 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "packages": [
+            "pypi:click@8.1.8"
+          ],
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "packages": [
+            "pypi:py@1.11.0"
+          ],
+          "reason": "the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "14 of 16 packages checked",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -394,15 +431,6 @@
           ],
           "required_files": [],
           "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "poetry.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
         },
         {
           "actionable": true,

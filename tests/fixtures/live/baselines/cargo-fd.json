@@ -1,6 +1,59 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Cargo.lock"
+          ],
+          "packages": [
+            "crates:crossbeam-deque@0.8.5",
+            "crates:crossbeam-utils@0.8.20"
+          ],
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Cargo.lock"
+          ],
+          "packages": [
+            "crates:crossbeam-epoch@0.9.18"
+          ],
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Cargo.lock"
+          ],
+          "packages": [
+            "crates:js-sys@0.3.70",
+            "crates:libredox@0.1.3",
+            "crates:redox_syscall@0.5.3"
+          ],
+          "reason": "the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "107 of 113 packages checked",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [
         {
           "package": "crates:bitflags",
@@ -947,14 +1000,14 @@
           "files": [
             "Cargo.lock"
           ],
-          "latest": "1.0.229",
+          "latest": "1.0.230",
           "package": "crates:serde@1.0.208"
         },
         {
           "files": [
             "Cargo.lock"
           ],
-          "latest": "1.0.229",
+          "latest": "1.0.230",
           "package": "crates:serde_derive@1.0.208"
         },
         {
@@ -1115,13 +1168,6 @@
           "files": [
             "Cargo.lock"
           ],
-          "latest": "3.0.0",
-          "package": "crates:walkdir@2.5.0"
-        },
-        {
-          "files": [
-            "Cargo.lock"
-          ],
           "latest": "3.0.10",
           "package": "crates:syn@2.0.75"
         },
@@ -1131,6 +1177,13 @@
           ],
           "latest": "3.0.12",
           "package": "crates:anstyle-wincon@3.0.4"
+        },
+        {
+          "files": [
+            "Cargo.lock"
+          ],
+          "latest": "3.1.0",
+          "package": "crates:walkdir@2.5.0"
         },
         {
           "files": [
@@ -1458,15 +1511,6 @@
           ],
           "required_files": [],
           "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Cargo.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
         },
         {
           "actionable": true,

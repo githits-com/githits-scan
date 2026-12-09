@@ -549,6 +549,30 @@ def check_remediation(document, findings, code, expected):
     raise Regression(f"No qualified upgrade for {package} in {path} addresses {', '.join(sorted(advisories))}")
 
 
+def audit_gaps(issues):
+    stable = []
+    advisory_details = []
+    seen_advisory_gaps = set()
+    for issue in issues:
+        gap = {
+            **fields(issue, "check", "status", "actionable"),
+            "files": strings(issue, "files", optional=True),
+            "required_files": strings(issue, "required_files", optional=True),
+        }
+        if issue.get("check") == "vulnerabilities":
+            advisory_details.append({
+                **gap, **fields(issue, "reason"),
+                "packages": strings(issue, "packages", optional=True),
+            })
+            # Scan groups these issues by reason. Several groups can describe the same coverage gap.
+            key = json.dumps(gap, sort_keys=True)
+            if key in seen_advisory_gaps:
+                continue
+            seen_advisory_gaps.add(key)
+        stable.append(gap)
+    return sorted_rows(stable), sorted_rows(advisory_details)
+
+
 def audit(document, code, expected):
     if document.get("schema_version") != 2:
         raise BadReport("Expected audit report schema 2")
@@ -591,6 +615,7 @@ def audit(document, code, expected):
     if "remediation" in expected:
         check_remediation(document, findings, code, expected["remediation"])
 
+    gaps, advisory_details = audit_gaps(issues)
     stable = {
         "incomplete": incomplete,
         "actionable_incomplete": actionable,
@@ -602,11 +627,7 @@ def audit(document, code, expected):
             }
             for key in ("deprecation", "withdrawal", "registry_archival", "repository_archival")
         },
-        "gaps": sorted_rows({
-            **fields(issue, "check", "status", "actionable"),
-            "files": strings(issue, "files", optional=True),
-            "required_files": strings(issue, "required_files", optional=True),
-        } for issue in issues),
+        "gaps": gaps,
         "native_gaps": sorted_rows({
             **fields(row, "check", "status", "reason"),
             "paths": strings(row, "paths"),
@@ -637,6 +658,8 @@ def audit(document, code, expected):
             "remaining_findings": audit_findings(row, "remaining_findings"),
         } for row in rows(typed(document, "remediation", dict, {}), "recommendations", optional=True)),
     }
+    if advisory_details:
+        observations["advisory_coverage_gaps"] = advisory_details
     if expected.get("locked"):
         stable["dependencies"] = observations.pop("dependencies")
     platform = rows(document, "composer_platform", optional=True)
