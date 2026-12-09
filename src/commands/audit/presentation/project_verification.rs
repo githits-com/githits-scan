@@ -81,7 +81,7 @@ fn path_labels(changes: &[PathChange]) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn same_go_edit(edit: &Edit, reason: &GoDirective) -> bool {
+fn same_go_edit(edit: &Edit, reason: &GoDirective) -> bool {
     edit.kind == "project_setting"
         && edit.selector == "go"
         && edit.path == reason.path

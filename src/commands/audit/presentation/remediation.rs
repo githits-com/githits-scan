@@ -634,7 +634,7 @@ fn change(
         safe(&data.from_version),
         safe(&data.target_version)
     );
-    let edit = go::directive_edits(c, index, r);
+    let edit = go::directive_edits(c);
     let note = if qualifiers.is_empty() {
         String::new()
     } else {

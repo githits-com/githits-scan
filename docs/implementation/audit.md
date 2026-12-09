@@ -490,8 +490,8 @@ trimmed reports can omit the field. Guidance describes the missing evidence and
 continues to show recorded request checks and blockers.
 
 When an authored Go directive edit matches the independent Go reason on the
-same scoped change, the action shows the authored edit once and uses the reason
-to identify the requiring release. Both facts remain available in saved reports.
+same scoped change, the action shows the edit once and names the requiring
+release from the reason. Both facts remain available in saved reports.
 
 Project verification records the result for one action. Advisory selection,
 added-dependency checks and remaining findings keep their own evidence. For

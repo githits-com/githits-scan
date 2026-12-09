@@ -6,34 +6,17 @@ use crate::api::audit::remediation::Change;
 
 use super::{ChangeView, Reason, Record, safe};
 
-pub(super) fn directive_edits(change: &ChangeView, index: usize, record: &Record) -> String {
-    let shared = record
-        .project_verification
-        .iter()
-        .flat_map(|verification| &verification.scopes)
-        .filter(|scope| scope.change_refs.contains(&index))
-        .flat_map(|scope| scope.edits.iter().flatten());
+pub(super) fn directive_edits(change: &ChangeView) -> String {
     let mut edits = Vec::new();
     for reason in change.reasons.iter().flatten() {
         let Reason::GoDirective(edit) = reason else {
             continue;
         };
-        let verified = shared
-            .clone()
-            .find(|authored| super::project_verification::same_go_edit(authored, edit));
-        let (path, previous, proposed) = verified.map_or(
-            (
-                &edit.path,
-                &edit.current_go_version,
-                &edit.required_go_version,
-            ),
-            |authored| (&authored.path, &authored.previous, &authored.proposed),
-        );
         let line = format!(
             " and set go {} in {} (currently go {}, required by {}@{})",
-            safe(proposed),
-            safe(path),
-            safe(previous),
+            safe(&edit.required_go_version),
+            safe(&edit.path),
+            safe(&edit.current_go_version),
             safe(&edit.requester.name),
             safe(&edit.requester.version)
         );
