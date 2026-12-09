@@ -226,6 +226,8 @@ struct ViolationEntry<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<&'a crate::license::GitSource>,
     expression: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license_policy_evidence: Option<&'a license::DetectionDenial>,
     reason: &'static str,
 }
 
@@ -252,6 +254,7 @@ fn write_json(report: &Report, out: &mut dyn Write) -> Result<(), Error> {
                 purl: v.purl.as_deref(),
                 source: v.source.as_ref(),
                 expression: v.expression.as_deref(),
+                license_policy_evidence: v.license_policy_evidence.as_ref(),
                 reason: v.reason.id(),
             })
             .collect(),
@@ -614,6 +617,9 @@ fn violation_identity(
 }
 
 fn violation_evidence(v: &license::Violation) -> display::Text {
+    if let Some(denial) = &v.license_policy_evidence {
+        return display::Text::new(&denial.detection.terms.join(", "), display::LICENSE);
+    }
     let value = v.expression.as_deref().unwrap_or("-");
     if v.reason == license::Reason::NonSpdxName {
         display::Text::prose(value, display::LICENSE)
@@ -633,15 +639,28 @@ fn write_violation(
 ) -> std::io::Result<bool> {
     let id = violation_identity(violation, distinguish, context);
     let text = violation_evidence(violation);
+    let denial = violation.license_policy_evidence.as_ref();
+    let reason = denial.map_or_else(
+        || violation.reason.describe(),
+        |_| "Detected in a license file",
+    );
     writeln!(
         out,
         "  {:<package_width$}  {:<license_width$}  {}",
         id.text.value,
         text.value,
-        palette.warning(violation.reason.describe())
+        palette.warning(reason)
     )?;
     display::continuation(out, &id)?;
-    if text.shortened {
+    let mut shortened = id.text.shortened
+        || text.shortened
+        || id
+            .continuation
+            .as_ref()
+            .is_some_and(|(_, value)| value.shortened);
+    if let Some(denial) = denial {
+        shortened |= write_detection(denial, out)?;
+    } else if text.shortened {
         display::field(
             out,
             "  license evidence: ",
@@ -649,12 +668,26 @@ fn write_violation(
             violation.reason == license::Reason::NonSpdxName,
         )?;
     }
-    Ok(id.text.shortened
-        || text.shortened
-        || id
-            .continuation
-            .as_ref()
-            .is_some_and(|(_, value)| value.shortened))
+    Ok(shortened)
+}
+
+fn write_detection(
+    denial: &license::DetectionDenial,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
+    let source = &denial.detection;
+    let mut shortened = display::field(
+        out,
+        "    Rejected SPDX IDs: ",
+        &denial.rejected_ids.join(", "),
+        false,
+    )?;
+    shortened |= display::field(out, "    License file: ", &source.path, false)?;
+    shortened |= display::field(out, "    At commit: ", &source.commit_sha, false)?;
+    if let Some(url) = &source.source_url {
+        shortened |= display::field(out, "    Source URL: ", url, false)?;
+    }
+    Ok(shortened)
 }
 
 #[cfg(test)]

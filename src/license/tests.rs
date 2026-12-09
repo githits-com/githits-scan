@@ -945,3 +945,221 @@ fn git_exception_source_diagnostics_omit_unsafe_or_ambiguous_urls() {
         assert!(report.violations[0].source.is_none());
     }
 }
+
+const DETECTION_PROPERTY: &str = "githits:license_policy_evidence";
+const DETECTION_TERMS: &[&str] = &["Apache-2.0", "BSD-3-Clause"];
+
+fn provider_detection() -> Value {
+    serde_json::json!({
+        "basis": "provider_detection",
+        "terms": DETECTION_TERMS,
+        "path": "LICENSE",
+        "commit_sha": "a".repeat(40),
+        "sha256": "b".repeat(64),
+        "source_url": format!("https://example.invalid/repo/blob/{}/LICENSE", "a".repeat(40)),
+    })
+}
+
+fn detection_component(value: &Value) -> Value {
+    serde_json::json!({
+        "name": "example",
+        "purl": "pkg:golang/example.invalid/module@v1.0.0",
+        "properties": [{"name": DETECTION_PROPERTY, "value": value}],
+    })
+}
+
+fn check_detection(component: &Value, policy: &Policy) -> Report {
+    let doc = serde_json::json!({"bomFormat":"CycloneDX","components":[component]});
+    check(doc.to_string().as_bytes(), policy).expect("check")
+}
+
+#[test]
+fn provider_detection_matches_all_terms_and_existing_exceptions() {
+    let component = detection_component(&provider_detection().to_string().into());
+    let report = check_detection(&component, &policy(DETECTION_TERMS, &[]));
+    assert_eq!(report.components, 1);
+    assert_eq!(report.violations, []);
+    assert_eq!(report.exceptions_applied, []);
+
+    for (allowed, rejected) in [(0, 1), (1, 0)] {
+        let report = check_detection(&component, &policy(&[DETECTION_TERMS[allowed]], &[]));
+        assert_eq!(report.violations.len(), 1);
+        let violation = &report.violations[0];
+        assert_eq!(violation.reason, Reason::NotAllowed);
+        assert_eq!(
+            violation.expression.as_deref(),
+            Some("Apache-2.0 AND BSD-3-Clause")
+        );
+        let evidence = violation
+            .license_policy_evidence
+            .as_ref()
+            .expect("detected terms");
+        assert_eq!(evidence.rejected_ids, [DETECTION_TERMS[rejected]]);
+        let mut expected = provider_detection();
+        expected["rejected_ids"] = serde_json::json!([DETECTION_TERMS[rejected]]);
+        assert_eq!(
+            serde_json::to_value(evidence).expect("evidence JSON"),
+            expected
+        );
+    }
+
+    let report = check_detection(
+        &component,
+        &policy(
+            &[],
+            &[(
+                "pkg:golang/example.invalid/module",
+                "project reviewed the file",
+            )],
+        ),
+    );
+    assert_eq!(report.violations, []);
+    assert_eq!(report.exceptions_applied.len(), 1);
+    assert_eq!(report.exceptions_applied[0].components, ["example"]);
+}
+
+#[test]
+fn provider_detection_preserves_term_order_and_a_commit_query_link() {
+    use serde_json::json;
+    let mut evidence = provider_detection();
+    evidence["terms"] = json!(["BSD-3-Clause", "GPL-2.0-or-later", "Apache-2.0"]);
+    evidence["source_url"] = json!(format!(
+        "https://example.invalid/repo/tree/LICENSE?id={}",
+        "a".repeat(40)
+    ));
+    let component = detection_component(&evidence.to_string().into());
+    let report = check_detection(&component, &policy(&[], &[]));
+    let violation = &report.violations[0];
+    assert_eq!(violation.reason, Reason::NotAllowed);
+    assert_eq!(
+        violation.expression.as_deref(),
+        Some("BSD-3-Clause AND GPL-2.0-or-later AND Apache-2.0")
+    );
+    evidence["rejected_ids"] = evidence["terms"].clone();
+    let denial = violation
+        .license_policy_evidence
+        .as_ref()
+        .expect("detected terms");
+    assert_eq!(
+        serde_json::to_value(denial).expect("evidence JSON"),
+        evidence
+    );
+
+    let report = check_detection(
+        &component,
+        &policy(&["BSD-3-Clause", "GPL-2.0+", "Apache-2.0"], &[]),
+    );
+    assert_eq!(report.violations, []);
+}
+
+#[test]
+fn provider_detection_leaves_standard_choices_in_control() {
+    use serde_json::json;
+    for (expression, allow, reason) in [
+        ("Apache-2.0 AND BSD-3-Clause", DETECTION_TERMS, None),
+        (
+            "Apache-2.0 AND BSD-3-Clause",
+            &["Apache-2.0"][..],
+            Some(Reason::NotAllowed),
+        ),
+        ("Apache-2.0 OR BSD-3-Clause", &["BSD-3-Clause"][..], None),
+        (
+            "Apache-2.0 WITH LLVM-exception",
+            DETECTION_TERMS,
+            Some(Reason::NotAllowed),
+        ),
+        (
+            "not SPDX",
+            DETECTION_TERMS,
+            Some(Reason::UnparsableExpression),
+        ),
+    ] {
+        let mut component = detection_component(&provider_detection().to_string().into());
+        component["licenses"] = json!([{"expression":expression,"acknowledgement":"concluded"}]);
+        let report = check_detection(&component, &policy(allow, &[]));
+        assert_eq!(
+            report.violations.first().map(|finding| finding.reason),
+            reason
+        );
+        if let Some(finding) = report.violations.first() {
+            assert_eq!(finding.expression.as_deref(), Some(expression));
+            assert!(finding.license_policy_evidence.is_none());
+        }
+    }
+}
+
+fn assert_no_usable_detection(component: &Value) {
+    let report = check_detection(component, &policy(DETECTION_TERMS, &[]));
+    assert_eq!(report.violations.len(), 1);
+    assert_eq!(report.violations[0].reason, Reason::NoLicense);
+    assert!(report.violations[0].expression.is_none());
+    assert!(report.violations[0].license_policy_evidence.is_none());
+}
+
+#[test]
+fn provider_detection_rejects_bad_and_repeated_values() {
+    use serde_json::json;
+    assert_no_usable_detection(&json!({"name":"example"}));
+    for value in [provider_detection(), json!("broken JSON"), json!("[]")] {
+        assert_no_usable_detection(&detection_component(&value));
+    }
+
+    for (key, value) in [
+        ("basis", json!("repository_conclusion")),
+        ("terms", json!(["Apache-2.0"])),
+        ("terms", json!(["Apache-2.0", "Apache-2.0"])),
+        ("terms", json!(["Apache-2.0", "LicenseRef-Custom"])),
+        ("terms", json!(["Apache-2.0", "GPL-2.0"])),
+        ("terms", json!(["Apache-2.0", "BSD-3-Clause+"])),
+        ("terms", json!(["Apache-2.0", "BSD-3-Clause OR MIT"])),
+        (
+            "terms",
+            json!(["Apache-2.0", "Apache-2.0 WITH LLVM-exception"]),
+        ),
+        ("terms", json!(["Apache-2.0", 2])),
+        ("path", json!("/LICENSE")),
+        ("path", json!("../LICENSE")),
+        ("sha256", json!("g".repeat(64))),
+        ("commit_sha", json!("a".repeat(39))),
+        ("commit_sha", json!("A".repeat(40))),
+        ("source_url", json!(null)),
+        (
+            "source_url",
+            json!("https://example.invalid/file?query=value"),
+        ),
+        (
+            "source_url",
+            json!(format!(
+                "https://example.invalid/file?id={}",
+                "b".repeat(40)
+            )),
+        ),
+    ] {
+        let mut evidence = provider_detection();
+        evidence[key] = value;
+        assert_no_usable_detection(&detection_component(&evidence.to_string().into()));
+    }
+    let mut component = detection_component(&provider_detection().to_string().into());
+    let original = component["properties"][0].clone();
+    for duplicate in [
+        original.clone(),
+        json!({"name":DETECTION_PROPERTY,"value":null}),
+    ] {
+        component["properties"] = json!([original, duplicate]);
+        assert_no_usable_detection(&component);
+    }
+}
+
+#[test]
+fn provider_detection_bounds_property_bytes_and_accepts_empty_choices() {
+    let mut raw = provider_detection().to_string();
+    raw.extend(std::iter::repeat_n(' ', 64 * 1024 - raw.len()));
+    let mut component = detection_component(&raw.as_str().into());
+    component["licenses"] = serde_json::json!([]);
+    let report = check_detection(&component, &policy(DETECTION_TERMS, &[]));
+    assert_eq!(report.violations, []);
+
+    raw.push(' ');
+    component["properties"][0]["value"] = raw.into();
+    assert_no_usable_detection(&component);
+}

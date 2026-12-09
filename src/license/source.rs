@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::string;
+use super::{property_values, string};
 
 /// An unambiguous, credential-safe Git source recorded in the input document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -100,13 +100,7 @@ fn unique_repository<'a>(repositories: &BTreeSet<Option<&'a str>>) -> Option<&'a
 
 // Absent properties are distinct from conflicting or non-string values.
 fn unique_property<'a>(value: &'a Value, name: &str) -> Result<Option<&'a str>, ()> {
-    let mut values = value
-        .get("properties")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|p| string(p, "name") == Some(name))
-        .map(|p| string(p, "value"));
+    let mut values = property_values(value, name);
     let Some(first) = values.next() else {
         return Ok(None);
     };

@@ -62,7 +62,8 @@ source text regardless of whether a policy check can interpret it.
 
 | Evidence | Result |
 | --- | --- |
-| Missing licenses | `no_license` finding; human wording is “license not reported” |
+| Missing or empty license choices with qualified provider detections | Every reported SPDX ID must be allowed |
+| Missing or empty license choices without usable detections | `no_license` finding with the human wording “license not reported” |
 | Explicit expression or `license.id` | Evaluate `OR` using any permitted operand, `AND` using all operands, `WITH` using the complete requirement |
 | `license.name` | Try explicit SPDX syntax; otherwise `non_spdx_name` |
 | Unknown/malformed expression or slash-separated text | `unparsable_expression` for expression/id, `non_spdx_name` for a name |
@@ -74,6 +75,36 @@ before joining with `AND`. `(MIT OR Apache-2.0) AND (GPL-3.0-only)` describes th
 check's all-entries rule, not a publisher-supplied expression. Single-entry text
 stays verbatim. `license report` instead preserves separate choices without
 inventing a relationship.
+
+### Qualified Go license detections
+
+When a component has no standard license choices, Scan checks for a single
+`githits:license_policy_evidence` property on that component. The service
+qualifies the exact Go release and its complete pinned primary license file
+before it supplies this property. Scan applies the same SPDX allowlist matcher
+to every reported ID. These detections describe what the provider recognized
+in the file. They can be partial and carry no declaration or conclusion about
+how licenses apply to individual files. Standard CycloneDX license choices
+take precedence whenever present.
+
+The property value is a JSON object encoded as a string, bounded to 64 KiB.
+It requires `basis` equal to `provider_detection`, at least two distinct
+current SPDX IDs in `terms`, a repository-relative `path`, and lowercase
+hexadecimal `commit_sha` (40 characters) and `sha256` (64 characters).
+The optional `source_url` must be a safe HTTP(S) link without credentials,
+whitespace, controls or a fragment. A query is allowed only in the form
+`id=<commit_sha>` for links pinned that way. Scan uses the property as supplied
+by the document and does not fetch the file. An absent, repeated, malformed or
+unsupported property leaves the missing-license finding in place, including
+when this Scan version does not recognize one of the SPDX IDs.
+
+If the policy excludes any reported ID, Scan reports `not_allowed` and applies
+the existing exception rules. Human output lists the detected IDs and highlights
+which are rejected, with the file path, commit and available link for review.
+Schema-1 JSON preserves the basis, reported terms in document order, rejected
+IDs and pinned file details under `license_policy_evidence`. The `expression`
+field joins the whole reported set with ` AND ` for existing report consumers.
+It describes the policy evaluation. The source SBOM is unchanged.
 
 Exceptions require a nonblank reason and exactly one selector:
 

@@ -39,6 +39,89 @@ const COMPLETENESS_WARNING: &str =
     "warning: SBOM has no githits:completeness property; inventory completeness is unknown";
 const PARTIAL_WARNING: &str = "warning: dependency resolution is incomplete";
 
+#[test]
+fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
+    use serde_json::json;
+
+    let commit = "a".repeat(40);
+    let digest = "b".repeat(64);
+    let evidence = json!({
+        "basis": "provider_detection",
+        "terms": ["Apache-2.0", "BSD-3-Clause"],
+        "path": "module/LICENSE",
+        "commit_sha": commit,
+        "sha256": digest,
+    });
+    let bom = json!({
+        "bomFormat": "CycloneDX",
+        "components": [{
+            "bom-ref": "example",
+            "name": "example",
+            "version": "v1.0.0",
+            "purl": "pkg:golang/example.invalid/module@v1.0.0",
+            "properties": [{"name": "githits:license_policy_evidence", "value": evidence.to_string()}],
+        }],
+    });
+    let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
+    let output = evaluate(&bom, policy, &["--json", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["schema_version"], 1);
+    let mut denial = evidence;
+    denial["rejected_ids"] = json!(["BSD-3-Clause"]);
+    assert_eq!(
+        report["violations"],
+        json!([{
+            "bom_ref": "example",
+            "name": "example",
+            "version": "v1.0.0",
+            "purl": "pkg:golang/example.invalid/module@v1.0.0",
+            "expression": "Apache-2.0 AND BSD-3-Clause",
+            "reason": "not_allowed",
+            "license_policy_evidence": denial,
+        }])
+    );
+
+    let output = evaluate(&bom, policy, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    for text in [
+        "example v1.0.0",
+        "Apache-2.0, BSD-3-Clause",
+        "Detected in a license file",
+        "Rejected SPDX IDs: BSD-3-Clause",
+        "module/LICENSE",
+        &commit,
+    ] {
+        assert!(human.contains(text), "missing {text:?} in {human}");
+    }
+    for internal in [
+        "license_policy_evidence",
+        "provider_detection",
+        "rejected_ids",
+        "Source URL:",
+        &digest,
+        "Apache-2.0 AND BSD-3-Clause",
+    ] {
+        assert!(
+            !human.contains(internal),
+            "unexpected {internal:?} in {human}"
+        );
+    }
+
+    let mut standard = bom;
+    standard["components"][0]["licenses"] = json!([{"expression": "BSD-3-Clause"}]);
+    let output = evaluate(&standard, policy, &["--json", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["violations"][0]["expression"], "BSD-3-Clause");
+    assert!(
+        report["violations"][0]
+            .get("license_policy_evidence")
+            .is_none()
+    );
+}
+
 fn assert_coverage_warnings(output: &Output, expected: &[&str]) {
     let diagnostic = stderr(output);
     let actual: Vec<_> = diagnostic
