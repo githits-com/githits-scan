@@ -117,9 +117,10 @@ with ` AND ` for existing report consumers. It describes the policy evaluation.
 When Scan cannot resolve a component's license for policy, it shows the evidence
 that the document supplies for that occurrence. Observed license names and IDs
 from CycloneDX `evidence.licenses` appear separately from evaluated choices.
-`githits:license_information` supplies the explanation and its publisher,
-repository, or provider limitations. Scan displays those messages as supplied
-and leaves license applicability and interpretation with the producer.
+`githits:license_information` supplies the explanation and its limitations.
+Scan labels publisher, repository, provider, contextual and stored-label
+limitations, and displays the supplied messages. License applicability and
+interpretation remain with the producer.
 
 License external references carry readable locations. Scan also retains recorded
 repository files without links and the selected repository revision when the

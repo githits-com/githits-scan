@@ -50,11 +50,16 @@ fn unresolved_license_bom() -> serde_json::Value {
         "limitations": [
             {"code": "capture_incomplete", "source": "publisher", "message": "The publisher capture has no usable declaration."},
             {"code": "unrecognized_terms", "source": "repository", "message": "The README supplies no applicable version choice."},
-            {"code": "relationship_unresolved", "source": "provider", "message": "The detection does not establish a precise release license."}
+            {"code": "relationship_unresolved", "source": "provider", "message": "The detection does not establish a precise release license."},
+            {"code": "context_only", "source": "context", "message": "Older licensing information is available for context."},
+            {"code": "unknown_origin", "source": "stored_label", "message": "The stored label has no recorded origin."}
         ],
     });
     let reference = json!({
         "basis": "repository_file_observed", "scope": "file", "path": "LICENSE", "commit_sha": commit,
+    });
+    let declaration = json!({
+        "basis": "repository_file_observed", "scope": "declaration", "path": "README.md", "commit_sha": commit,
     });
     let repository = json!({
         "commit_sha": commit,
@@ -74,6 +79,8 @@ fn unresolved_license_bom() -> serde_json::Value {
             {"type": "license", "url": url, "comment": reference.to_string()},
             {"type": "license", "url": "https://example.invalid/publisher/license",
              "comment": r#"{"basis":"publisher_reference_unread","scope":"release"}"#},
+            {"type": "license", "url": format!("https://example.invalid/repo/blob/{commit}/README.md"),
+             "comment": declaration.to_string()},
         ],
     }]})
 }
@@ -93,13 +100,14 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
     assert_eq!(details["observed_licenses"], serde_json::json!(["GPL-3.0"]));
     assert_eq!(details["limitations"][1]["code"], "unrecognized_terms");
     assert_eq!(details["limitations"][1]["source"], "repository");
-    assert_eq!(details["locations"].as_array().expect("locations").len(), 3);
+    assert_eq!(details["locations"].as_array().expect("locations").len(), 4);
     assert_eq!(details["locations"][0]["path"], "LICENSE");
     assert_eq!(details["locations"][0]["commit_sha"], "a".repeat(40));
     assert_eq!(details["locations"][1]["kind"], "publisher_reference");
-    assert_eq!(details["locations"][2]["path"], "internal/LICENSE");
-    assert_eq!(details["locations"][2]["detected_license"], "BSD-3-Clause");
-    assert!(details["locations"][2].get("url").is_none());
+    assert_eq!(details["locations"][2]["kind"], "repository_declaration");
+    assert_eq!(details["locations"][3]["path"], "internal/LICENSE");
+    assert_eq!(details["locations"][3]["detected_license"], "BSD-3-Clause");
+    assert!(details["locations"][3].get("url").is_none());
 
     let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
     assert_eq!(output.status.code(), Some(1));
@@ -110,12 +118,15 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
         "Publisher: The publisher capture has no usable declaration.",
         "Repository: The README supplies no applicable version choice.",
         "Provider: The detection does not establish a precise release license.",
+        "License context: Older licensing information is available for context.",
+        "Stored license label: The stored label has no recorded origin.",
         "Repository file: LICENSE at commit",
         &format!(
             "https://example.invalid/repo/blob/{}/LICENSE",
             "a".repeat(40)
         ),
         "Publisher license reference (unread): https://example.invalid/publisher/license",
+        "Repository declaration evidence: README.md at commit",
         "internal/LICENSE at commit",
         "Reported file term: BSD-3-Clause",
     ] {
