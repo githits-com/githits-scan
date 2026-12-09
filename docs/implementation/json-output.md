@@ -103,7 +103,8 @@ are preserved. A saved analysis is a separate format with
 `format: githits-scan-analysis`, archive schema 2, and producer report version 3 or 4. Raw version 4 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
-Version 4 fix guidance preserves each recommendation's `causes`. A cause carries
+Version 3 recommendations carry `blockers`. Version 4 recommendations carry
+`causes`. A cause carries
 `kind`, `operation`, `reason`, `witness` with its diagnostic data, and `next_action`.
 Each remediation-level `path_explanations` row carries `findings`, the candidate
 `changes` with coordinate, target version and paths, its `state`, and `causes`.
