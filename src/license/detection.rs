@@ -80,6 +80,7 @@ pub(super) fn evaluate(component: &Value, policy: &Policy) -> Result<Option<Dete
 fn read(component: &Value) -> Option<ProviderDetection> {
     let mut properties = property_values(component, "githits:license_policy_evidence");
     let text = properties.next().flatten()?;
+    // Serde also accepts positional arrays for structs; this property requires an object.
     if properties.next().is_some()
         || text.len() > MAX_PROPERTY_BYTES
         || !text.trim_start().starts_with('{')

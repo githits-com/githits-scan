@@ -39,6 +39,19 @@ const COMPLETENESS_WARNING: &str =
     "warning: SBOM has no githits:completeness property; inventory completeness is unknown";
 const PARTIAL_WARNING: &str = "warning: dependency resolution is incomplete";
 
+fn provider_detection_bom(evidence: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "bomFormat": "CycloneDX",
+        "components": [{
+            "bom-ref": "example",
+            "name": "example",
+            "version": "v1.0.0",
+            "purl": "pkg:golang/example.invalid/module@v1.0.0",
+            "properties": [{"name": "githits:license_policy_evidence", "value": evidence.to_string()}],
+        }],
+    })
+}
+
 #[test]
 fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     use serde_json::json;
@@ -52,16 +65,7 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
         "commit_sha": commit,
         "sha256": digest,
     });
-    let bom = json!({
-        "bomFormat": "CycloneDX",
-        "components": [{
-            "bom-ref": "example",
-            "name": "example",
-            "version": "v1.0.0",
-            "purl": "pkg:golang/example.invalid/module@v1.0.0",
-            "properties": [{"name": "githits:license_policy_evidence", "value": evidence.to_string()}],
-        }],
-    });
+    let bom = provider_detection_bom(&evidence);
     let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
     let output = evaluate(&bom, policy, &["--json", "--quiet"]);
     assert_eq!(output.status.code(), Some(1));
@@ -88,7 +92,7 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     for text in [
         "example v1.0.0",
         "Apache-2.0, BSD-3-Clause",
-        "Detected in a license file",
+        "not allowed (detected in a license file)",
         "Rejected SPDX IDs: BSD-3-Clause",
         "module/LICENSE",
         &commit,
@@ -120,6 +124,43 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
             .get("license_policy_evidence")
             .is_none()
     );
+}
+
+#[test]
+fn license_check_offline_shows_the_detection_link_and_expands_long_term_lists() {
+    let commit = "a".repeat(40);
+    let url = format!("https://example.invalid/repo/tree/LICENSE?id={commit}");
+    let terms = [
+        "Apache-2.0",
+        "BSD-3-Clause",
+        "GPL-3.0-only",
+        "LGPL-3.0-only",
+        "CC-BY-NC-SA-4.0",
+        "BSD-4-Clause",
+    ];
+    let bom = provider_detection_bom(&serde_json::json!({
+        "basis": "provider_detection",
+        "terms": terms,
+        "path": "LICENSE",
+        "commit_sha": commit,
+        "sha256": "b".repeat(64),
+        "source_url": url,
+    }));
+    let policy = "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n";
+    let output = evaluate(&bom, policy, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    for (prefix, value) in [
+        ("Detected SPDX IDs", terms.join(", ")),
+        ("Rejected SPDX IDs", terms[1..].join(", ")),
+        ("Source URL", url),
+    ] {
+        let line = format!("  {prefix}: {value}");
+        assert!(
+            human.lines().any(|actual| actual == line),
+            "missing {line:?} in {human}"
+        );
+    }
 }
 
 fn assert_coverage_warnings(output: &Output, expected: &[&str]) {

@@ -642,7 +642,7 @@ fn write_violation(
     let denial = violation.license_policy_evidence.as_ref();
     let reason = denial.map_or_else(
         || violation.reason.describe(),
-        |_| "Detected in a license file",
+        |_| "not allowed (detected in a license file)",
     );
     writeln!(
         out,
@@ -659,7 +659,7 @@ fn write_violation(
             .as_ref()
             .is_some_and(|(_, value)| value.shortened);
     if let Some(denial) = denial {
-        shortened |= write_detection(denial, out)?;
+        shortened |= write_detection(denial, text.shortened, out)?;
     } else if text.shortened {
         display::field(
             out,
@@ -673,19 +673,29 @@ fn write_violation(
 
 fn write_detection(
     denial: &license::DetectionDenial,
+    terms_shortened: bool,
     out: &mut dyn Write,
 ) -> std::io::Result<bool> {
     let source = &denial.detection;
-    let mut shortened = display::field(
+    let mut shortened = false;
+    if terms_shortened {
+        shortened |= display::field(
+            out,
+            "  Detected SPDX IDs: ",
+            &source.terms.join(", "),
+            false,
+        )?;
+    }
+    shortened |= display::field(
         out,
-        "    Rejected SPDX IDs: ",
+        "  Rejected SPDX IDs: ",
         &denial.rejected_ids.join(", "),
         false,
     )?;
-    shortened |= display::field(out, "    License file: ", &source.path, false)?;
-    shortened |= display::field(out, "    At commit: ", &source.commit_sha, false)?;
+    shortened |= display::field(out, "  License file: ", &source.path, false)?;
+    shortened |= display::field(out, "  At commit: ", &source.commit_sha, false)?;
     if let Some(url) = &source.source_url {
-        shortened |= display::field(out, "    Source URL: ", url, false)?;
+        shortened |= display::field(out, "  Source URL: ", url, false)?;
     }
     Ok(shortened)
 }
