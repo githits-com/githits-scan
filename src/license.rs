@@ -157,7 +157,7 @@ pub enum PolicyError {
 pub enum Reason {
     /// Valid license evidence includes a requirement the policy disallows.
     NotAllowed,
-    /// The component carries no usable license evidence.
+    /// The component carries no license evidence usable for an allowlist verdict.
     NoLicense,
     /// The evidence is a free-text name that is not an SPDX expression.
     NonSpdxName,

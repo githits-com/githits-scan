@@ -181,6 +181,27 @@ fn license_check_offline_keeps_only_usable_optional_details() {
 }
 
 #[test]
+fn license_check_offline_shows_a_file_term_even_when_only_its_link_survives() {
+    use serde_json::json;
+
+    let bom = json!({"bomFormat":"CycloneDX","components":[{
+        "name": "example",
+        "externalReferences": [{
+            "type":"license", "url":"https://example.invalid/license",
+            "comment":r#"{"basis":"repository_file_observed","path":null,"detected_license":"MIT"}"#,
+        }],
+    }]});
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    assert!(
+        human.contains(
+            "Repository file: https://example.invalid/license\n    Reported file term: MIT"
+        )
+    );
+}
+
+#[test]
 fn license_check_offline_bounds_unresolved_human_previews() {
     use serde_json::json;
 

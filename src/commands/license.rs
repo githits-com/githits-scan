@@ -697,6 +697,8 @@ fn write_unresolved_license_evidence(
             "publisher" => "  Publisher: ",
             "repository" => "  Repository: ",
             "provider" => "  Provider: ",
+            "context" => "  License context: ",
+            "stored_label" => "  Stored license label: ",
             _ => "  Limitation: ",
         };
         shortened |= display::field(out, label, &limitation.message, true)?;
@@ -715,30 +717,27 @@ fn write_license_location(
 
     let label = match location.kind {
         LicenseLocationKind::RepositoryFile => "  Repository file: ",
-        LicenseLocationKind::RepositoryDeclaration => "  Repository declaration: ",
+        LicenseLocationKind::RepositoryDeclaration => "  Repository declaration evidence: ",
         LicenseLocationKind::RepositoryAttribution => "  Repository license attribution: ",
         LicenseLocationKind::RepositoryInspection => "  Repository inspection: ",
         LicenseLocationKind::PublisherReference => "  Publisher license reference (unread): ",
         LicenseLocationKind::LicenseReference => "  License reference: ",
     };
     let text = match (location.path.as_deref(), location.commit_sha.as_deref()) {
-        (Some(path), Some(commit)) => format!("{path} at commit {commit}"),
-        (Some(path), None) => path.to_owned(),
-        (None, Some(commit)) => format!("commit {commit}"),
-        (None, None) => {
-            return display::field(
-                out,
-                label,
-                location.url.as_deref().unwrap_or_default(),
-                false,
-            );
-        }
+        (Some(path), Some(commit)) => Some(format!("{path} at commit {commit}")),
+        (Some(path), None) => Some(path.to_owned()),
+        (None, Some(commit)) => Some(format!("commit {commit}")),
+        (None, None) => None,
     };
-    let mut shortened = display::field(out, label, &text, false)?;
+    let value = text
+        .as_deref()
+        .or(location.url.as_deref())
+        .unwrap_or_default();
+    let mut shortened = display::field(out, label, value, false)?;
     if let Some(term) = &location.detected_license {
         shortened |= display::field(out, "    Reported file term: ", term, false)?;
     }
-    if let Some(url) = &location.url {
+    if let Some(url) = location.url.as_deref().filter(|_| text.is_some()) {
         shortened |= display::field(out, "    Source URL: ", url, false)?;
     }
     Ok(shortened)
