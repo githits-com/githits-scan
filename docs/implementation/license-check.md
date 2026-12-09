@@ -80,17 +80,20 @@ inventing a relationship.
 
 When a component has no standard license choices, Scan checks for a single
 `githits:license_policy_evidence` property on that component. Scan uses the same
-property shape and allowlist matcher for every ecosystem. The service owns
-qualification of the exact release and its pinned primary license file. It
-currently emits this property for qualifying Go releases. These detections
-describe what the provider recognized in the file, and recognition can be
-partial. Declared and concluded licenses retain their own CycloneDX choices,
-which take precedence whenever present.
+property shape and allowlist matcher for every ecosystem that supplies this
+evidence. The service owns qualification of the exact release and its complete
+pinned primary license file. Go is the first ecosystem for which it emits the
+property. The detection basis records only what the provider recognized in the
+file, and recognition can be partial. Scan applies the check to the reported
+term set as a whole. Standard CycloneDX license choices carry declarations and
+conclusions and take precedence whenever present.
 
 The property value is a JSON object encoded as a string, bounded to 64 KiB.
 It requires `basis` equal to `provider_detection`, at least two distinct
 current SPDX IDs in `terms`, a repository-relative `path`, and lowercase
 hexadecimal `commit_sha` (40 characters) and `sha256` (64 characters).
+These fields describe one Git-pinned file. Evidence based solely on a published
+archive or spanning multiple files needs an extension to the shared contract.
 The optional `source_url` must be a safe HTTP(S) link without credentials,
 whitespace, controls or a fragment. A query is allowed only in the form
 `id=<commit_sha>` for links pinned that way. Scan uses the property as supplied
