@@ -109,7 +109,31 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
     assert_eq!(details["locations"][3]["detected_license"], "BSD-3-Clause");
     assert!(details["locations"][3].get("url").is_none());
 
-    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    let summary = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    assert_eq!(summary.status.code(), Some(1));
+    let human = stdout(&summary);
+    for phrase in [
+        "Observed license terms: GPL-3.0",
+        "Repository: The README supplies no applicable version choice.",
+        &format!(
+            "Repository declaration evidence: https://example.invalid/repo/blob/{}/README.md",
+            "a".repeat(40)
+        ),
+        "Use --details for all reported locations and limitations.",
+    ] {
+        assert!(human.contains(phrase), "missing {phrase:?} in {human}");
+    }
+    assert_eq!(human.matches("https://").count(), 1);
+    for phrase in [
+        "Publisher:",
+        "Provider:",
+        "License files were inspected",
+        "Repository file:",
+    ] {
+        assert!(!human.contains(phrase), "unexpected {phrase:?} in {human}");
+    }
+
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet", "--details"]);
     assert_eq!(output.status.code(), Some(1));
     let human = stdout(&output);
     for phrase in [
@@ -139,6 +163,69 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
         "not allowed",
     ] {
         assert!(!human.contains(phrase), "unexpected {phrase:?} in {human}");
+    }
+}
+
+#[test]
+fn license_check_offline_summary_pairs_publisher_reason_with_its_reference() {
+    use serde_json::json;
+
+    let mut bom = unresolved_license_bom();
+    bom["components"][0]["properties"][0]["value"] = json!({
+        "limitations": [{
+            "source": "publisher", "code": "reference_unread", "message": "The publisher link was not inspected."
+        }],
+    }).to_string().into();
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    assert!(human.contains("Publisher: The publisher link was not inspected."));
+    assert!(human.contains(
+        "Publisher license reference (unread): https://example.invalid/publisher/license"
+    ));
+    assert!(!human.contains("Repository file:"));
+}
+
+#[test]
+fn license_check_offline_summary_keeps_both_no_file_inspection_outcomes() {
+    use serde_json::json;
+
+    let selection =
+        "The completed filename selection found no matching license files in its supported scope.";
+    for provider in [
+        "The license provider returned not found.",
+        "The license evidence was unavailable from the provider.",
+    ] {
+        let bom = json!({"bomFormat":"CycloneDX","components":[{
+            "name": "example",
+            "properties": [
+                {"name":"githits:repository_source_license_evidence", "value": json!({
+                    "commit_sha":"a".repeat(40), "files":[], "repository_url":"https://example.invalid/repo"
+                }).to_string()},
+                {"name":"githits:license_information", "value": json!({
+                    "explanation":"No release license expression has been established.",
+                    "limitations":[
+                        {"source":"publisher", "code":"capture_incomplete", "message":"Publisher capture is incomplete."},
+                        {"source":"repository", "code":"no_matching_license_files", "message":selection},
+                        {"source":"provider", "code":"inspection_unavailable", "message":provider},
+                    ],
+                }).to_string()},
+            ],
+        }]});
+        let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+        assert_eq!(output.status.code(), Some(1));
+        let human = stdout(&output);
+        assert!(
+            human
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(selection)
+        );
+        assert!(human.contains(&format!("Provider: {provider}")));
+        assert!(human.contains(&format!("Repository inspection: commit {}", "a".repeat(40))));
+        assert!(human.contains("Source URL: https://example.invalid/repo"));
+        assert!(!human.contains("Publisher capture is incomplete."));
     }
 }
 

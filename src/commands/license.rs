@@ -56,7 +56,7 @@ pub struct Request<'a> {
     pub exclude: &'a [String],
     /// Emit JSON instead of the human report.
     pub json: bool,
-    /// Include violation component references and package URLs.
+    /// Include component identities and full unresolved license evidence.
     pub details: bool,
     /// Suppress progress and success diagnostics.
     pub quiet: bool,
@@ -340,7 +340,7 @@ fn write_human(
     let mut shortened = completeness.is_some_and(|v| v.shortened);
     if !report.violations.is_empty() {
         writeln!(out)?;
-        shortened |= write_violations(report, occurrences, out, palette)?;
+        shortened |= write_violations(report, occurrences, out, palette, details)?;
     }
     if !report.unresolved.is_empty() {
         writeln!(out)?;
@@ -349,6 +349,15 @@ fn write_human(
     shortened |= write_exceptions(report, out, palette)?;
     if details {
         shortened |= write_component_details(report, occurrences, out)?;
+    } else if report
+        .violations
+        .iter()
+        .any(|violation| violation.unresolved_license_evidence.is_some())
+    {
+        writeln!(
+            out,
+            "\nUse --details for all reported locations and limitations."
+        )?;
     }
     if shortened {
         writeln!(out, "\nAbbreviated evidence; use --json for full values.")?;
@@ -518,6 +527,7 @@ fn write_violations(
     occurrences: &occurrences::Occurrences,
     out: &mut dyn Write,
     palette: Palette,
+    details: bool,
 ) -> std::io::Result<bool> {
     let package_width = report
         .violations
@@ -559,6 +569,7 @@ fn write_violations(
             license_width,
             out,
             palette,
+            details,
         )?;
     }
 
@@ -572,6 +583,7 @@ fn write_violation_group(
     license_width: usize,
     out: &mut dyn Write,
     palette: Palette,
+    details: bool,
 ) -> std::io::Result<bool> {
     let mut shortened = false;
     let base = group[0].purl.as_deref().map(display::purl_base);
@@ -596,6 +608,9 @@ fn write_violation_group(
             out,
             palette,
         )?;
+        if let Some(evidence) = &violation.unresolved_license_evidence {
+            shortened |= write_unresolved_license_evidence(evidence, out, details)?;
+        }
         shortened |= occurrences.continuation(&violation.bom_ref, true, "  ", out)?;
         if remaining > 1 && context.is_some() {
             shortened |= occurrences.inputs(&violation.bom_ref, "  ", out)?;
@@ -657,14 +672,14 @@ fn write_violation(
         palette.warning(reason)
     )?;
     display::continuation(out, &id)?;
-    let mut shortened = id.text.shortened
+    let shortened = id.text.shortened
         || text.shortened
         || id
             .continuation
             .as_ref()
             .is_some_and(|(_, value)| value.shortened);
     if let Some(denial) = denial {
-        shortened |= write_policy_evidence(denial, text.shortened, out)?;
+        return Ok(shortened | write_policy_evidence(denial, text.shortened, out)?);
     } else if text.shortened {
         display::field(
             out,
@@ -673,15 +688,13 @@ fn write_violation(
             violation.reason == license::Reason::NonSpdxName,
         )?;
     }
-    if let Some(evidence) = unresolved {
-        shortened |= write_unresolved_license_evidence(evidence, out)?;
-    }
     Ok(shortened)
 }
 
 fn write_unresolved_license_evidence(
     evidence: &license::UnresolvedLicenseEvidence,
     out: &mut dyn Write,
+    details: bool,
 ) -> std::io::Result<bool> {
     let mut shortened = display::field(
         out,
@@ -689,29 +702,98 @@ fn write_unresolved_license_evidence(
         &evidence.observed_licenses.join(", "),
         false,
     )?;
+    if !details {
+        return Ok(shortened | write_unresolved_license_summary(evidence, out)?);
+    }
     if let Some(explanation) = &evidence.explanation {
         shortened |= display::field(out, "  License evidence: ", explanation, true)?;
     }
     for limitation in &evidence.limitations {
-        let label = match limitation.source.as_str() {
-            "publisher" => "  Publisher: ",
-            "repository" => "  Repository: ",
-            "provider" => "  Provider: ",
-            "context" => "  License context: ",
-            "stored_label" => "  Stored license label: ",
-            _ => "  Limitation: ",
-        };
-        shortened |= display::field(out, label, &limitation.message, true)?;
+        shortened |= write_license_limitation(limitation, out)?;
     }
     for location in &evidence.locations {
-        shortened |= write_license_location(location, out)?;
+        shortened |= write_license_location(location, out, false)?;
     }
     Ok(shortened)
+}
+
+fn write_unresolved_license_summary(
+    evidence: &license::UnresolvedLicenseEvidence,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
+    use license::LicenseLocationKind;
+
+    let limitation =
+        evidence
+            .limitations
+            .iter()
+            .min_by_key(|limitation| match limitation.source.as_str() {
+                "repository" => 0,
+                "publisher" => 1,
+                "provider" => 2,
+                _ => 3,
+            });
+    let source = limitation.map(|limitation| limitation.source.as_str());
+    let location = evidence
+        .locations
+        .iter()
+        .min_by_key(|location| match (source, location.kind) {
+            (Some("repository"), LicenseLocationKind::RepositoryDeclaration)
+            | (Some("publisher"), LicenseLocationKind::PublisherReference) => 0,
+            (
+                Some("repository"),
+                LicenseLocationKind::RepositoryFile
+                | LicenseLocationKind::RepositoryAttribution
+                | LicenseLocationKind::RepositoryInspection,
+            ) => 1,
+            _ => 2,
+        });
+    let mut shortened = if let Some(limitation) = limitation {
+        write_license_limitation(limitation, out)?
+    } else {
+        display::field(
+            out,
+            "  License evidence: ",
+            evidence.explanation.as_deref().unwrap_or_default(),
+            true,
+        )?
+    };
+    if source == Some("repository")
+        && location
+            .is_some_and(|location| location.kind == LicenseLocationKind::RepositoryInspection)
+        && let Some(provider) = evidence
+            .limitations
+            .iter()
+            .find(|limitation| limitation.source == "provider")
+    {
+        // A completed file selection and the provider response are separate observations.
+        shortened |= write_license_limitation(provider, out)?;
+    }
+    if let Some(location) = location {
+        shortened |= write_license_location(location, out, true)?;
+    }
+    Ok(shortened)
+}
+
+fn write_license_limitation(
+    limitation: &license::LicenseLimitation,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
+    let label = match limitation.source.as_str() {
+        "publisher" => "  Publisher: ",
+        "repository" => "  Repository: ",
+        "provider" => "  Provider: ",
+        "context" => "  License context: ",
+        "stored_label" => "  Stored license label: ",
+        _ => "  Limitation: ",
+    };
+    display::field(out, label, &limitation.message, true)
 }
 
 fn write_license_location(
     location: &license::LicenseEvidenceLocation,
     out: &mut dyn Write,
+    compact: bool,
 ) -> std::io::Result<bool> {
     use license::LicenseLocationKind;
 
@@ -723,21 +805,26 @@ fn write_license_location(
         LicenseLocationKind::PublisherReference => "  Publisher license reference (unread): ",
         LicenseLocationKind::LicenseReference => "  License reference: ",
     };
+    let prefer_link = compact && location.kind != LicenseLocationKind::RepositoryInspection;
     let text = match (location.path.as_deref(), location.commit_sha.as_deref()) {
         (Some(path), Some(commit)) => Some(format!("{path} at commit {commit}")),
         (Some(path), None) => Some(path.to_owned()),
         (None, Some(commit)) => Some(format!("commit {commit}")),
         (None, None) => None,
     };
-    let value = text
-        .as_deref()
-        .or(location.url.as_deref())
-        .unwrap_or_default();
+    let url = location.url.as_deref();
+    let use_inline_link = (prefer_link || text.is_none()) && url.is_some();
+    let value = if use_inline_link {
+        url
+    } else {
+        text.as_deref()
+    }
+    .unwrap_or_default();
     let mut shortened = display::field(out, label, value, false)?;
     if let Some(term) = &location.detected_license {
         shortened |= display::field(out, "    Reported file term: ", term, false)?;
     }
-    if let Some(url) = location.url.as_deref().filter(|_| text.is_some()) {
+    if let Some(url) = url.filter(|_| !use_inline_link) {
         shortened |= display::field(out, "    Source URL: ", url, false)?;
     }
     Ok(shortened)

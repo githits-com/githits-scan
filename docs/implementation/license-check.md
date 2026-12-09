@@ -122,6 +122,14 @@ Scan labels publisher, repository, provider, contextual and stored-label
 limitations, and displays the supplied messages. License applicability and
 interpretation remain with the producer.
 
+The default view shows the observed terms, a supplied reason, and one location.
+It prioritizes the repository reason, followed by publisher, provider and other
+limitations. A pinned declaration reference takes priority for a repository
+reason, and a publisher reference takes priority for a publisher reason. When
+a repository selection found no files, the default also shows the provider's
+separate response if available. Use `--details` to see every retained limitation
+and location.
+
 License external references carry readable locations. Scan also retains recorded
 repository files without links and the selected repository revision when the
 capture contains no files. The structured path and commit identify a shared
@@ -239,7 +247,7 @@ Progress goes to stderr; JSON suppresses progress while generated runs retain th
 final upload summary on stderr. Offline mode still announces
 “checking licenses...” for human output and never constructs an HTTP client.
 
-`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` adds violation component references and package URLs; JSON always retains these fields.
+`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` includes component identities and full unresolved evidence. JSON always retains these fields.
 
 ## Verification
 
