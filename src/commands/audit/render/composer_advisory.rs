@@ -66,7 +66,7 @@ fn covered_by_proposal(view: &View, path: &str, candidate: &Candidate) -> bool {
         return false;
     };
     data.recommendations.iter().any(|record| {
-        let ([change], [blocker]) = (record.changes.as_slice(), record.blockers.as_slice()) else {
+        let ([change], [blocker]) = (record.changes.as_slice(), record.blockers()) else {
             return false;
         };
         !record.project_conflicts()

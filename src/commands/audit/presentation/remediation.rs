@@ -793,7 +793,7 @@ fn edit_instruction(b: &Blocker) -> Option<(String, String)> {
 }
 fn constraints(record: &Record, detail: ReasonDetail) -> Vec<Constraint> {
     let mut groups: Vec<Constraint> = Vec::new();
-    for b in &record.blockers {
+    for b in record.blockers() {
         let excludes_target = matches!(
             b.reason.as_str(),
             "third_party_request_excludes_target" | "required_request_excludes_target"
@@ -931,7 +931,7 @@ fn target_checks(r: &Record) -> impl Iterator<Item = (&'static str, &str)> {
         .filter(move |(label, value, normal)| {
             !r.changes.is_empty()
                 && value != normal
-                && !(*label == "requirements" && *value == "blocked" && !r.blockers.is_empty())
+                && !(*label == "requirements" && *value == "blocked" && !r.blockers().is_empty())
         })
         .map(|(label, value, _)| (label, value))
 }
@@ -1179,8 +1179,7 @@ fn upgrade_evidence(r: &Record, planning_known: bool) -> bool {
 }
 
 fn clear_project_edit(r: &Record, constraints: &[Constraint]) -> bool {
-    let ([change], [blocker], [constraint]) =
-        (r.changes.as_slice(), r.blockers.as_slice(), constraints)
+    let ([change], [blocker], [constraint]) = (r.changes.as_slice(), r.blockers(), constraints)
     else {
         return false;
     };

@@ -398,6 +398,12 @@ fn audit_go_remediation_v4_replays_exact_scoped_stop_and_competing_fixes() {
     let scope = &facts["remediation"]["scope_causes"][0];
     assert_eq!(scope["findings"][0]["advisory"], "GO-EXAMPLE-NET");
     assert_eq!(scope["cause"]["witness"]["eligible"], 28);
+    let record = &facts["remediation"]["recommendations"][0];
+    assert!(record.get("blockers").is_none());
+    assert_eq!(
+        record["causes"],
+        report["remediation"]["recommendations"][0]["causes"]
+    );
 }
 
 #[test]
@@ -625,6 +631,24 @@ fn audit_go_remediation_shared_directive_appears_once_in_v3_and_v4() {
         assert_eq!(
             record["changes"][0]["reasons"][1]["code"],
             "go_directive_required"
+        );
+        if saved.get("producer_report").is_some() {
+            assert_eq!(record["blockers"], json!([]));
+        }
+    }
+}
+
+#[test]
+fn audit_go_remediation_keeps_a_distinct_verified_directive_visible() {
+    let mut report = report_v4();
+    let mut verification = shared_go_verification();
+    verification["scopes"][0]["edits"][0]["proposed"] = "1.26.1".into();
+    report["remediation"]["recommendations"][0]["project_verification"] = verification;
+    for text in human_reports(&report) {
+        assert!(text.contains("and set go 1.26.0"), "{text}");
+        assert!(
+            text.contains("the go setting in services/api/go.mod from 1.22.0 to 1.26.1"),
+            "{text}"
         );
     }
 }

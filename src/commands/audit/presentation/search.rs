@@ -201,7 +201,7 @@ fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String>
 
 fn identifies_blocker(record: &Record, request: &Request) -> bool {
     request.dependency_name.is_some()
-        && record.blockers.iter().any(|blocker| {
+        && record.blockers().iter().any(|blocker| {
             blocker.owner.name == request.owner.name
                 && blocker.owner.version == request.owner.version
                 && blocker.path == request.path

@@ -193,7 +193,8 @@ pub(in crate::commands::audit) struct Record {
     pub changes: Vec<Change>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_verification: Option<wire::project_verification::Verification>,
-    pub blockers: Vec<wire::Blocker>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blockers: Option<Vec<wire::Blocker>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub causes: Option<Vec<wire::decisions::Cause>>,
     pub checks: wire::Checks,
@@ -243,6 +244,11 @@ pub(in crate::commands::audit) struct Change {
 }
 
 impl Record {
+    /// The legacy requirements blockers available to the human renderer.
+    pub(in crate::commands::audit) fn blockers(&self) -> &[wire::Blocker] {
+        self.blockers.as_deref().unwrap_or_default()
+    }
+
     /// Whether project replay proved a conflict for this recommendation.
     pub(in crate::commands::audit) fn project_conflicts(&self) -> bool {
         self.project_verification
@@ -276,7 +282,7 @@ impl Record {
                 })
                 .collect(),
             project_verification: r.project_verification.clone(),
-            blockers: r.blockers.clone().unwrap_or_default(),
+            blockers: r.blockers.clone(),
             causes: r.causes.clone(),
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
