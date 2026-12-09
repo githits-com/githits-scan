@@ -39,10 +39,13 @@ come from the catalog. Arrays retain discovery's deterministic path order.
 `schema_version`, numeric `components` and `local_packages`, optional
 `completeness` (service inventory code, independent of license coverage), plus:
 
-- `violations`: `{bom_ref, name, version, purl, expression, reason, source?}`.
+- `violations`: `{bom_ref, name, version, purl, expression, reason, source?, license_policy_evidence?}`.
   Optional `source: {git, rev?}` retains safe, unambiguous recorded Git identity. Version,
   PURL and expression may be null. Reasons are the policy evaluator's identifiers
   (`no_license`, `non_spdx_name`, `unparsable_expression`, `not_allowed`).
+  A denial based on qualified terms includes `license_policy_evidence` with a
+  descriptive `basis`, `terms`, `rejected_ids` and `references: [{label, url?}]`.
+  `expression` joins all reported terms with ` AND ` to describe the allowlist check.
 - `exceptions_applied`: `{purl, reason, components: [package label]}` or
   `{name, git, rev?, reason, components: [package label]}`. These are exceptions,
   never fabricated license declarations.

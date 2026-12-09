@@ -1,12 +1,13 @@
 //! License policy evaluation over a CycloneDX document.
 //!
 //! Pure: a document's bytes and a [`Policy`] in, a [`Report`] out. Every
-//! component's license evidence is evaluated as an SPDX expression against
+//! component's standard license choices are evaluated as SPDX expressions against
 //! the allow list: `OR` passes if any operand is allowed, `AND` needs every
 //! operand, `WITH` needs the full `<id> WITH <exception>` string to be
 //! allowed. Only explicit SPDX identifiers and upper-/lower-case operators
 //! are interpreted; names and slash-separated text are never guessed. Formal
-//! GNU postfix-plus notation is canonicalized. Missing or unrecognized evidence
+//! GNU postfix-plus notation is canonicalized. When there are no standard choices,
+//! each qualified license term must be allowed. Missing or unrecognized evidence
 //! is a violation. Exceptions select a versionless package URL or exact named Git source.
 //! Project-root and local-source markers exclude their own node, not descendants.
 //! A local source marker describes location, not proof of first-party ownership.
@@ -18,7 +19,9 @@ use thiserror::Error;
 
 use crate::config::{Exception, Licenses};
 
+mod policy_evidence;
 mod source;
+pub use policy_evidence::{EvidenceReference, PolicyEvidence, PolicyEvidenceDenial};
 pub use source::GitSource;
 
 /// The allow list and exceptions from the configuration, ready to evaluate.
@@ -148,9 +151,9 @@ pub enum PolicyError {
 /// Why a component violates the policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// The expression parsed but the allow list does not satisfy it.
+    /// Valid license evidence includes a requirement the policy disallows.
     NotAllowed,
-    /// The component carries no license evidence at all.
+    /// The component carries no usable license evidence.
     NoLicense,
     /// The evidence is a free-text name that is not an SPDX expression.
     NonSpdxName,
@@ -195,10 +198,11 @@ pub struct Violation {
     pub purl: Option<String>,
     /// Recorded Git source, when safe and unambiguous; never license evidence.
     pub source: Option<GitSource>,
-    /// The license evidence as written: one entry stays verbatim; several
-    /// entries are parenthesized and joined with ` AND ` as a derived
-    /// conjunction, not a publisher expression. `None` when there is none.
+    /// The original single license choice, a derived conjunction of multiple
+    /// choices or reported terms, or `None` without usable evidence.
     pub expression: Option<String>,
+    /// Reported terms, their source locations and the IDs the policy rejected.
+    pub license_policy_evidence: Option<PolicyEvidenceDenial>,
     /// Why it is a violation.
     pub reason: Reason,
 }
@@ -328,7 +332,7 @@ fn check_component(
         return;
     }
     report.components += 1;
-    let Some(reason) = evaluate(component, policy) else {
+    let Some(failure) = evaluate(component, policy) else {
         return;
     };
     let purl = string(component, "purl");
@@ -337,13 +341,22 @@ fn check_component(
         record_exception(applied, exception, component);
         return;
     }
+    let (reason, expression, license_policy_evidence) = match failure {
+        Failure::Standard(reason) => (reason, evidence(component), None),
+        Failure::PolicyEvidence(denial) => (
+            Reason::NotAllowed,
+            Some(denial.evidence.terms.join(" AND ")),
+            Some(denial),
+        ),
+    };
     report.violations.push(Violation {
         bom_ref: string(component, "bom-ref").unwrap_or_default().to_owned(),
         name: string(component, "name").unwrap_or_default().to_owned(),
         version: string(component, "version").map(str::to_owned),
         purl: purl.map(str::to_owned),
         source,
-        expression: evidence(component),
+        expression,
+        license_policy_evidence,
         reason,
     });
 }
@@ -415,18 +428,26 @@ fn is_license_entry(entry: &Value) -> bool {
         })
 }
 
+enum Failure {
+    Standard(Reason),
+    PolicyEvidence(PolicyEvidenceDenial),
+}
+
 /// `None` when the component satisfies the policy, otherwise why not.
-fn evaluate(component: &Value, policy: &Policy) -> Option<Reason> {
+fn evaluate(component: &Value, policy: &Policy) -> Option<Failure> {
     let entries: Vec<(&str, bool)> = license_entries(component);
     if entries.is_empty() {
-        return Some(Reason::NoLicense);
+        return match policy_evidence::evaluate(component, policy) {
+            Ok(denial) => denial.map(Failure::PolicyEvidence),
+            Err(()) => Some(Failure::Standard(Reason::NoLicense)),
+        };
     }
     for (text, is_name) in entries {
         let Ok(expression) = parse(text) else {
-            return Some(parse_failure(is_name));
+            return Some(Failure::Standard(parse_failure(is_name)));
         };
         if !expression.evaluate(|requirement| policy.allows(requirement)) {
-            return Some(Reason::NotAllowed);
+            return Some(Failure::Standard(Reason::NotAllowed));
         }
     }
     None
@@ -530,12 +551,19 @@ fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 
 /// A named entry of a CycloneDX `properties` array.
 fn property<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
+    property_values(value, name).next().flatten()
+}
+
+// Keep non-string values in the iterator so callers can distinguish a malformed
+// property from an absent one, including when a second occurrence is malformed.
+fn property_values<'a>(value: &'a Value, name: &str) -> impl Iterator<Item = Option<&'a str>> {
     value
-        .get("properties")?
-        .as_array()?
-        .iter()
-        .find(|property| string(property, "name") == Some(name))
-        .and_then(|property| string(property, "value"))
+        .get("properties")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(move |property| string(property, "name") == Some(name))
+        .map(|property| string(property, "value"))
 }
 
 /// A package URL without its `@version`, keeping qualifiers and subpath out

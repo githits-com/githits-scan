@@ -62,7 +62,8 @@ source text regardless of whether a policy check can interpret it.
 
 | Evidence | Result |
 | --- | --- |
-| Missing licenses | `no_license` finding; human wording is “license not reported” |
+| Missing or empty license choices with qualified license terms | Every reported SPDX ID must be allowed |
+| Missing or empty license choices without usable qualified terms | `no_license` finding with the human wording “license not reported” |
 | Explicit expression or `license.id` | Evaluate `OR` using any permitted operand, `AND` using all operands, `WITH` using the complete requirement |
 | `license.name` | Try explicit SPDX syntax; otherwise `non_spdx_name` |
 | Unknown/malformed expression or slash-separated text | `unparsable_expression` for expression/id, `non_spdx_name` for a name |
@@ -74,6 +75,44 @@ before joining with `AND`. `(MIT OR Apache-2.0) AND (GPL-3.0-only)` describes th
 check's all-entries rule, not a publisher-supplied expression. Single-entry text
 stays verbatim. `license report` instead preserves separate choices without
 inventing a relationship.
+
+### Qualified license terms
+
+When a component has no standard license choices, Scan checks for a single
+`githits:license_policy_evidence` property on that component. Scan uses the same
+property shape and allowlist matcher for every ecosystem that supplies this
+evidence. The service owns qualification of the exact release and its evidence.
+For eligible Go releases, it supplies the terms the provider recognized in the
+complete primary license file, which can include partial recognition. Scan
+applies policy to the reported term set as a whole. Standard CycloneDX license
+choices carry declarations and conclusions and take precedence whenever present.
+
+The property value is a JSON object encoded as a string, bounded to 64 KiB.
+It requires at least two distinct current SPDX IDs in `terms` and a descriptive
+`basis` of 1–64 ASCII bytes matching `[a-z][a-z0-9_]*`. Every well-formed basis,
+including `provider_detection`, uses the same allowlist rule.
+
+`references` carries 1–64 locations for the whole term set. Each location has
+a nonblank `label` of up to 2,048 UTF-8 bytes without control characters and
+an optional safe HTTP(S) `url`. Links exclude credentials, fragments,
+whitespace and controls. A query may contain only `id=` followed by exactly
+40 lowercase hexadecimal digits. Labels can identify repository files, archive
+members or other sources. Scan renders these locations for review and uses
+the separately recorded Git source to match Git exceptions.
+
+Scan evaluates the supplied terms locally and does not fetch the references.
+An absent, repeated, malformed, oversized or unsupported property leaves the
+missing-license finding in place. This includes the earlier flat shape and
+IDs outside this Scan version's SPDX catalog.
+
+If the policy excludes any reported ID, Scan reports `not_allowed` and applies
+the existing exception rules. Human output lists the terms and rejected IDs,
+and displays each source label and available link. Schema-1 JSON preserves the
+basis, terms in document order, rejected IDs and full references under
+`license_policy_evidence`. The `expression` field joins the whole reported set
+with ` AND ` for existing report consumers. It describes the policy evaluation.
+
+### Exceptions
 
 Exceptions require a nonblank reason and exactly one selector:
 
