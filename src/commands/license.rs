@@ -228,6 +228,8 @@ struct ViolationEntry<'a> {
     expression: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     license_policy_evidence: Option<&'a license::PolicyEvidenceDenial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unresolved_license_evidence: Option<&'a license::UnresolvedLicenseEvidence>,
     reason: &'static str,
 }
 
@@ -255,6 +257,7 @@ fn write_json(report: &Report, out: &mut dyn Write) -> Result<(), Error> {
                 source: v.source.as_ref(),
                 expression: v.expression.as_deref(),
                 license_policy_evidence: v.license_policy_evidence.as_ref(),
+                unresolved_license_evidence: v.unresolved_license_evidence.as_ref(),
                 reason: v.reason.id(),
             })
             .collect(),
@@ -640,10 +643,12 @@ fn write_violation(
     let id = violation_identity(violation, distinguish, context);
     let text = violation_evidence(violation);
     let denial = violation.license_policy_evidence.as_ref();
-    let reason = denial.map_or_else(
-        || violation.reason.describe(),
-        |_| "not allowed (reported license terms)",
-    );
+    let unresolved = violation.unresolved_license_evidence.as_ref();
+    let reason = match (violation.reason, denial, unresolved) {
+        (_, Some(_), _) => "not allowed (reported license terms)",
+        (license::Reason::NoLicense, _, Some(_)) => "release license unresolved",
+        (reason, _, _) => reason.describe(),
+    };
     writeln!(
         out,
         "  {:<package_width$}  {:<license_width$}  {}",
@@ -667,6 +672,74 @@ fn write_violation(
             violation.expression.as_deref().unwrap_or("-"),
             violation.reason == license::Reason::NonSpdxName,
         )?;
+    }
+    if let Some(evidence) = unresolved {
+        shortened |= write_unresolved_license_evidence(evidence, out)?;
+    }
+    Ok(shortened)
+}
+
+fn write_unresolved_license_evidence(
+    evidence: &license::UnresolvedLicenseEvidence,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
+    let mut shortened = display::field(
+        out,
+        "  Observed license terms: ",
+        &evidence.observed_licenses.join(", "),
+        false,
+    )?;
+    if let Some(explanation) = &evidence.explanation {
+        shortened |= display::field(out, "  License evidence: ", explanation, true)?;
+    }
+    for limitation in &evidence.limitations {
+        let label = match limitation.source.as_str() {
+            "publisher" => "  Publisher: ",
+            "repository" => "  Repository: ",
+            "provider" => "  Provider: ",
+            _ => "  Limitation: ",
+        };
+        shortened |= display::field(out, label, &limitation.message, true)?;
+    }
+    for location in &evidence.locations {
+        shortened |= write_license_location(location, out)?;
+    }
+    Ok(shortened)
+}
+
+fn write_license_location(
+    location: &license::LicenseEvidenceLocation,
+    out: &mut dyn Write,
+) -> std::io::Result<bool> {
+    use license::LicenseLocationKind;
+
+    let label = match location.kind {
+        LicenseLocationKind::RepositoryFile => "  Repository file: ",
+        LicenseLocationKind::RepositoryDeclaration => "  Repository declaration: ",
+        LicenseLocationKind::RepositoryAttribution => "  Repository license attribution: ",
+        LicenseLocationKind::RepositoryInspection => "  Repository inspection: ",
+        LicenseLocationKind::PublisherReference => "  Publisher license reference (unread): ",
+        LicenseLocationKind::LicenseReference => "  License reference: ",
+    };
+    let text = match (location.path.as_deref(), location.commit_sha.as_deref()) {
+        (Some(path), Some(commit)) => format!("{path} at commit {commit}"),
+        (Some(path), None) => path.to_owned(),
+        (None, Some(commit)) => format!("commit {commit}"),
+        (None, None) => {
+            return display::field(
+                out,
+                label,
+                location.url.as_deref().unwrap_or_default(),
+                false,
+            );
+        }
+    };
+    let mut shortened = display::field(out, label, &text, false)?;
+    if let Some(term) = &location.detected_license {
+        shortened |= display::field(out, "    Reported file term: ", term, false)?;
+    }
+    if let Some(url) = &location.url {
+        shortened |= display::field(out, "    Source URL: ", url, false)?;
     }
     Ok(shortened)
 }

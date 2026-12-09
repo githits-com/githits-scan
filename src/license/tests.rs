@@ -1249,3 +1249,16 @@ fn policy_evidence_references_cannot_supply_a_git_exception_identity() {
     assert!(violation.source.is_none());
     assert!(violation.license_policy_evidence.is_some());
 }
+
+#[test]
+fn source_attribution_can_link_to_lines_without_relaxing_policy_links() {
+    for anchor in ["L3", "L3-L5", "L3-5", "n3", "3"] {
+        let url = format!("https://example.invalid/LICENSE#{anchor}");
+        assert!(source::valid_reference_url(&url, true));
+        assert!(!source::valid_reference_url(&url, false));
+    }
+    for anchor in ["", "L3-", "L3-L5-L7", "auth=fixture", "L3%0a"] {
+        let url = format!("https://example.invalid/LICENSE#{anchor}");
+        assert!(!source::valid_reference_url(&url, true));
+    }
+}

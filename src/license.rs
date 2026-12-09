@@ -21,8 +21,12 @@ use crate::config::{Exception, Licenses};
 
 mod policy_evidence;
 mod source;
+mod unresolved_evidence;
 pub use policy_evidence::{EvidenceReference, PolicyEvidence, PolicyEvidenceDenial};
 pub use source::GitSource;
+pub use unresolved_evidence::{
+    LicenseEvidenceLocation, LicenseLimitation, LicenseLocationKind, UnresolvedLicenseEvidence,
+};
 
 /// The allow list and exceptions from the configuration, ready to evaluate.
 #[derive(Debug, Clone)]
@@ -203,6 +207,8 @@ pub struct Violation {
     pub expression: Option<String>,
     /// Reported terms, their source locations and the IDs the policy rejected.
     pub license_policy_evidence: Option<PolicyEvidenceDenial>,
+    /// Observations and explanations supplied for an unresolved policy finding.
+    pub unresolved_license_evidence: Option<UnresolvedLicenseEvidence>,
     /// Why it is a violation.
     pub reason: Reason,
 }
@@ -357,6 +363,9 @@ fn check_component(
         source,
         expression,
         license_policy_evidence,
+        unresolved_license_evidence: (reason != Reason::NotAllowed)
+            .then(|| unresolved_evidence::read(component))
+            .flatten(),
         reason,
     });
 }
@@ -501,16 +510,18 @@ fn license_entries(component: &Value) -> Vec<(&str, bool)> {
         .map(Vec::as_slice)
         .unwrap_or_default()
         .iter()
-        .filter_map(|entry| {
-            if let Some(expression) = string(entry, "expression") {
-                return Some((expression, false));
-            }
-            let license = entry.get("license")?;
-            string(license, "id")
-                .map(|id| (id, false))
-                .or_else(|| string(license, "name").map(|name| (name, true)))
-        })
+        .filter_map(license_choice)
         .collect()
+}
+
+fn license_choice(entry: &Value) -> Option<(&str, bool)> {
+    if let Some(expression) = string(entry, "expression") {
+        return Some((expression, false));
+    }
+    let license = entry.get("license")?;
+    string(license, "id")
+        .map(|id| (id, false))
+        .or_else(|| string(license, "name").map(|name| (name, true)))
 }
 
 fn evidence(component: &Value) -> Option<String> {

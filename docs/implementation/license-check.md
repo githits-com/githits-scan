@@ -112,6 +112,30 @@ basis, terms in document order, rejected IDs and full references under
 `license_policy_evidence`. The `expression` field joins the whole reported set
 with ` AND ` for existing report consumers. It describes the policy evaluation.
 
+### Evidence for unresolved findings
+
+When Scan cannot resolve a component's license for policy, it shows the evidence
+that the document supplies for that occurrence. Observed license names and IDs
+from CycloneDX `evidence.licenses` appear separately from evaluated choices.
+`githits:license_information` supplies the explanation and its publisher,
+repository, or provider limitations. Scan displays those messages as supplied
+and leaves license applicability and interpretation with the producer.
+
+License external references carry readable locations. Scan also retains recorded
+repository files without links and the selected repository revision when the
+capture contains no files. The structured path and commit identify a shared
+location across the two carriers. Publisher references marked unread retain that
+label. Displayed links use safe HTTP(S) URLs with an optional pinned `id` query.
+Repository attributions can also carry a source line anchor.
+
+Optional details cannot affect a policy decision or supply a Git exception
+identity. Unusable details are omitted independently. Scan bounds each supplied
+detail array to 64 rows, string-encoded detail objects to 64 KiB, and individual
+text fields to 4,096 UTF-8 bytes. Human previews retain the existing abbreviation
+notice. Schema-1 JSON preserves the retained facts under
+`unresolved_license_evidence` whenever there is usable detail. The finding's
+existing `reason` and `expression` still describe the policy decision.
+
 ### Exceptions
 
 Exceptions require a nonblank reason and exactly one selector:

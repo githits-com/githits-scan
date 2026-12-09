@@ -38,6 +38,210 @@ const EMPTY_WARNING: &str =
 const COMPLETENESS_WARNING: &str =
     "warning: SBOM has no githits:completeness property; inventory completeness is unknown";
 const PARTIAL_WARNING: &str = "warning: dependency resolution is incomplete";
+const UNRESOLVED_POLICY: &str = "version = 1\n[licenses]\nallow = [\"MIT\", \"BSD-3-Clause\"]\n";
+
+fn unresolved_license_bom() -> serde_json::Value {
+    use serde_json::json;
+
+    let commit = "a".repeat(40);
+    let url = format!("https://example.invalid/repo/blob/{commit}/LICENSE");
+    let information = json!({
+        "explanation": "License files were inspected, but the release license remains unresolved.",
+        "limitations": [
+            {"code": "capture_incomplete", "source": "publisher", "message": "The publisher capture has no usable declaration."},
+            {"code": "unrecognized_terms", "source": "repository", "message": "The README supplies no applicable version choice."},
+            {"code": "relationship_unresolved", "source": "provider", "message": "The detection does not establish a precise release license."}
+        ],
+    });
+    let reference = json!({
+        "basis": "repository_file_observed", "scope": "file", "path": "LICENSE", "commit_sha": commit,
+    });
+    let repository = json!({
+        "commit_sha": commit,
+        "files": [
+            {"path": "LICENSE", "license": null},
+            {"path": "internal/LICENSE", "license": "BSD-3-Clause"},
+        ],
+    });
+    json!({"bomFormat":"CycloneDX","components":[{
+        "bom-ref": "example", "name": "example", "version": "1.0.0", "purl": "pkg:cargo/example@1.0.0",
+        "evidence": {"licenses": [{"license": {"name": "GPL-3.0"}}]},
+        "properties": [
+            {"name": "githits:license_information", "value": information.to_string()},
+            {"name": "githits:repository_source_license_evidence", "value": repository.to_string()},
+        ],
+        "externalReferences": [
+            {"type": "license", "url": url, "comment": reference.to_string()},
+            {"type": "license", "url": "https://example.invalid/publisher/license",
+             "comment": r#"{"basis":"publisher_reference_unread","scope":"release"}"#},
+        ],
+    }]})
+}
+
+#[test]
+fn license_check_offline_explains_unresolved_observations_and_locations() {
+    let bom = unresolved_license_bom();
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--json", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["schema_version"], 1);
+    let finding = &report["violations"][0];
+    assert_eq!(finding["reason"], "no_license");
+    assert_eq!(finding["expression"], serde_json::Value::Null);
+    assert!(finding.get("license_policy_evidence").is_none());
+    let details = &finding["unresolved_license_evidence"];
+    assert_eq!(details["observed_licenses"], serde_json::json!(["GPL-3.0"]));
+    assert_eq!(details["limitations"][1]["code"], "unrecognized_terms");
+    assert_eq!(details["limitations"][1]["source"], "repository");
+    assert_eq!(details["locations"].as_array().expect("locations").len(), 3);
+    assert_eq!(details["locations"][0]["path"], "LICENSE");
+    assert_eq!(details["locations"][0]["commit_sha"], "a".repeat(40));
+    assert_eq!(details["locations"][1]["kind"], "publisher_reference");
+    assert_eq!(details["locations"][2]["path"], "internal/LICENSE");
+    assert_eq!(details["locations"][2]["detected_license"], "BSD-3-Clause");
+    assert!(details["locations"][2].get("url").is_none());
+
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    for phrase in [
+        "release license unresolved",
+        "Observed license terms: GPL-3.0",
+        "Publisher: The publisher capture has no usable declaration.",
+        "Repository: The README supplies no applicable version choice.",
+        "Provider: The detection does not establish a precise release license.",
+        "Repository file: LICENSE at commit",
+        &format!(
+            "https://example.invalid/repo/blob/{}/LICENSE",
+            "a".repeat(40)
+        ),
+        "Publisher license reference (unread): https://example.invalid/publisher/license",
+        "internal/LICENSE at commit",
+        "Reported file term: BSD-3-Clause",
+    ] {
+        assert!(human.contains(phrase), "missing {phrase:?} in {human}");
+    }
+    for phrase in [
+        "unresolved_license_evidence",
+        "unrecognized_terms",
+        "GPL-3.0-only",
+        "not allowed",
+    ] {
+        assert!(!human.contains(phrase), "unexpected {phrase:?} in {human}");
+    }
+}
+
+#[test]
+fn license_check_offline_keeps_only_usable_optional_details() {
+    use serde_json::json;
+
+    let bom = json!({"bomFormat":"CycloneDX","components":[{
+        "bom-ref": "example", "name": "example",
+        "properties": [
+            {"name": "githits:license_information", "value": r#"{"explanation":"ambiguous","limitations":[]}"#},
+            {"name": "githits:license_information", "value": "[]"},
+            {"name": "githits:repository_source_license_evidence", "value": "{"},
+        ],
+        "evidence": {"licenses": [{"license": {"id": "MIT"}}, {"license": {"name": 42}}]},
+        "externalReferences": [
+            {"type":"license", "url":"https://reader@example.invalid/license"},
+            {"type":"license", "url":"https://example.invalid/license?auth=fixture"},
+            {"type":"license", "url":"https://example.invalid/license", "comment":"a third-party reference"},
+        ],
+    }]});
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--json", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    let finding = &report["violations"][0];
+    assert_eq!(finding["reason"], "no_license");
+    assert_eq!(finding["expression"], serde_json::Value::Null);
+    assert_eq!(
+        finding["unresolved_license_evidence"],
+        json!({
+            "observed_licenses": ["MIT"], "limitations": [],
+            "locations": [{"kind":"license_reference","url":"https://example.invalid/license"}],
+        })
+    );
+
+    let mut malformed = bom;
+    malformed["components"][0]["evidence"]["licenses"] = json!([{}]);
+    malformed["components"][0]["externalReferences"]
+        .as_array_mut()
+        .expect("references")
+        .pop();
+    let output = evaluate(&malformed, UNRESOLVED_POLICY, &["--json", "--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["violations"][0]["reason"], "no_license");
+    assert!(
+        report["violations"][0]
+            .get("unresolved_license_evidence")
+            .is_none()
+    );
+}
+
+#[test]
+fn license_check_offline_bounds_unresolved_human_previews() {
+    use serde_json::json;
+
+    let mut bom = unresolved_license_bom();
+    let explanation = format!("Observed\u{202e} {}", "release evidence ".repeat(90));
+    bom["components"][0]["properties"][0]["value"] =
+        json!({"explanation":explanation}).to_string().into();
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--quiet"]);
+    assert_eq!(output.status.code(), Some(1));
+    let human = stdout(&output);
+    assert!(human.contains(r"Observed\u{202e}"));
+    assert!(!human.contains('\u{202e}'));
+    assert!(human.contains("Abbreviated evidence; use --json for full values."));
+    assert!(!human.contains(&explanation));
+
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &["--json", "--quiet"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(
+        report["violations"][0]["unresolved_license_evidence"]["explanation"],
+        explanation
+    );
+}
+
+#[test]
+fn license_check_offline_preserves_unrecognized_choice_and_denial_reasons() {
+    use serde_json::json;
+
+    for (license, reason, expression, has_details) in [
+        (
+            json!({"license":{"name":"custom terms"}}),
+            "non_spdx_name",
+            "custom terms",
+            true,
+        ),
+        (
+            json!({"expression":"MIT / BSD-3-Clause"}),
+            "unparsable_expression",
+            "MIT / BSD-3-Clause",
+            true,
+        ),
+        (
+            json!({"expression":"GPL-3.0-only"}),
+            "not_allowed",
+            "GPL-3.0-only",
+            false,
+        ),
+    ] {
+        let mut bom = unresolved_license_bom();
+        bom["components"][0]["licenses"] = json!([license]);
+        let output = evaluate(&bom, UNRESOLVED_POLICY, &["--json", "--quiet"]);
+        assert_eq!(output.status.code(), Some(1));
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+        let finding = &report["violations"][0];
+        assert_eq!(finding["reason"], reason);
+        assert_eq!(finding["expression"], expression);
+        assert_eq!(
+            finding.get("unresolved_license_evidence").is_some(),
+            has_details
+        );
+    }
+}
 
 fn policy_evidence_bom(evidence: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({
