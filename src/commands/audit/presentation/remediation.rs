@@ -137,6 +137,28 @@ pub(in crate::commands::audit) struct Change {
     pub reasons: Vec<reasons::Explanation>,
 }
 
+impl Change {
+    fn added_evidence(&mut self, c: &ChangeView, installer_note_pending: &mut bool) {
+        let branches = added_branches(c);
+        let path = match c.data.paths.as_slice() {
+            [path] => path.as_str(),
+            _ => "the workspace lock",
+        };
+        self.project
+            .extend(super::added::cargo_summary(branches, path));
+        self.details
+            .extend(super::added::cargo_changes(branches, path));
+        let selected = super::added::go_changes(branches, &c.data.paths);
+        self.details.extend(selected.iter().cloned());
+        self.project.extend(selected);
+        self.details.extend(super::added::change_lines(branches));
+        self.details.extend(super::added::installer_note(
+            branches,
+            installer_note_pending,
+        ));
+    }
+}
+
 /// One constraint explanation with the requests it qualifies.
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Constraint {
@@ -215,25 +237,7 @@ impl Plan {
                     common.is_none(),
                     reasons::explain(c, r, detail, &joint_proofs),
                 );
-                let branches = added_branches(c);
-                let path = match c.data.paths.as_slice() {
-                    [path] => path.as_str(),
-                    _ => "the workspace lock",
-                };
-                change
-                    .project
-                    .extend(super::added::cargo_summary(branches, path));
-                change
-                    .details
-                    .extend(super::added::cargo_changes(branches, path));
-                let selected = super::added::go_changes(branches, &c.data.paths);
-                change.details.extend(selected.iter().cloned());
-                change.project.extend(selected);
-                change.details.extend(super::added::change_lines(branches));
-                change.details.extend(super::added::installer_note(
-                    branches,
-                    &mut installer_note_pending,
-                ));
+                change.added_evidence(c, &mut installer_note_pending);
                 change
             })
             .collect();
@@ -353,17 +357,7 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
-        if r.project_verification.is_some() {
-            sentences.extend(
-                self.project_verification
-                    .iter()
-                    .map(|result| result.summary.into()),
-            );
-        }
-        sentences.extend(
-            self.rejected_project_verifications(r)
-                .map(|result| result.summary.clone()),
-        );
+        self.compact_verification(r, &mut sentences);
         sentences.extend(search_notes);
         sentences.extend(self.decision_causes.iter().map(|cause| {
             std::iter::once(cause.summary.as_str())
@@ -377,6 +371,20 @@ impl Plan {
             .collect::<Vec<_>>()
             .join(" ");
         (summary, details_recommended)
+    }
+
+    fn compact_verification(&self, r: &Record, sentences: &mut Vec<String>) {
+        if r.project_verification.is_some() {
+            sentences.extend(
+                self.project_verification
+                    .iter()
+                    .map(|result| result.summary.into()),
+            );
+        }
+        sentences.extend(
+            self.rejected_project_verifications(r)
+                .map(|result| result.summary.clone()),
+        );
     }
 
     fn rejected_project_verifications<'a>(
@@ -626,7 +634,7 @@ fn change(
         safe(&data.from_version),
         safe(&data.target_version)
     );
-    let edit = go::directive_edits(c);
+    let edit = go::directive_edits(c, index, r);
     let note = if qualifiers.is_empty() {
         String::new()
     } else {

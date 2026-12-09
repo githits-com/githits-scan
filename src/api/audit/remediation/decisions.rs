@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::api::audit::wire::{Additional, Coordinate};
+use super::project_verification::{PathChange, Verification};
+use crate::api::audit::wire::{Additional, optional};
 
 /// One decisive answer, unavailable input, or observed stop.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -35,19 +36,25 @@ pub(crate) struct Path {
     pub state: String,
     /// The decisive checks for this path.
     pub causes: Vec<Cause>,
+    /// Project replay of these candidate changes, when supplied.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub project_verification: Option<Verification>,
 }
 
-/// Exact version change considered in an unselected path.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct PathChange {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    /// The coordinate before applying this candidate.
-    pub coordinate: Coordinate,
-    /// The observed release evaluated for this edit.
-    pub target_version: String,
-    /// Files where the producer considered applying the edit.
-    pub paths: Vec<String>,
+impl Path {
+    pub(super) fn valid(&self) -> bool {
+        !self.finding_refs.is_empty()
+            && !self.changes.is_empty()
+            && !self.causes.is_empty()
+            && self
+                .project_verification
+                .as_ref()
+                .is_none_or(|v| v.valid(self.changes.len()))
+    }
 }
 
 /// A decision that applies to search scope beyond a selected recommendation.

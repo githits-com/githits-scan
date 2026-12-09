@@ -472,7 +472,7 @@ several packages request that copy.
 
 ### Project verification
 
-The service's v3 `project_verification` describes replay of the exact changes
+The service's `project_verification` describes replay of the exact changes
 on one action under the reported project inputs. It can report a solution, a
 conflict, partial or interrupted checking, or that replay was never reached.
 Scan uses the same descriptions for all ecosystems. An exact action can include
@@ -482,11 +482,16 @@ edits, checked contexts, policy conditions, and reason or next step. A
 recommendation with a proven project conflict or an unfamiliar verdict is
 shown as a candidate.
 
-V3 also attaches project verification to rejected actions in search details.
+V3 can attach project verification to rejected actions in search details.
+V4 can attach it directly to the rejected path in `path_explanations`.
 Scan shows each rejected action with its own releases and scopes, including when
 another candidate was selected. Both forms survive saving and replay. Older or
 trimmed reports can omit the field. Guidance describes the missing evidence and
 continues to show recorded request checks and blockers.
+
+When an authored Go directive edit matches the independent Go reason on the
+same scoped change, the action shows the authored edit once and uses the reason
+to identify the requiring release. Both facts remain available in saved reports.
 
 Project verification records the result for one action. Advisory selection,
 added-dependency checks and remaining findings keep their own evidence. For

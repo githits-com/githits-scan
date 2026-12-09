@@ -128,6 +128,10 @@ pub(in crate::commands::audit) fn decisions(
         writeln!(out)?;
         line(&section.summary, "  ", out)?;
         lines(&section.changes, "    ", out)?;
+        if let Some(verification) = section.project_verification {
+            line(verification.summary, "    ", out)?;
+            lines(&verification.details, "      ", out)?;
+        }
         for check in section.checks {
             line(&check.summary, "    ", out)?;
             lines(&check.details, "      ", out)?;

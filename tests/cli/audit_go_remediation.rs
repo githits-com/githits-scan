@@ -578,3 +578,100 @@ fn audit_go_remediation_v4_requires_complete_deprecation_coverage() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert_eq!(output.stdout, [] as [u8; 0]);
 }
+
+fn shared_go_verification() -> Value {
+    json!({
+        "outcome": "resolved",
+        "scopes": [{
+            "outcome": "resolved",
+            "change_refs": [0],
+            "paths": [PATH],
+            "edits": [{
+                "kind": "project_setting", "path": PATH, "selector": "go",
+                "previous": "1.22.0", "proposed": "1.26.0"
+            }]
+        }]
+    })
+}
+
+#[test]
+fn audit_go_remediation_shared_directive_appears_once_in_v3_and_v4() {
+    for mut saved in [report(), report_v4()] {
+        let remediation = if saved.get("producer_report").is_some() {
+            remediation(&mut saved)
+        } else {
+            &mut saved["remediation"]
+        };
+        remediation["recommendations"][0]["project_verification"] = shared_go_verification();
+        for text in human_reports(&saved) {
+            assert!(
+                text.contains("v0.35.0 -> v0.63.0 and set go 1.26.0"),
+                "{text}"
+            );
+            assert!(
+                text.contains("required by golang.org/x/net@v0.63.0"),
+                "{text}"
+            );
+            assert_eq!(text.matches("1.26.0").count(), 1, "{text}");
+            assert!(
+                text.contains("Project verification found a solution"),
+                "{text}"
+            );
+        }
+        let output = replay(&saved, &["--json"]);
+        let facts: Value = serde_json::from_slice(&output.stdout).expect("audit facts");
+        let record = &facts["remediation"]["recommendations"][0];
+        assert_eq!(record["project_verification"], shared_go_verification());
+        assert_eq!(
+            record["changes"][0]["reasons"][1]["code"],
+            "go_directive_required"
+        );
+    }
+}
+
+#[test]
+fn audit_go_remediation_v4_keeps_rejected_verification_with_its_own_changes() {
+    let mut report = report_v4();
+    let subject = report["remediation"]["recommendations"][0]["subject"].clone();
+    let mut verification = shared_go_verification();
+    verification["outcome"] = "incomplete".into();
+    verification["scopes"][0]["outcome"] = "incomplete".into();
+    verification["scopes"][0]["edits"][0]["proposed"] = "1.25.0".into();
+    verification["scopes"][0]["reason"] = json!({
+        "code": "project_input_missing",
+        "message": "A replacement manifest was unavailable for this candidate."
+    });
+    report["remediation"]["path_explanations"] = json!([{
+        "finding_refs": [0],
+        "changes": [{"coordinate": subject, "target_version": COMPATIBLE, "paths": [PATH]}],
+        "state": "unverified",
+        "causes": [{"kind": "unavailable", "operation": "source", "reason": "unbound_request",
+            "next_action": "none_available", "witness": {"paths":[PATH]}}],
+        "project_verification": verification
+    }]);
+    for text in human_reports(&report) {
+        let (selected, rejected) = text
+            .split_once("Candidate go:golang.org/x/net@v0.35.0 -> v0.62.0")
+            .expect("exact rejected candidate");
+        assert!(selected.contains("and set go 1.26.0"), "{text}");
+        assert!(!selected.contains("1.25.0"), "{text}");
+        assert!(
+            rejected.contains("the go setting in services/api/go.mod from 1.22.0 to 1.25.0"),
+            "{text}"
+        );
+        assert!(
+            rejected.contains("A replacement manifest was unavailable"),
+            "{text}"
+        );
+    }
+    let output = replay(&report, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("audit facts");
+    assert_eq!(
+        facts["remediation"]["path_explanations"][0]["project_verification"],
+        verification
+    );
+    report["remediation"]["path_explanations"][0]["project_verification"]["scopes"][0]["change_refs"] =
+        json!([1]);
+    let invalid = saved_output(&report, &[]);
+    assert_eq!(invalid.status.code(), Some(2), "{}", stderr(&invalid));
+}

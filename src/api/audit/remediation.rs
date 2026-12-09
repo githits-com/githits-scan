@@ -7,10 +7,10 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 
 /// Registry selection and advisory evidence for candidate additions.
 pub(crate) mod added;
-/// Evidence for whole-project replay of one exact action.
-pub(crate) mod project_verification;
 /// Compact decision evidence in version 4.
 pub(crate) mod decisions;
+/// Evidence for whole-project replay of one exact action.
+pub(crate) mod project_verification;
 /// Checked reason DTOs used by recommendation changes.
 pub(crate) mod reasons;
 /// Source-local requirements checked against a specific target.
@@ -60,7 +60,11 @@ pub(crate) struct Recommendation {
         skip_serializing_if = "Option::is_none"
     )]
     pub project_verification: Option<project_verification::Verification>,
-    #[serde(default, deserialize_with = "optional", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub blockers: Option<Vec<Blocker>>,
     /// Exact decision answers in version 4.
     #[serde(
@@ -309,9 +313,11 @@ impl Remediation {
                 .iter()
                 .flatten()
                 .all(|scoped| scoped.scope.valid())
-            && self.path_explanations.iter().flatten().all(|path| {
-                !path.finding_refs.is_empty() && !path.changes.is_empty() && !path.causes.is_empty()
-            })
+            && self
+                .path_explanations
+                .iter()
+                .flatten()
+                .all(decisions::Path::valid)
             && self.recommendations.iter().all(|r| {
                 r.causes.is_some() == compact
                     && r.blockers.is_some() != compact

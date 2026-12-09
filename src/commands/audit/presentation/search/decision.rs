@@ -29,6 +29,9 @@ pub(in crate::commands::audit) struct Section {
     pub changes: Vec<String>,
     /// Decisive evidence in producer order.
     pub checks: Vec<Decision>,
+    /// Project replay of the exact candidate changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_verification: Option<super::super::project_verification::Explanation>,
 }
 
 pub(in crate::commands::audit::presentation) fn explain(cause: &Cause) -> Decision {
@@ -190,6 +193,9 @@ pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
             })
             .collect(),
         checks: path.causes.iter().map(explain).collect(),
+        project_verification: path.project_verification.as_ref().map(|verification| {
+            super::super::project_verification::path(verification, &path.changes)
+        }),
     });
     let scope = data.scope_causes.iter().map(|scoped| Section {
         summary: match scoped.scope {
@@ -199,6 +205,7 @@ pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
         },
         changes: Vec::new(),
         checks: vec![explain(&scoped.cause)],
+        project_verification: None,
     });
     paths.chain(scope).collect()
 }

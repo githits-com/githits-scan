@@ -466,7 +466,9 @@ for a rejected action. Its changes retain the original coordinate, target
 version and paths. Saved analyses also keep the rejected action's producer
 finding references. Compact output omits these inventory references.
 
-Both forms use the same object with the service's `outcome` and nonempty
+V4 can also supply `project_verification` directly on a `path_explanations` row.
+Presentation JSON keeps the readable verification with that candidate in
+`decision_explanations`. All forms use the same object with the service's `outcome` and nonempty
 `scopes`. Each scope carries its own `outcome`, `paths`, and zero-based
 `change_refs` into that action's ordered `changes`, independent of trace
 retention. Optional `edits` retain the kind, path, selector, previous and proposed

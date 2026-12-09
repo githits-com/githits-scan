@@ -125,11 +125,14 @@ pub(in crate::commands::audit) struct PathExplanation {
     /// Findings against which the candidate was checked.
     pub findings: Vec<Finding>,
     /// The exact proposed edits.
-    pub changes: Vec<wire::decisions::PathChange>,
+    pub changes: Vec<wire::project_verification::PathChange>,
     /// The producer's candidate disposition.
     pub state: String,
     /// The candidate's decisive checks.
     pub causes: Vec<wire::decisions::Cause>,
+    /// Verification of these candidate changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_verification: Option<wire::project_verification::Verification>,
 }
 
 impl PathExplanation {
@@ -140,6 +143,7 @@ impl PathExplanation {
             changes: path.changes.clone(),
             state: path.state.clone(),
             causes: path.causes.clone(),
+            project_verification: path.project_verification.clone(),
         }
     }
 }
