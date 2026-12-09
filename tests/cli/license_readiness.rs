@@ -53,6 +53,55 @@ fn provider_detection_bom(evidence: &serde_json::Value) -> serde_json::Value {
 }
 
 #[test]
+fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems() {
+    use serde_json::json;
+
+    let evidence = json!({
+        "basis": "provider_detection",
+        "terms": ["Apache-2.0", "BSD-3-Clause"],
+        "path": "LICENSE",
+        "commit_sha": "a".repeat(40),
+        "sha256": "b".repeat(64),
+    });
+    let mut bom = provider_detection_bom(&evidence);
+    let mut cargo = bom["components"][0].clone();
+    cargo["bom-ref"] = json!("example-cargo");
+    cargo["purl"] = json!("pkg:cargo/example@1.0.0");
+    cargo["version"] = json!("1.0.0");
+    bom["components"]
+        .as_array_mut()
+        .expect("components")
+        .push(cargo);
+
+    let output = evaluate(
+        &bom,
+        "version = 1\n[licenses]\nallow = [\"Apache-2.0\", \"BSD-3-Clause\"]\n",
+        &["--json", "--quiet"],
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["components"], 2);
+    assert_eq!(report["violations"], json!([]));
+
+    let output = evaluate(
+        &bom,
+        "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n",
+        &["--json", "--quiet"],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    let violations = report["violations"].as_array().expect("violations");
+    assert_eq!(violations.len(), 2);
+    let mut denial = evidence;
+    denial["rejected_ids"] = json!(["BSD-3-Clause"]);
+    for violation in violations {
+        assert_eq!(violation["reason"], "not_allowed");
+        assert_eq!(violation["expression"], "Apache-2.0 AND BSD-3-Clause");
+        assert_eq!(violation["license_policy_evidence"], denial);
+    }
+}
+
+#[test]
 fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     use serde_json::json;
 

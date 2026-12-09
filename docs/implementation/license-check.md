@@ -76,16 +76,16 @@ check's all-entries rule, not a publisher-supplied expression. Single-entry text
 stays verbatim. `license report` instead preserves separate choices without
 inventing a relationship.
 
-### Qualified Go license detections
+### Qualified license detections
 
 When a component has no standard license choices, Scan checks for a single
-`githits:license_policy_evidence` property on that component. The service
-qualifies the exact Go release and its complete pinned primary license file
-before it supplies this property. Scan applies the same SPDX allowlist matcher
-to every reported ID. These detections describe what the provider recognized
-in the file. They can be partial and carry no declaration or conclusion about
-how licenses apply to individual files. Standard CycloneDX license choices
-take precedence whenever present.
+`githits:license_policy_evidence` property on that component. Scan uses the same
+property shape and allowlist matcher for every ecosystem. The service owns
+qualification of the exact release and its pinned primary license file. It
+currently emits this property for qualifying Go releases. These detections
+describe what the provider recognized in the file, and recognition can be
+partial. Declared and concluded licenses retain their own CycloneDX choices,
+which take precedence whenever present.
 
 The property value is a JSON object encoded as a string, bounded to 64 KiB.
 It requires `basis` equal to `provider_detection`, at least two distinct
