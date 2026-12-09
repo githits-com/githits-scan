@@ -12,6 +12,7 @@ mod project_verification;
 pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
+pub(super) use search::sections as decision_sections;
 
 /// Separate presentation contract; facts retain their existing schema and meaning.
 #[derive(Serialize)]
@@ -38,6 +39,8 @@ struct Remediation<'a> {
     messages: Vec<String>,
     recommendations: Vec<Recommendation<'a>>,
     limits: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    decision_explanations: Vec<search::Section>,
 }
 
 #[derive(Serialize)]
@@ -60,11 +63,13 @@ impl<'a> Remediation<'a> {
             messages: messages(view),
             recommendations: Vec::new(),
             limits: Vec::new(),
+            decision_explanations: Vec::new(),
         };
         let State::Present(data) = &view.remediation else {
             return result;
         };
         result.limits = remediation::limits(data);
+        result.decision_explanations = decision_sections(data);
         result.recommendations = data
             .recommendations
             .iter()
@@ -113,10 +118,7 @@ pub(super) fn messages(view: &View) -> Vec<String> {
             _ => Vec::new(),
         };
     };
-    if data.recommendations.is_empty()
-        && view.vulnerabilities.is_empty()
-        && data.status == "completed"
-    {
+    if data.quiet() && view.vulnerabilities.is_empty() {
         return Vec::new();
     }
     let mut messages = Vec::new();
@@ -125,6 +127,7 @@ pub(super) fn messages(view: &View) -> Vec<String> {
             match data.status.as_str() {
                 "limited" => "Fix guidance is incomplete.",
                 "not_assessed" => "Fix guidance was not assessed.",
+                "not_needed" => "The service reported that no fix guidance was needed.",
                 _ => {
                     concat!(
                         "The service returned an unfamiliar fix-planning status; ",
@@ -135,7 +138,7 @@ pub(super) fn messages(view: &View) -> Vec<String> {
             .into(),
         );
     }
-    if data.recommendations.is_empty() {
+    if data.recommendations.is_empty() && data.status != "not_needed" {
         messages.push(
             "no recommendations returned; this does not establish that no mitigation exists".into(),
         );

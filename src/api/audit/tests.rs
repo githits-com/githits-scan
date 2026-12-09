@@ -231,10 +231,11 @@ fn audit_remediation_required_fields_and_optional_nulls_fail_closed() {
 #[test]
 fn audit_native_fixture_decodes_current_contract() {
     let report = Report::from_bytes(NATIVE).expect("native fixture");
-    assert_eq!(report.data.summary.lifecycle, 1);
-    assert_eq!(report.data.lifecycle.findings[0].kind, "deprecated");
+    assert_eq!(report.data.summary.lifecycle, Some(1));
+    let lifecycle = report.data.lifecycle.as_ref().expect("native lifecycle");
+    assert_eq!(lifecycle.findings[0].kind, "deprecated");
     assert_eq!(
-        report.data.lifecycle.findings[0].observations[0].affected[0]
+        lifecycle.findings[0].observations[0].affected[0]
             .coordinate
             .name,
         "demo"
@@ -248,7 +249,7 @@ fn audit_native_fixture_decodes_current_contract() {
 
 #[test]
 fn audit_native_unsupported_and_malformed_versions_fail_closed() {
-    for version in [0, 1, 2, 4, u64::MAX] {
+    for version in [0, 1, 2, 5, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"opaque":"must not escape"}),
         )
@@ -427,4 +428,14 @@ fn audit_native_facet_fields_are_required_and_correctly_typed() {
             .remove(field);
         assert!(Report::from_bytes(&serde_json::to_vec(&value).expect("JSON")).is_err());
     }
+}
+
+#[test]
+fn audit_native_keeps_compact_reports_out_of_the_live_job_path() {
+    let v4 = include_bytes!("../../../tests/fixtures/audit/go-remediation-v4.json");
+    assert!(Report::from_bytes(v4).is_ok());
+    assert!(matches!(
+        Report::from_job(v4, 0),
+        Err(ApiError::UnsupportedAuditVersion { version: 4, .. })
+    ));
 }

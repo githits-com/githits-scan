@@ -28,7 +28,12 @@ struct Document<'a, 'b> {
     audit_issues: &'a [view::Issue],
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     audit_composer_advisory_selection: &'a BTreeMap<String, view::composer_advisory::Selection>,
-    audit_lifecycle: &'a crate::api::audit::lifecycle::Lifecycle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_lifecycle: Option<&'a crate::api::audit::lifecycle::Lifecycle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_deprecated: Option<&'a [crate::api::audit::report::Deprecated]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_deprecation_coverage: Option<&'a crate::api::audit::report::DeprecationCoverage>,
 }
 
 pub(super) fn write(
@@ -59,7 +64,9 @@ pub(super) fn write(
                 audit_actionable_incomplete: view.actionable_incomplete,
                 audit_issues: &view.issues,
                 audit_composer_advisory_selection: &view.composer_advisory_selection,
-                audit_lifecycle: &view.lifecycle,
+                audit_lifecycle: view.lifecycle.as_ref(),
+                audit_deprecated: view.deprecated.as_deref(),
+                audit_deprecation_coverage: view.deprecation_coverage.as_ref(),
             },
         )
         .map_err(io::Error::other)?;
@@ -86,7 +93,7 @@ pub(super) fn write(
     }
     write_issues(&selected.issues, "\n", out)?;
     guidance(view, &problems, selected, out)?;
-    render::lifecycle::write(&view.lifecycle, details, out, crate::style::Palette::PLAIN)?;
+    render::lifecycle::write(view, details, out, crate::style::Palette::PLAIN)?;
     for source in &sources {
         source.further(out)?;
     }
@@ -170,6 +177,9 @@ fn guidance(
         })
         .collect();
     let context = render::remediation::ProblemContext::selected(problems);
+    for choice in super::presentation::remediation::go_choices(data.recommendations.iter()) {
+        render::remediation::line(&choice, "  ", out)?;
+    }
     for (i, record) in data.recommendations.iter().enumerate() {
         if data.recommendations.len() > 1 {
             writeln!(out, "\nAlternative {}", i + 1)?;
@@ -183,6 +193,7 @@ fn guidance(
         )?;
         occurrence_scope(record, &names, out)?;
     }
+    render::remediation::decisions(data, out)?;
     if data.limits.omitted_recommendations != 0 || !data.limits.reasons.is_empty() {
         writeln!(out, "\nFix search limits for the whole audit:")?;
     }

@@ -64,7 +64,7 @@ fn audit_saved_current_format_and_optional_remediation_absence() {
         "../../../tests/fixtures/audit/analysis.json"
     ))
     .expect("native archive");
-    assert_eq!(analysis.provenance.writer_version, "0.5.0");
+    assert_eq!(analysis.provenance.writer_version.as_deref(), Some("0.5.0"));
     assert_eq!(analysis.provenance.producer_schema_version, 3);
     let mut input = value();
     input.as_object_mut().expect("report").remove("remediation");
@@ -137,4 +137,47 @@ fn audit_saved_old_format_is_rejected_without_conversion() {
     .expect("old format");
     assert!(matches!(error, Error::Version { version: 1, .. }));
     assert!(error.to_string().contains("recorded writer"));
+}
+
+#[test]
+fn audit_saved_go_directive_round_trips_exact_wire_evidence() {
+    let source = include_bytes!("../../../tests/fixtures/audit/go-remediation.json");
+    let archive: serde_json::Value = serde_json::from_slice(source).expect("fixture");
+    let decoded = decode(source).expect("saved analysis with the existing archive format");
+    let encoded = encode(
+        &decoded.report,
+        &decoded.selected_manifests,
+        &decoded.audit_policy,
+    )
+    .expect("encode Go archive");
+    let replay: serde_json::Value = serde_json::from_slice(&encoded).expect("re-encoded archive");
+    let path = "/producer_report/remediation/recommendations/0/changes/0/reasons/1";
+    assert!(archive.pointer(path).is_some());
+    assert_eq!(replay.pointer(path), archive.pointer(path));
+    assert_eq!(replay["schema_version"], archive["schema_version"]);
+    assert_eq!(
+        replay["producer_report"]["schema_version"],
+        archive["producer_report"]["schema_version"]
+    );
+}
+
+#[test]
+fn audit_saved_version_four_preserves_producer_version_and_compact_witness() {
+    let source = include_bytes!("../../../tests/fixtures/audit/go-remediation-v4.json");
+    let raw = decode(source).expect("raw producer report");
+    assert_eq!(raw.provenance.producer_schema_version, 4);
+    assert_eq!(raw.provenance.archive_schema_version, None);
+    assert_eq!(raw.provenance.writer_version, None);
+    assert!(raw.report.data.lifecycle.is_none());
+
+    let encoded = encode(&raw.report, &raw.selected_manifests, &raw.audit_policy)
+        .expect("encode a compact report in the existing archive format");
+    let archived = decode(&encoded).expect("archived version 4");
+    assert_eq!(archived.provenance.producer_schema_version, 4);
+    assert_eq!(archived.provenance.archive_schema_version, Some(2));
+    let wire: serde_json::Value = serde_json::from_slice(&encoded).expect("archive JSON");
+    let witness = &wire["producer_report"]["remediation"]["scope_causes"][0]["cause"]["witness"];
+    assert_eq!(witness["eligible"], 28);
+    assert_eq!(witness["used"], 8);
+    assert_eq!(witness["allowed"], 8);
 }

@@ -326,7 +326,7 @@ fn audit_saved_binary_bad_archives_and_selection_use_usage_exit() {
             .code(),
         Some(2)
     );
-    archive["producer_report"]["schema_version"] = 4.into();
+    archive["producer_report"]["schema_version"] = 5.into();
     fs::write(&path, serde_json::to_vec(&archive).expect("future inner")).expect("write");
     assert_eq!(offline(&path, &[]).status.code(), Some(2));
 }

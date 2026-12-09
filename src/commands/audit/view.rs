@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::api::audit::report::{ManifestLockMismatch, NativeConditions};
+use crate::api::audit::report::{
+    Deprecated, DeprecationCoverage, ManifestLockMismatch, NativeConditions,
+};
 use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
     Report,
@@ -27,7 +29,12 @@ pub(super) struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
-    pub lifecycle: crate::api::audit::lifecycle::Lifecycle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<crate::api::audit::lifecycle::Lifecycle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecation_coverage: Option<DeprecationCoverage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -55,8 +62,12 @@ pub(super) struct Summary {
     pub vulnerabilities: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_vulnerabilities: Option<u64>,
-    pub lifecycle: u64,
-    pub retained_lifecycle_warnings: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retained_lifecycle_warnings: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deprecated: Option<u64>,
     pub outdated: u64,
     pub duplicates: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -278,13 +289,20 @@ impl View {
                 dependencies: s.dependencies,
                 vulnerabilities: s.vulnerabilities,
                 ignored_vulnerabilities: None,
-                lifecycle: s.lifecycle,
-                retained_lifecycle_warnings: s.retained_lifecycle_warnings,
+                lifecycle: report.data.lifecycle.as_ref().map(|_| s.lifecycle),
+                retained_lifecycle_warnings: report
+                    .data
+                    .lifecycle
+                    .as_ref()
+                    .map(|_| s.retained_lifecycle_warnings),
+                deprecated: report.data.summary.deprecated,
                 outdated: s.outdated,
                 duplicates: s.duplicates,
                 manifest_lock_mismatches: None,
             },
             lifecycle: report.data.lifecycle.clone(),
+            deprecated: report.data.findings.deprecated.clone(),
+            deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
             outdated: Vec::new(),
             duplicates: Vec::new(),
@@ -394,7 +412,12 @@ fn coverage_issue(check: &str, checked: u64, total: u64, incomplete: bool, group
 
 fn coverage_notices(report: &Report) -> Vec<String> {
     let mut notices = Vec::new();
-    for (check, facet) in report.data.lifecycle.coverage.facets() {
+    let native_facets = report
+        .data
+        .lifecycle
+        .iter()
+        .flat_map(|l| l.coverage.facets());
+    for (check, facet) in native_facets {
         let check = lifecycle_check(check);
         let uncollected_noun = if facet.not_collected_count == 1 {
             "dependency"
@@ -421,7 +444,41 @@ fn coverage_notices(report: &Report) -> Vec<String> {
             ));
         }
     }
+    if let Some(coverage) = &report.data.coverage.deprecation {
+        notices.extend(legacy_deprecation_notices(coverage));
+    }
     notices
+}
+
+fn legacy_deprecation_notices(coverage: &DeprecationCoverage) -> impl Iterator<Item = String> + '_ {
+    [
+        (
+            "were not collected for",
+            coverage.metadata.not_collected_count,
+            coverage.metadata.not_collected_registries.as_slice(),
+        ),
+        (
+            "do not apply to",
+            coverage.not_applicable_count.unwrap_or(0),
+            coverage
+                .not_applicable_registries
+                .as_deref()
+                .unwrap_or_default(),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, count, _)| *count != 0)
+    .map(|(check, count, registries)| {
+        let noun = if count == 1 {
+            "dependency"
+        } else {
+            "dependencies"
+        };
+        format!(
+            "Deprecation checks {check} {count} {noun} ({}).",
+            registries.join(", ")
+        )
+    })
 }
 
 pub(super) fn lifecycle_check(value: &str) -> &'static str {

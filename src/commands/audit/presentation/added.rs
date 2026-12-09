@@ -7,14 +7,21 @@ use crate::api::audit::remediation::{
     search::AddedDependency,
 };
 mod cargo;
+mod go;
 
 pub(super) use cargo::project_branch as cargo_project_branch;
 pub(super) use cargo::summary as cargo_summary;
+pub(super) use go::changes as go_changes;
+pub(super) use go::project_branch as go_project_branch;
+
+pub(super) fn project_replay_branch(branch: &Branch) -> bool {
+    cargo_project_branch(branch) || go_project_branch(branch)
+}
 
 pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> + '_ {
     branches
         .iter()
-        .filter(|branch| !cargo_project_branch(branch))
+        .filter(|branch| !project_replay_branch(branch))
         .flat_map(|branch| {
             let request = request(branch);
             std::iter::once(format!("This release {request} {}.", role(branch)))
@@ -84,7 +91,7 @@ pub(super) fn compact_changes<'a>(
 ) -> Option<CompactAddition> {
     let mut count = 0;
     let (branch, problem) = branches
-        .filter(|branch| !cargo_project_branch(branch))
+        .filter(|branch| !project_replay_branch(branch))
         .inspect(|_| count += 1)
         .map(|branch| (branch, search_problem(branch)))
         .min_by_key(|(_, problem)| match problem {
@@ -146,6 +153,13 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
         let lines = cargo_lines(branch, &detail.witness.source.path, true).collect();
         return (summary, lines);
     }
+    if go_project_branch(&detail.branch) {
+        let summary = format!("{candidate} was checked against the Go module graph in {path}.");
+        return (
+            summary,
+            go_changes(std::slice::from_ref(&detail.branch), &[]),
+        );
+    }
     let request = request(&detail.branch);
     let result = match search_problem(&detail.branch) {
         Some(SearchProblem::Affected(_)) => " An advisory affects a selected version.",
@@ -166,6 +180,12 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
 
 pub(super) fn compact_search(detail: &AddedDependency) -> Option<String> {
     let branch = &detail.branch;
+    if go_project_branch(branch) {
+        let problems = problem_lines(branch).collect::<Vec<_>>();
+        let source = safe(&detail.witness.source.path);
+        return (!problems.is_empty())
+            .then(|| format!("{} in {source}. {}", candidate(detail), problems.join(" ")));
+    }
     let problem = search_problem(branch)?;
     if cargo_project_branch(branch) {
         let path = safe(&detail.witness.source.path);
@@ -207,7 +227,7 @@ impl SearchProblem<'_> {
     fn explain(&self, branch: &Branch) -> String {
         match self {
             Self::Affected(checked) | Self::Unchecked(checked) => advisory_check(checked),
-            Self::Issue(issue) => issue_summary(issue, branch),
+            Self::Issue(issue) => issue_summary(issue, branch.into()),
         }
     }
 }
@@ -293,7 +313,7 @@ pub(super) fn problem_lines(branch: &Branch) -> impl Iterator<Item = String> + '
                 .issues
                 .iter()
                 .filter(move |issue| !reported_by_advisory_check(issue, &branch.coordinates))
-                .flat_map(move |issue| issue_lines(issue, branch)),
+                .flat_map(move |issue| issue_lines(issue, branch.into())),
         )
 }
 
@@ -348,42 +368,70 @@ fn reported_by_advisory_check(issue: &Issue, coordinates: &[CheckedCoordinate]) 
     })
 }
 
-fn issue_lines(issue: &Issue, branch: &Branch) -> Vec<String> {
+#[derive(Clone, Copy)]
+pub(super) struct IssueSubject<'a> {
+    pub registry: Option<&'a str>,
+    pub name: &'a str,
+    pub selected_version: Option<&'a str>,
+}
+
+impl<'a> From<&'a Branch> for IssueSubject<'a> {
+    fn from(branch: &'a Branch) -> Self {
+        Self {
+            registry: Some(&branch.registry),
+            name: &branch.name,
+            selected_version: branch.selected_version.as_deref(),
+        }
+    }
+}
+
+pub(super) fn issue_lines(issue: &Issue, branch: IssueSubject<'_>) -> Vec<String> {
     if issue.operation == "cargo_project" {
         return cargo::issue_lines(issue);
     }
     let mut lines = vec![issue_summary(issue, branch)];
+    if issue.operation == "go_project" {
+        lines.extend(go::issue_details(issue));
+        return lines;
+    }
     version_conflict(issue, &mut lines);
     activation_input(issue, &mut lines);
     lines
 }
 
-fn issue_summary(issue: &Issue, branch: &Branch) -> String {
+fn issue_summary(issue: &Issue, branch: IssueSubject<'_>) -> String {
     let operation = match issue.operation.as_str() {
         "catalog" => "Registry version catalog lookup",
         "selection" => "Registry version selection",
         "release" => "Release metadata lookup",
         "closure" => "Dependency check",
         "advisories" => "Advisory check",
+        "go_project" => "Go module graph check",
+        "python_project" => "Python project dependency check",
         _ => "Check the service did not identify in terms Scan recognizes",
     };
     let input = issue_input(issue, branch);
-    let cause = cause(issue);
-    issue.http_status.map_or_else(
+    issue_message(operation, &input, cause(issue), issue.http_status)
+}
+
+fn issue_message(operation: &str, input: &str, cause: &str, http_status: Option<u16>) -> String {
+    http_status.map_or_else(
         || format!("{operation} for {input} — {cause}."),
         |status| format!("{operation} for {input} — {cause} (HTTP {status})."),
     )
 }
 
-fn issue_input(issue: &Issue, branch: &Branch) -> String {
+fn issue_input(issue: &Issue, branch: IssueSubject<'_>) -> String {
+    if issue.operation == "go_project" {
+        return go::issue_input(issue, branch.name);
+    }
     let declaring_release = issue.owner.as_ref().and_then(Option::as_deref);
     let input = match (&issue.coordinate, declaring_release, &issue.name) {
         (Some(coordinate), _, _) => safe(&coordinate.to_string()),
         (None, Some(owner), Some(name)) => format!("{} requesting {}", safe(owner), safe(name)),
         (None, Some(owner), None) => safe(owner),
         (None, None, Some(name)) => {
-            let registry = issue.registry.as_deref().unwrap_or(&branch.registry);
-            format!("{}:{}", safe(registry), safe(name))
+            issue_package(issue.registry.as_deref().or(branch.registry), name)
         }
         (None, None, None) => branch_input(branch, &issue.operation),
     };
@@ -405,14 +453,21 @@ fn issue_input(issue: &Issue, branch: &Branch) -> String {
     }
 }
 
-fn branch_input(branch: &Branch, operation: &str) -> String {
-    let package = package(branch);
+fn branch_input(branch: IssueSubject<'_>, operation: &str) -> String {
+    let package = issue_package(branch.registry, branch.name);
     if matches!(operation, "release" | "advisories")
-        && let Some(version) = &branch.selected_version
+        && let Some(version) = branch.selected_version
     {
         return format!("{package}@{}", safe(version));
     }
     package
+}
+
+fn issue_package(registry: Option<&str>, name: &str) -> String {
+    registry.map_or_else(
+        || safe(name),
+        |registry| format!("{}:{}", safe(registry), safe(name)),
+    )
 }
 
 fn package(branch: &Branch) -> String {
@@ -524,9 +579,6 @@ fn cause(issue: &Issue) -> &'static str {
         }
         "added_dependency_operation_timed_out" => "the check timed out",
         "added_dependency_operation_exited" => "the check stopped without returning a result",
-        "go_project_module_selection_required" => {
-            "selection requires the project's Go module graph"
-        }
         "pub_workspace_selection_required" => "selection requires the project's Pub workspace",
         "maven_project_mediation_required" => {
             "selection requires Maven's project-level version rules"
@@ -557,7 +609,8 @@ fn cause(issue: &Issue) -> &'static str {
         "python_extra_request_unrecorded" => {
             "the lockfile did not record which Python extras the incoming request enables"
         }
-        reason => known_cause(reason)
+        reason => go::cause(reason)
+            .or_else(|| known_cause(reason))
             .unwrap_or("Scan cannot explain the supplied reason. See JSON for the original value"),
     }
 }

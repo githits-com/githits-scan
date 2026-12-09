@@ -16,6 +16,10 @@ use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
+mod decision;
+pub(super) use decision::explain as decision;
+pub(in crate::commands::audit) use decision::{Decision, Section, sections};
+
 pub(super) const UNBOUND_REQUEST: &str =
     "a recorded requirement could not be linked to a locked copy";
 
@@ -121,6 +125,32 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
         .map(|(_, text)| text.into_owned())
 }
 
+// A Go candidate search can remain incomplete alongside a fully checked edit.
+pub(super) fn go_obstacles(record: &Record, explanations: &[Explanation]) -> Vec<String> {
+    if !record.subject.starts_with("go:") {
+        return Vec::new();
+    }
+    let mut seen = BTreeSet::new();
+    record
+        .search_details
+        .iter()
+        .flatten()
+        .zip(explanations)
+        .filter_map(|(detail, explanation)| match detail {
+            Detail::AddedDependency(detail) => super::added::compact_search(detail),
+            Detail::Stopped(_) | Detail::Unavailable(_) => Some(
+                std::iter::once(explanation.summary.as_str())
+                    .chain(explanation.details.iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            Detail::ProjectVerification(_) | Detail::Unrecognized { .. } => None,
+        })
+        .filter(|text| seen.insert(text.clone()))
+        .map(|text| format!("Upgrade search — {text}"))
+        .collect()
+}
+
 /// Retain a legacy Cargo diagnostic associated with the exact displayed release.
 pub(super) fn cargo_search_diagnostic(record: &Record) -> Option<String> {
     record.search_details.iter().flatten().find_map(|detail| {
@@ -171,7 +201,7 @@ fn candidate_request_example(record: &Record, detail: &Detail) -> Option<String>
 
 fn identifies_blocker(record: &Record, request: &Request) -> bool {
     request.dependency_name.is_some()
-        && record.blockers.iter().any(|blocker| {
+        && record.blockers().iter().any(|blocker| {
             blocker.owner.name == request.owner.name
                 && blocker.owner.version == request.owner.version
                 && blocker.path == request.path
@@ -257,6 +287,9 @@ fn operation_label(operation: &str) -> Option<&'static str> {
         "advisories" => "Advisory applicability",
         "ordering" => "Version comparison",
         "maven_policy" => "Maven dependency requirement",
+        "go_project" => "Go module graph check",
+        "composer_advisory" => "Composer advisory policy",
+        "composer_platform" => "Composer platform requirements",
         _ => return None,
     })
 }
@@ -301,6 +334,7 @@ fn stage_label(stage: &str) -> Option<&'static str> {
         "seed_admission" => "Starting upgrade combinations",
         "frontier_admission" => "Exploring upgrade combinations",
         "parent_evaluation" => "Checking upgrades",
+        "remediation" => "Checking fix options",
         _ => return None,
     })
 }
@@ -314,7 +348,7 @@ fn stopped(stage: &str, reason: &str, w: &SearchWitness) -> String {
         );
     };
     let scope = match w.budget_scope.as_deref() {
-        Some("shared" | "local") => "",
+        None | Some("shared" | "local") => "",
         _ => " Scan cannot interpret which searches the limit applies to; see JSON.",
     };
     format!(
@@ -435,6 +469,9 @@ pub(super) fn known_cause(value: &str) -> Option<&'static str> {
         "lookup_limit" | "parent_exact_lookup_limit" => "metadata lookup limit reached",
         "parent_candidate_limit" => "dependency upgrade check limit reached",
         "assignment_limit" => "upgrade combination check limit reached",
+        "candidate_check_limit" => "upgrade candidate check limit reached",
+        "membership_limit" => "dependency requirement check limit reached",
+        "output_limit" => "report size limit reached",
         "unsupported_selector" => "the requirement uses a selector this check cannot evaluate",
         "request_unavailable" => "the service did not provide a requirement assessment",
         "membership_unavailable" => "the service did not provide a requirement comparison",

@@ -103,7 +103,8 @@ fn explanation(
         Reason::Unknown { .. } if detail == ReasonDetail::Evidence => {
             super::UNFAMILIAR_REASON.into()
         }
-        Reason::Unavailable | Reason::Unknown { .. } => return None,
+        // The Go directive appears in the action itself.
+        Reason::GoDirective(_) | Reason::Unavailable | Reason::Unknown { .. } => return None,
     };
     Some(Explanation {
         summary,

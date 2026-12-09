@@ -20,6 +20,9 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
         .map(|reason| sentence(capitalize(super::explanation(reason))))
         .filter(|message| seen.insert(message.clone()))
         .collect();
+    if data.decisions_omitted() {
+        lines.push(super::OMITTED_DECISIONS.into());
+    }
     if omitted {
         lines.push(
             "Some fix guidance was omitted because the report reached its size limit.".into(),
@@ -66,6 +69,10 @@ impl Plan {
             lines.push(rejected.summary.clone());
             lines.extend(rejected.details.iter().map(|line| format!("  {line}")));
         }
+        for cause in &self.decision_causes {
+            lines.push(cause.summary.clone());
+            lines.extend(cause.details.iter().cloned());
+        }
         (lines, search_notes)
     }
 
@@ -74,6 +81,9 @@ impl Plan {
         record: &Record,
         report_limits: &[String],
     ) -> (Vec<String>, Option<String>, bool) {
+        if record.causes.is_some() {
+            return (Vec::new(), None, false);
+        }
         let no_candidate = record.changes.is_empty();
         let limited = record.checks.parent_search == "limited";
         let unbound = record
@@ -93,6 +103,10 @@ impl Plan {
             .then(|| search::unbound_request(record, combine))
             .flatten();
         let explains_unbound = declaration.is_some();
+        let go_examples = search::go_obstacles(record, &self.search_explanations);
+        if !go_examples.is_empty() {
+            return (go_examples, declaration, explains_unbound);
+        }
         if !show_wider_search || !(show_aggregate || unbound) {
             return (
                 self.cargo_diagnostic.iter().cloned().collect(),
@@ -226,11 +240,11 @@ impl Plan {
                         .iter()
                         .map(|reason| sentence(capitalize(reason.summary.clone()))),
                 )
-                .chain(change.cargo.iter().cloned())
+                .chain(change.project.iter().cloned())
                 .chain(
                     added_branches(supplied)
                         .iter()
-                        .filter(|branch| !added::cargo_project_branch(branch))
+                        .filter(|branch| !added::project_replay_branch(branch))
                         .flat_map(added::problem_lines),
                 );
             lines.extend(evidence.map(|line| format!("{evidence_indent}{line}")));

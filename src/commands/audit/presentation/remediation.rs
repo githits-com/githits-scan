@@ -11,9 +11,11 @@ use crate::commands::audit::view::remediation::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+mod go;
 mod joint;
 mod reasons;
 pub(in crate::commands::audit) mod terminal;
+pub(in crate::commands::audit) use go::choices as go_choices;
 pub(in crate::commands::audit) use reasons::ReasonDetail;
 
 const UNFAMILIAR_REASON: &str =
@@ -104,6 +106,9 @@ pub(in crate::commands::audit) struct Plan {
     pub checks: Vec<String>,
     /// Whole-search obstacles, associated with the fact record independently of changes.
     pub search_explanations: Vec<super::search::Explanation>,
+    /// Decisive checks retained with this recommendation by a compact report.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decision_causes: Vec<super::search::Decision>,
     /// Per-plan planning limitations.
     pub limitations: Vec<String>,
 }
@@ -118,7 +123,7 @@ pub(in crate::commands::audit) struct Change {
     #[serde(skip)]
     target_caveat: bool,
     #[serde(skip)]
-    cargo: Vec<String>,
+    project: Vec<String>,
     /// Position in the owning fact record’s changes array.
     #[serde(rename = "change_index")]
     pub index: usize,
@@ -130,6 +135,28 @@ pub(in crate::commands::audit) struct Change {
     pub files: BTreeSet<String>,
     /// Checked effects and supporting request evidence.
     pub reasons: Vec<reasons::Explanation>,
+}
+
+impl Change {
+    fn added_evidence(&mut self, c: &ChangeView, installer_note_pending: &mut bool) {
+        let branches = added_branches(c);
+        let path = match c.data.paths.as_slice() {
+            [path] => path.as_str(),
+            _ => "the workspace lock",
+        };
+        self.project
+            .extend(super::added::cargo_summary(branches, path));
+        self.details
+            .extend(super::added::cargo_changes(branches, path));
+        let selected = super::added::go_changes(branches, &c.data.paths);
+        self.details.extend(selected.iter().cloned());
+        self.project.extend(selected);
+        self.details.extend(super::added::change_lines(branches));
+        self.details.extend(super::added::installer_note(
+            branches,
+            installer_note_pending,
+        ));
+    }
 }
 
 /// One constraint explanation with the requests it qualifies.
@@ -185,7 +212,9 @@ impl Plan {
         let mut limitations: Vec<_> = limitations(r, &constraints)
             .map(|(_, message)| format!("limit: {message}"))
             .collect();
-        if let Some(message) = super::search::retention(r) {
+        if r.causes.is_none()
+            && let Some(message) = super::search::retention(r)
+        {
             limitations.push(message);
         }
         let mut checks = checks(r, false);
@@ -208,27 +237,19 @@ impl Plan {
                     common.is_none(),
                     reasons::explain(c, r, detail, &joint_proofs),
                 );
-                let branches = added_branches(c);
-                let path = match c.data.paths.as_slice() {
-                    [path] => path.as_str(),
-                    _ => "the workspace lock",
-                };
-                change
-                    .cargo
-                    .extend(super::added::cargo_summary(branches, path));
-                change
-                    .details
-                    .extend(super::added::cargo_changes(branches, path));
-                change.details.extend(super::added::change_lines(branches));
-                change.details.extend(super::added::installer_note(
-                    branches,
-                    &mut installer_note_pending,
-                ));
+                change.added_evidence(c, &mut installer_note_pending);
                 change
             })
             .collect();
         let search_explanations = super::search::explain(r, &mut installer_note_pending);
-        let has_details = !constraints.is_empty()
+        let decision_causes: Vec<_> = r
+            .causes
+            .iter()
+            .flatten()
+            .map(super::search::decision)
+            .collect();
+        let has_details = !decision_causes.is_empty()
+            || !constraints.is_empty()
             || !checks.is_empty()
             || !limitations.is_empty()
             || !search_explanations.is_empty();
@@ -251,6 +272,7 @@ impl Plan {
             checks,
             limitations,
             search_explanations,
+            decision_causes,
         }
     }
 
@@ -264,7 +286,7 @@ impl Plan {
         );
         let added_problem = addition.as_ref().is_some_and(CompactAddition::is_problem)
             || r.changes.iter().flat_map(added_branches).any(|branch| {
-                super::added::cargo_project_branch(branch) && super::added::has_problem(branch)
+                super::added::project_replay_branch(branch) && super::added::has_problem(branch)
             });
         let mut sentences = Vec::new();
         if let Some(changes) = self.compact_changes(r, addition.as_ref()) {
@@ -273,7 +295,7 @@ impl Plan {
         sentences.extend(
             self.changes
                 .iter()
-                .flat_map(|change| change.cargo.iter().cloned()),
+                .flat_map(|change| change.project.iter().cloned()),
         );
         sentences.extend(self.checked_together.iter().cloned());
         sentences.extend(self.outcome.iter().cloned());
@@ -298,7 +320,8 @@ impl Plan {
             || (issue.is_some() && !clear_edit)
             || target_caveat
             || self.has_request_limits
-            || self.changes.iter().any(|change| !change.cargo.is_empty())
+            || self.changes.iter().any(|change| !change.project.is_empty())
+            || !self.decision_causes.is_empty()
             || addition.is_some()
             || r.project_verification
                 .as_ref()
@@ -334,6 +357,23 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
+        self.compact_verification(r, &mut sentences);
+        sentences.extend(search_notes);
+        sentences.extend(self.decision_causes.iter().map(|cause| {
+            std::iter::once(cause.summary.as_str())
+                .chain(cause.details.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ")
+        }));
+        let summary = sentences
+            .into_iter()
+            .map(sentence)
+            .collect::<Vec<_>>()
+            .join(" ");
+        (summary, details_recommended)
+    }
+
+    fn compact_verification(&self, r: &Record, sentences: &mut Vec<String>) {
         if r.project_verification.is_some() {
             sentences.extend(
                 self.project_verification
@@ -345,13 +385,6 @@ impl Plan {
             self.rejected_project_verifications(r)
                 .map(|result| result.summary.clone()),
         );
-        sentences.extend(search_notes);
-        let summary = sentences
-            .into_iter()
-            .map(sentence)
-            .collect::<Vec<_>>()
-            .join(" ");
-        (summary, details_recommended)
     }
 
     fn rejected_project_verifications<'a>(
@@ -601,6 +634,7 @@ fn change(
         safe(&data.from_version),
         safe(&data.target_version)
     );
+    let edit = go::directive_edits(c);
     let note = if qualifiers.is_empty() {
         String::new()
     } else {
@@ -608,12 +642,12 @@ fn change(
     };
     Change {
         index,
-        compact: format!("{version_change}{note}{}", location(&files)),
+        compact: format!("{version_change}{note}{edit}{}", location(&files)),
         application_issue: qualification
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
         target_caveat: !details.is_empty(),
-        cargo: Vec::new(),
-        summary: format!("{action} {version_change}{partial}"),
+        project: Vec::new(),
+        summary: format!("{action} {version_change}{partial}{edit}"),
         details,
         files,
         reasons,
@@ -759,7 +793,7 @@ fn edit_instruction(b: &Blocker) -> Option<(String, String)> {
 }
 fn constraints(record: &Record, detail: ReasonDetail) -> Vec<Constraint> {
     let mut groups: Vec<Constraint> = Vec::new();
-    for b in &record.blockers {
+    for b in record.blockers() {
         let excludes_target = matches!(
             b.reason.as_str(),
             "third_party_request_excludes_target" | "required_request_excludes_target"
@@ -897,7 +931,7 @@ fn target_checks(r: &Record) -> impl Iterator<Item = (&'static str, &str)> {
         .filter(move |(label, value, normal)| {
             !r.changes.is_empty()
                 && value != normal
-                && !(*label == "requirements" && *value == "blocked" && !r.blockers.is_empty())
+                && !(*label == "requirements" && *value == "blocked" && !r.blockers().is_empty())
         })
         .map(|(label, value, _)| (label, value))
 }
@@ -919,7 +953,7 @@ fn checks(r: &Record, compact: bool) -> Vec<String> {
     let mut lines: Vec<_> = target_checks(r)
         .map(|(label, value)| check_line(label, value, compact))
         .collect();
-    lines.extend(other_checks(r, compact, true));
+    lines.extend(other_checks(r, compact, r.causes.is_none()));
     lines
 }
 
@@ -1000,6 +1034,9 @@ fn action_target_warnings(r: &Record) -> impl Iterator<Item = &'static str> {
 }
 
 /// Explain shared limits without changing findings or command outcome.
+const OMITTED_DECISIONS: &str =
+    "Some candidate or search explanations were omitted because the report reached its size limit.";
+
 pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
     let mut lines = Vec::new();
     if data.limits.omitted_recommendations != 0 {
@@ -1010,6 +1047,9 @@ pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
     }
     if data.limits.omitted_search_details.is_some_and(|n| n != 0) {
         lines.push("Search explanations were omitted from this report; the report does not identify which recommendations or alternatives they belonged to.".into());
+    }
+    if data.decisions_omitted() {
+        lines.push(OMITTED_DECISIONS.into());
     }
     let mut seen = BTreeSet::new();
     lines.extend(
@@ -1139,8 +1179,7 @@ fn upgrade_evidence(r: &Record, planning_known: bool) -> bool {
 }
 
 fn clear_project_edit(r: &Record, constraints: &[Constraint]) -> bool {
-    let ([change], [blocker], [constraint]) =
-        (r.changes.as_slice(), r.blockers.as_slice(), constraints)
+    let ([change], [blocker], [constraint]) = (r.changes.as_slice(), r.blockers(), constraints)
     else {
         return false;
     };

@@ -181,13 +181,13 @@ pub(crate) struct Issue {
         skip_serializing_if = "Option::is_none"
     )]
     pub phase: Option<String>,
-    /// Package or workspace member at the point where Cargo replay stopped.
+    /// Package or workspace member at the point where project replay stopped.
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
-    pub package: Option<CargoPackage>,
+    pub package: Option<ProjectPackage>,
     /// Authored requirement associated with the Cargo replay issue.
     #[serde(
         default,
@@ -215,10 +215,10 @@ pub(crate) struct Issue {
     pub independent_checks: Option<Vec<CheckedCoordinate>>,
 }
 
-/// Subjects of Cargo replay issues range from catalog names to exact locked releases.
+/// A project replay issue can identify a name, an exact release, or a member path.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(untagged)]
-pub(crate) enum CargoPackage {
+pub(crate) enum ProjectPackage {
     /// Exact release involved in the replay stop.
     Release(Coordinate),
     /// Workspace member involved in the replay stop.

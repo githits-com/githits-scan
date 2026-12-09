@@ -9,7 +9,7 @@ use super::super::{
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional, present_nullable};
 
 /// The consumed portion of a whole-search witness.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub(crate) struct SearchWitness {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]

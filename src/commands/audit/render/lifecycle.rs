@@ -5,9 +5,42 @@ use std::io::{self, Write};
 use crate::api::audit::lifecycle::{Event, Lifecycle, Observation};
 use crate::style::Palette;
 
-use super::{file_list, heading, safe};
+use super::{View, file_list, heading, safe};
 
 pub(in crate::commands::audit) fn write(
+    view: &View,
+    details: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    if let Some(native) = &view.lifecycle {
+        return write_native(native, details, out, palette);
+    }
+    let warnings = view.deprecated.as_deref().unwrap_or_default();
+    if warnings.is_empty() {
+        return Ok(());
+    }
+    heading("Deprecated releases", warnings.len(), out, palette)?;
+    for warning in warnings {
+        writeln!(
+            out,
+            "  {} — {}",
+            safe(&warning.coordinate.to_string()),
+            supplied_reason(Some(&warning.reason))
+        )?;
+        if details {
+            file_list(
+                "Affected files",
+                &warning.paths.iter().cloned().collect(),
+                "    ",
+                out,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn write_native(
     data: &Lifecycle,
     details: bool,
     out: &mut dyn Write,

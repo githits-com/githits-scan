@@ -16,6 +16,8 @@ pub(crate) enum Reason {
     Enables(Enables),
     /// The change removes a dependency route for recorded requests.
     Removes(Removes),
+    /// Applying the checked upgrade also requires an exact Go directive edit.
+    GoDirective(GoDirective),
     /// The service could not provide a checked explanation.
     Unavailable,
     /// An unrecognized service reason, retained for saved-report replay.
@@ -34,6 +36,7 @@ impl Reason {
             Self::Advisory(_) => "advisory_remediation",
             Self::Enables(_) => "enables_dependency_target",
             Self::Removes(_) => "removes_dependency_route",
+            Self::GoDirective(_) => "go_directive_required",
             Self::Unavailable => "unavailable",
             Self::Unknown { code, .. } => code,
         }
@@ -49,6 +52,8 @@ enum KnownReason {
     Enables(Enables),
     #[serde(rename = "removes_dependency_route")]
     Removes(Removes),
+    #[serde(rename = "go_directive_required")]
+    GoDirective(GoDirective),
     #[serde(rename = "unavailable")]
     Unavailable,
 }
@@ -62,6 +67,8 @@ enum KnownReasonRef<'a> {
     Enables(&'a Enables),
     #[serde(rename = "removes_dependency_route")]
     Removes(&'a Removes),
+    #[serde(rename = "go_directive_required")]
+    GoDirective(&'a GoDirective),
     #[serde(rename = "unavailable")]
     Unavailable,
 }
@@ -80,6 +87,7 @@ impl<'de> Deserialize<'de> for Reason {
             "advisory_remediation"
             | "enables_dependency_target"
             | "removes_dependency_route"
+            | "go_directive_required"
             | "unavailable" => {
                 let known = serde_json::from_value::<KnownReason>(Value::Object(object))
                     .map_err(D::Error::custom)?;
@@ -87,6 +95,7 @@ impl<'de> Deserialize<'de> for Reason {
                     KnownReason::Advisory(value) => Self::Advisory(value),
                     KnownReason::Enables(value) => Self::Enables(value),
                     KnownReason::Removes(value) => Self::Removes(value),
+                    KnownReason::GoDirective(value) => Self::GoDirective(value),
                     KnownReason::Unavailable => Self::Unavailable,
                 })
             }
@@ -112,12 +121,30 @@ impl Serialize for Reason {
             Self::Advisory(value) => KnownReasonRef::Advisory(value).serialize(serializer),
             Self::Enables(value) => KnownReasonRef::Enables(value).serialize(serializer),
             Self::Removes(value) => KnownReasonRef::Removes(value).serialize(serializer),
+            Self::GoDirective(value) => KnownReasonRef::GoDirective(value).serialize(serializer),
             Self::Unavailable => KnownReasonRef::Unavailable.serialize(serializer),
             Self::Unknown { code, evidence } => {
                 UnknownReason { code, evidence }.serialize(serializer)
             }
         }
     }
+}
+
+/// Exact minimum Go version required by a release in the checked module graph.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct GoDirective {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    /// Manifest whose directive the service checked.
+    pub path: String,
+    /// Existing directive from the uploaded manifest.
+    pub current_go_version: String,
+    /// Directive to set when applying the module upgrade.
+    pub required_go_version: String,
+    /// Exact released module imposing this minimum, possibly a dependency of the target.
+    pub requester: Coordinate,
+    /// Report-local references to the changed module occurrences in this manifest.
+    pub occurrence_refs: Vec<usize>,
 }
 
 /// Advisory references consumed from an advisory remediation reason.

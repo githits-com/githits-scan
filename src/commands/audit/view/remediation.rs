@@ -55,6 +55,18 @@ impl State {
                 .iter()
                 .map(|record| Record::new(record, &r.findings.vulnerabilities, &requesters))
                 .collect(),
+            path_explanations: data
+                .path_explanations
+                .iter()
+                .flatten()
+                .map(|path| PathExplanation::new(path, &r.findings.vulnerabilities))
+                .collect(),
+            scope_causes: data
+                .scope_causes
+                .iter()
+                .flatten()
+                .map(|scope| ScopeCause::new(scope, &r.findings.vulnerabilities))
+                .collect(),
             trace_status: data.trace.status.clone(),
             limits: data.limits.clone(),
         }))
@@ -68,8 +80,102 @@ pub(in crate::commands::audit) struct Remediation {
     problem_indices: BTreeSet<usize>,
     pub status: String,
     pub recommendations: Vec<Record>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub path_explanations: Vec<PathExplanation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scope_causes: Vec<ScopeCause>,
     pub trace_status: String,
     pub limits: wire::Limits,
+}
+
+impl Remediation {
+    pub(in crate::commands::audit) fn quiet(&self) -> bool {
+        self.recommendations.is_empty()
+            && matches!(self.status.as_str(), "completed" | "not_needed")
+            && self.path_explanations.is_empty()
+            && self.scope_causes.is_empty()
+            && !self.decisions_omitted()
+    }
+
+    pub(in crate::commands::audit) fn decisions_omitted(&self) -> bool {
+        self.limits.omitted_path_explanations.unwrap_or(0) != 0
+            || self.limits.omitted_scope_causes.unwrap_or(0) != 0
+    }
+
+    pub(in crate::commands::audit) fn select_decisions(&mut self, selected: &BTreeSet<usize>) {
+        self.path_explanations.retain(|path| {
+            path.finding_refs
+                .iter()
+                .any(|reference| selected.contains(reference))
+        });
+        self.scope_causes.retain(|scope| {
+            scope
+                .finding_refs
+                .as_ref()
+                .is_none_or(|refs| refs.iter().any(|reference| selected.contains(reference)))
+        });
+    }
+}
+
+/// A checked candidate from a compact report, attached to its named findings.
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct PathExplanation {
+    #[serde(skip)]
+    finding_refs: Vec<usize>,
+    /// Findings against which the candidate was checked.
+    pub findings: Vec<Finding>,
+    /// The exact proposed edits.
+    pub changes: Vec<wire::project_verification::PathChange>,
+    /// The producer's candidate disposition.
+    pub state: String,
+    /// The candidate's decisive checks.
+    pub causes: Vec<wire::decisions::Cause>,
+    /// Verification of these candidate changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_verification: Option<wire::project_verification::Verification>,
+}
+
+impl PathExplanation {
+    fn new(path: &wire::decisions::Path, findings: &[Vulnerability]) -> Self {
+        Self {
+            finding_refs: path.finding_refs.clone(),
+            findings: resolve(&path.finding_refs, findings),
+            changes: path.changes.clone(),
+            state: path.state.clone(),
+            causes: path.causes.clone(),
+            project_verification: path.project_verification.clone(),
+        }
+    }
+}
+
+/// A compact decision about a specific finding set or a wider report scope.
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct ScopeCause {
+    #[serde(skip)]
+    finding_refs: Option<Vec<usize>>,
+    /// The reported scope after translating its reference form.
+    pub scope: &'static str,
+    /// The affected findings when the producer scoped the check to a subset.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<Finding>,
+    /// The observed check or search stop.
+    pub cause: wire::decisions::Cause,
+}
+
+impl ScopeCause {
+    fn new(scoped: &wire::decisions::Scoped, findings: &[Vulnerability]) -> Self {
+        use wire::decisions::Scope;
+        Self {
+            finding_refs: scoped.scope.findings().map(<[usize]>::to_vec),
+            scope: match scoped.scope {
+                Scope::Findings { .. } => "findings",
+                Scope::Vulnerabilities { .. } => "vulnerabilities",
+                Scope::Report { .. } => "report",
+            },
+            findings: resolve(scoped.scope.findings().unwrap_or_default(), findings),
+            cause: scoped.cause.clone(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -87,7 +193,10 @@ pub(in crate::commands::audit) struct Record {
     pub changes: Vec<Change>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_verification: Option<wire::project_verification::Verification>,
-    pub blockers: Vec<wire::Blocker>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blockers: Option<Vec<wire::Blocker>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub causes: Option<Vec<wire::decisions::Cause>>,
     pub checks: wire::Checks,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_checks: Option<Vec<wire::request_checks::RequestCheck>>,
@@ -135,6 +244,11 @@ pub(in crate::commands::audit) struct Change {
 }
 
 impl Record {
+    /// The legacy requirements blockers available to the human renderer.
+    pub(in crate::commands::audit) fn blockers(&self) -> &[wire::Blocker] {
+        self.blockers.as_deref().unwrap_or_default()
+    }
+
     /// Whether project replay proved a conflict for this recommendation.
     pub(in crate::commands::audit) fn project_conflicts(&self) -> bool {
         self.project_verification
@@ -169,6 +283,7 @@ impl Record {
                 .collect(),
             project_verification: r.project_verification.clone(),
             blockers: r.blockers.clone(),
+            causes: r.causes.clone(),
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),

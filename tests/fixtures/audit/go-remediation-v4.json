@@ -1,0 +1,320 @@
+{
+  "schema_version": 4,
+  "generated_at": "2026-12-08T12:00:00Z",
+  "summary": {
+    "dependencies": 1,
+    "vulnerabilities": 1,
+    "outdated": 0,
+    "duplicates": 0,
+    "excluded_dependencies": 0,
+    "incomplete_sources": 0,
+    "incomplete_checks": 0,
+    "deprecated": 0
+  },
+  "coverage": {
+    "vulnerabilities": {
+      "candidates_count": 1,
+      "checked_count": 1,
+      "unknown_count": 0,
+      "unsupported_count": 0,
+      "unsupported_registries": []
+    },
+    "outdated": {
+      "candidates_count": 1,
+      "checked_count": 1,
+      "unknown_count": 0,
+      "not_collected_count": 0,
+      "not_collected_registries": []
+    },
+    "deprecation": {
+      "candidates_count": 1,
+      "checked_count": 1,
+      "unknown_count": 0,
+      "not_collected_count": 0,
+      "not_collected_registries": []
+    }
+  },
+  "findings": {
+    "vulnerabilities": [
+      {
+        "coordinate": {
+          "registry": "go",
+          "name": "golang.org/x/net",
+          "version": "v0.35.0"
+        },
+        "paths": [
+          "services/api/go.mod"
+        ],
+        "advisory_id": "GO-EXAMPLE-NET",
+        "aliases": [],
+        "summary": "Authored example vulnerability",
+        "severity_score": null,
+        "severity_type": null,
+        "malicious": false,
+        "fixed_in_versions": [
+          "v0.63.0"
+        ],
+        "verified_remedies": [],
+        "related_advisory_ids": [],
+        "matched_ranges": []
+      }
+    ],
+    "outdated": [],
+    "duplicates": [],
+    "deprecated": []
+  },
+  "unknowns": {
+    "vulnerabilities": [],
+    "metadata": [],
+    "sources": [],
+    "resolution": [],
+    "excluded_dependencies": []
+  },
+  "remediation": {
+    "status": "limited",
+    "recommendations": [
+      {
+        "subject": {
+          "registry": "go",
+          "name": "golang.org/x/net",
+          "version": "v0.35.0"
+        },
+        "finding_refs": [
+          0
+        ],
+        "occurrence_refs": [
+          0
+        ],
+        "outcome": "proposed",
+        "changes": [
+          {
+            "registry": "go",
+            "name": "golang.org/x/net",
+            "from_version": "v0.35.0",
+            "target_version": "v0.63.0",
+            "strategy": "upgrade",
+            "occurrence_refs": [
+              0
+            ],
+            "paths": [
+              "services/api/go.mod"
+            ],
+            "availability_source": "catalog",
+            "prerelease_target": false,
+            "deprecated_target": false,
+            "reasons": [
+              {
+                "code": "advisory_remediation",
+                "occurrence_refs": [
+                  0
+                ],
+                "finding_refs": [
+                  0
+                ]
+              },
+              {
+                "code": "go_directive_required",
+                "path": "services/api/go.mod",
+                "current_go_version": "1.22.0",
+                "required_go_version": "1.26.0",
+                "requester": {
+                  "registry": "go",
+                  "name": "golang.org/x/net",
+                  "version": "v0.63.0"
+                },
+                "occurrence_refs": [
+                  0
+                ]
+              }
+            ],
+            "added_dependencies": [
+              {
+                "registry": "go",
+                "name": "golang.org/x/crypto",
+                "authored_name": "golang.org/x/crypto",
+                "requested_requirement": "v0.59.0",
+                "requirement_status": "recorded",
+                "scope": "runtime",
+                "selection_basis": "project_resolution",
+                "selected_version": "v0.59.0",
+                "coordinates": [
+                  {
+                    "registry": "go",
+                    "name": "golang.org/x/crypto",
+                    "version": "v0.59.0",
+                    "advisory_status": "non_affecting",
+                    "advisory_ids": []
+                  }
+                ],
+                "issues": []
+              },
+              {
+                "registry": "go",
+                "name": "golang.org/x/sys",
+                "authored_name": "golang.org/x/sys",
+                "requested_requirement": "v0.50.0",
+                "requirement_status": "recorded",
+                "scope": "runtime",
+                "selection_basis": "project_resolution",
+                "selected_version": "v0.50.0",
+                "coordinates": [
+                  {
+                    "registry": "go",
+                    "name": "golang.org/x/sys",
+                    "version": "v0.50.0",
+                    "advisory_status": "non_affecting",
+                    "advisory_ids": []
+                  }
+                ],
+                "issues": []
+              },
+              {
+                "registry": "go",
+                "name": "golang.org/x/term",
+                "authored_name": "golang.org/x/term",
+                "requested_requirement": "v0.48.0",
+                "requirement_status": "recorded",
+                "scope": "runtime",
+                "selection_basis": "project_resolution",
+                "selected_version": "v0.48.0",
+                "coordinates": [
+                  {
+                    "registry": "go",
+                    "name": "golang.org/x/term",
+                    "version": "v0.48.0",
+                    "advisory_status": "non_affecting",
+                    "advisory_ids": []
+                  }
+                ],
+                "issues": []
+              },
+              {
+                "registry": "go",
+                "name": "golang.org/x/text",
+                "authored_name": "golang.org/x/text",
+                "requested_requirement": "v0.44.0",
+                "requirement_status": "recorded",
+                "scope": "runtime",
+                "selection_basis": "project_resolution",
+                "selected_version": "v0.44.0",
+                "coordinates": [
+                  {
+                    "registry": "go",
+                    "name": "golang.org/x/text",
+                    "version": "v0.44.0",
+                    "advisory_status": "non_affecting",
+                    "advisory_ids": []
+                  }
+                ],
+                "issues": []
+              }
+            ]
+          }
+        ],
+        "checks": {
+          "release_availability": "observed",
+          "availability_source": "catalog",
+          "withdrawal": "unknown",
+          "advisories": "non_affecting",
+          "requirements": "matched",
+          "preference_differences": 0,
+          "native_resolution": "not_checked",
+          "parent_search": "limited",
+          "catalog_freshness": "unknown",
+          "prerelease_target": false,
+          "deprecated_target": false
+        },
+        "addressed_finding_refs": [
+          0
+        ],
+        "remaining_finding_refs": [],
+        "remaining_occurrence_refs": [],
+        "limitations": [
+          "parent_candidate_limit"
+        ],
+        "detail_status": "retained",
+        "causes": []
+      }
+    ],
+    "trace": {
+      "status": "retained",
+      "occurrences": [
+        {
+          "path": "services/api/go.mod",
+          "name": "golang.org/x/net",
+          "version": "v0.35.0",
+          "kind": "locked_package",
+          "coordinate": {
+            "registry": "go",
+            "name": "golang.org/x/net",
+            "version": "v0.35.0"
+          },
+          "project_root": false,
+          "dependency_coverage": {
+            "state": "complete",
+            "reasons": []
+          }
+        }
+      ],
+      "relations": []
+    },
+    "limits": {
+      "reasons": [
+        "parent_candidate_limit"
+      ],
+      "omitted_recommendations": 0,
+      "omitted_occurrences": 0,
+      "omitted_relations": 0,
+      "omitted_path_explanations": 0,
+      "omitted_scope_causes": 0
+    },
+    "path_explanations": [],
+    "scope_causes": [
+      {
+        "scope": {
+          "finding_refs": [
+            0
+          ]
+        },
+        "cause": {
+          "kind": "stopped",
+          "operation": "domain_sampling",
+          "reason": "parent_candidate_limit",
+          "next_action": "none_available",
+          "witness": {
+            "coordinate": {
+              "registry": "go",
+              "name": "golang.org/x/net",
+              "version": "v0.35.0"
+            },
+            "budget_scope": "local",
+            "eligible": 28,
+            "request": {
+              "owner": {
+                "name": "example.test/app",
+                "version": null
+              },
+              "owner_role": "project",
+              "path": "services/api/go.mod",
+              "kind": "dependency",
+              "basis": "manifest",
+              "dependency_name": "golang.org/x/net",
+              "requested_requirement": "v0.35.0",
+              "requirement_status": "recorded",
+              "context": {},
+              "declaration_ref": null
+            },
+            "used": 8,
+            "allowed": 8
+          }
+        }
+      }
+    ]
+  },
+  "notices": [
+    "Checks match registry/repository identities and versions against the locally available advisory corpus and package metadata. Artifacts are not verified; unchecked evidence stays explicit.",
+    "This is a conditional pre-build inventory, not an observed installation or a full package-manager solver result.",
+    "File paths locate evidence. Manifest associations do not establish package reachability.",
+    "Verified remedies cover all selected advisory evidence for one exact coordinate, not caller constraints."
+  ]
+}

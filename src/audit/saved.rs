@@ -7,7 +7,9 @@ use thiserror::Error;
 
 use crate::api::MAX_RESPONSE_BYTES;
 use crate::api::audit::{
-    Report, SCHEMA_VERSION as PRODUCER_SCHEMA_VERSION, report::Data, wire::Additional,
+    COMPACT_SCHEMA_VERSION, Report,
+    report::Data,
+    wire::{Additional, optional},
 };
 
 const FORMAT: &str = "githits-scan-analysis";
@@ -18,7 +20,7 @@ pub(crate) enum Error {
     #[error("analysis exceeds the {MAX_RESPONSE_BYTES}-byte limit")]
     TooLarge,
     #[error(
-        "not a valid saved audit analysis; this Scan requires analysis format 2 with audit report version 3"
+        "not a valid saved audit analysis; use analysis format 2 or a saved audit report version 4"
     )]
     Invalid,
     #[error(
@@ -26,7 +28,7 @@ pub(crate) enum Error {
     )]
     Version { version: u64, writer: String },
     #[error(
-        "saved analysis contains audit report version {version}; this Scan requires version 3. Use its recorded writer for compatible offline replay"
+        "saved analysis contains audit report version {version}; this Scan requires version 3 or 4. Use its recorded writer for compatible offline replay"
     )]
     ProducerVersion { version: u64 },
     #[error("cannot encode saved audit analysis")]
@@ -42,8 +44,10 @@ pub(crate) struct Analysis {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Provenance {
-    pub archive_schema_version: u8,
-    pub writer_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive_schema_version: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub writer_version: Option<String>,
     pub producer_schema_version: u64,
     pub generated_at: String,
 }
@@ -70,7 +74,8 @@ struct Producer<'a> {
 struct Header {
     #[serde(flatten)]
     _additional: Additional,
-    format: String,
+    #[serde(default, deserialize_with = "optional")]
+    format: Option<String>,
     schema_version: u64,
     #[serde(default)]
     writer_version: Option<serde_json::Value>,
@@ -98,7 +103,7 @@ pub(crate) fn encode(
         schema_version: SCHEMA_VERSION,
         writer_version: env!("CARGO_PKG_VERSION"),
         producer_report: Producer {
-            schema_version: PRODUCER_SCHEMA_VERSION,
+            schema_version: report.schema_version,
             report: body,
         },
         selected_manifests: manifests,
@@ -123,7 +128,19 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
         return Err(Error::TooLarge);
     }
     let header: Header = serde_json::from_slice(bytes).map_err(|_| Error::Invalid)?;
-    if header.format != FORMAT {
+    if header.format.is_none() && header.schema_version == COMPACT_SCHEMA_VERSION {
+        return Report::from_bytes(bytes)
+            .map(|report| {
+                Analysis::new(
+                    report,
+                    BTreeSet::new(),
+                    crate::config::Audit::default(),
+                    None,
+                )
+            })
+            .map_err(|_| Error::Invalid);
+    }
+    if header.format.as_deref() != Some(FORMAT) {
         return Err(Error::Invalid);
     }
     if header.schema_version != u64::from(SCHEMA_VERSION) {
@@ -147,18 +164,33 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
         }
         _ => Error::Invalid,
     })?;
-    let generated_at = report.data.generated_at.clone();
-    Ok(Analysis {
-        provenance: Provenance {
-            archive_schema_version: SCHEMA_VERSION,
-            writer_version: input.writer_version,
-            producer_schema_version: PRODUCER_SCHEMA_VERSION,
-            generated_at,
-        },
+    Ok(Analysis::new(
         report,
-        selected_manifests: input.selected_manifests,
-        audit_policy: input.audit_policy,
-    })
+        input.selected_manifests,
+        input.audit_policy,
+        Some(input.writer_version),
+    ))
+}
+
+impl Analysis {
+    fn new(
+        report: Report,
+        selected_manifests: BTreeSet<String>,
+        audit_policy: crate::config::Audit,
+        writer_version: Option<String>,
+    ) -> Self {
+        Self {
+            provenance: Provenance {
+                archive_schema_version: writer_version.as_ref().map(|_| SCHEMA_VERSION),
+                writer_version,
+                producer_schema_version: report.schema_version,
+                generated_at: report.data.generated_at.clone(),
+            },
+            report,
+            selected_manifests,
+            audit_policy,
+        }
+    }
 }
 
 struct Limited {

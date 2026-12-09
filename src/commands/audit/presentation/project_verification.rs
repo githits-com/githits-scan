@@ -1,10 +1,11 @@
 //! Shared wording for project verification on selected and rejected actions.
 use super::safe;
 use crate::api::audit::remediation::{
-    project_verification::{Edit, Outcome, Reason, Scope, Verification},
+    project_verification::{Edit, Outcome, PathChange, Reason, Scope, Verification},
+    reasons::GoDirective,
     search::RejectedAction,
 };
-use crate::commands::audit::view::remediation::Record;
+use crate::commands::audit::view::remediation::{Record, reasons::Reason as ChangeReason};
 use serde::Serialize;
 
 /// Explanation of a selected action's report evidence.
@@ -39,13 +40,35 @@ pub(super) fn selected(record: &Record) -> Option<Explanation> {
         .collect();
     Some(Explanation {
         summary: summary(&verification.outcome),
-        details: details(verification, &changes),
+        details: details(verification, &changes, |scope, edit| {
+            !scope.change_refs.iter().filter_map(|&index| record.changes.get(index))
+                .flat_map(|change| change.reasons.iter().flatten())
+                .any(|reason| matches!(reason, ChangeReason::GoDirective(go) if same_go_edit(edit, go)))
+        }),
     })
 }
 
 pub(super) fn rejected(action: &RejectedAction) -> (String, Vec<String>) {
-    let changes: Vec<_> = action
-        .changes
+    let changes = path_labels(&action.changes);
+    (
+        format!(
+            "Rejected candidate {}. {}",
+            changes.join(" and "),
+            summary(&action.project_verification.outcome),
+        ),
+        details(&action.project_verification, &changes, |_, _| true),
+    )
+}
+
+pub(super) fn path(verification: &Verification, changes: &[PathChange]) -> Explanation {
+    Explanation {
+        summary: summary(&verification.outcome),
+        details: details(verification, &path_labels(changes), |_, _| true),
+    }
+}
+
+fn path_labels(changes: &[PathChange]) -> Vec<String> {
+    changes
         .iter()
         .map(|change| {
             change_label(
@@ -55,16 +78,15 @@ pub(super) fn rejected(action: &RejectedAction) -> (String, Vec<String>) {
                 &change.target_version,
             )
         })
-        .collect();
-    let verification = &action.project_verification;
-    (
-        format!(
-            "Rejected candidate {}. {}",
-            changes.join(" and "),
-            summary(&verification.outcome),
-        ),
-        details(verification, &changes),
-    )
+        .collect()
+}
+
+fn same_go_edit(edit: &Edit, reason: &GoDirective) -> bool {
+    edit.kind == "project_setting"
+        && edit.selector == "go"
+        && edit.path == reason.path
+        && edit.previous == reason.current_go_version
+        && edit.proposed == reason.required_go_version
 }
 
 pub(super) fn has_details(verification: &Verification) -> bool {
@@ -109,7 +131,11 @@ const fn summary(outcome: &Outcome) -> &'static str {
     }
 }
 
-fn details(verification: &Verification, changes: &[String]) -> Vec<String> {
+fn details(
+    verification: &Verification,
+    changes: &[String],
+    keep: impl Fn(&Scope, &Edit) -> bool,
+) -> Vec<String> {
     verification
         .scopes
         .iter()
@@ -117,7 +143,7 @@ fn details(verification: &Verification, changes: &[String]) -> Vec<String> {
             let covers_action = verification.scopes.len() == 1
                 && scope.change_refs.len() == changes.len()
                 && scope.outcome == verification.outcome;
-            scope_lines(scope, changes, covers_action)
+            scope_lines(scope, changes, covers_action, &keep)
         })
         .collect()
 }
@@ -157,9 +183,21 @@ fn scope_heading(scope: &Scope, changes: &[String], covers_action: bool) -> Stri
     format!("For {scoped_changes} in {source}, {result}.")
 }
 
-fn scope_lines(scope: &Scope, changes: &[String], covers_action: bool) -> Vec<String> {
+fn scope_lines(
+    scope: &Scope,
+    changes: &[String],
+    covers_action: bool,
+    keep: &impl Fn(&Scope, &Edit) -> bool,
+) -> Vec<String> {
     let mut lines = vec![scope_heading(scope, changes, covers_action)];
-    lines.extend(scope.edits.iter().flatten().map(edit));
+    lines.extend(
+        scope
+            .edits
+            .iter()
+            .flatten()
+            .filter(|edit| keep(scope, edit))
+            .map(edit),
+    );
     if let Some(contexts) = &scope.contexts {
         let contexts = contexts
             .iter()

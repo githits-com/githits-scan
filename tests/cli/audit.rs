@@ -15,6 +15,8 @@ mod audit_composer_platform;
 mod audit_details;
 #[path = "audit_git_coverage.rs"]
 mod audit_git_coverage;
+#[path = "audit_go_remediation.rs"]
+mod audit_go_remediation;
 #[path = "audit_native_diagnostics.rs"]
 mod audit_native_diagnostics;
 #[path = "audit_native_inputs.rs"]
@@ -326,7 +328,7 @@ fn audit_binary_semantic_discrepancy_is_incomplete_without_dumping_raw_evidence(
 
 #[test]
 fn audit_binary_unsupported_reports_fail_without_emitting_or_resubmitting() {
-    for version in [1, 2, 4, u64::MAX] {
+    for version in [1, 2, 4, 5, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"private_field":"opaque"}),
         )

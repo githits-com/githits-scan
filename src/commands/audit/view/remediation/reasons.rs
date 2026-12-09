@@ -1,7 +1,10 @@
 //! Resolved checked effects shared by human output and compact/explanation JSON.
 use super::{Finding, resolve};
 use crate::api::audit::{
-    remediation::{Reason as WireReason, reasons::Request},
+    remediation::{
+        Reason as WireReason,
+        reasons::{GoDirective, Request},
+    },
     report::Vulnerability,
     wire::Coordinate,
 };
@@ -24,6 +27,8 @@ pub(in crate::commands::audit) enum Reason {
         path: String,
         original_requests: Vec<Request>,
     },
+    /// A checked Go upgrade also changes the project’s Go directive.
+    GoDirective(GoDirective),
     /// The service did not establish a supported effect.
     Unavailable,
     /// A future code is retained without interpreting its evidence.
@@ -47,6 +52,7 @@ impl Reason {
                 path: data.path.clone(),
                 original_requests: data.original_requests.clone(),
             },
+            WireReason::GoDirective(data) => Self::GoDirective(data.clone()),
             WireReason::Unavailable => Self::Unavailable,
             WireReason::Unknown { .. } => Self::Unknown {
                 code: reason.code().to_owned(),
@@ -57,7 +63,7 @@ impl Reason {
     pub(in crate::commands::audit) const fn known(&self) -> bool {
         match self {
             Self::Advisory { findings } => !findings.is_empty(),
-            Self::Enables { .. } | Self::Removes { .. } => true,
+            Self::Enables { .. } | Self::Removes { .. } | Self::GoDirective(_) => true,
             Self::Unavailable | Self::Unknown { .. } => false,
         }
     }
@@ -66,6 +72,7 @@ impl Reason {
             Self::Advisory { .. } => "advisory_remediation",
             Self::Enables { .. } => "enables_dependency_target",
             Self::Removes { .. } => "removes_dependency_route",
+            Self::GoDirective(_) => "go_directive_required",
             Self::Unavailable => "unavailable",
             Self::Unknown { code } => code,
         }
@@ -97,7 +104,8 @@ impl Serialize for Reason {
                 map.serialize_entry("path", path)?;
                 map.serialize_entry("original_requests", original_requests)?;
             }
-            Self::Unavailable | Self::Unknown { .. } => {}
+            // Keep the compact fact representation that predates Go presentation.
+            Self::GoDirective(_) | Self::Unavailable | Self::Unknown { .. } => {}
         }
         map.end()
     }
