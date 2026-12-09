@@ -1262,3 +1262,49 @@ fn source_attribution_can_link_to_lines_without_relaxing_policy_links() {
         assert!(!source::valid_reference_url(&url, true));
     }
 }
+
+#[test]
+fn unresolved_evidence_omits_only_the_carrier_that_exceeds_its_bound() {
+    use serde_json::json;
+
+    let mut component = json!({
+        "evidence": {"licenses": [{"license": {"name": "MIT"}}]},
+        "properties": [{"name": "githits:license_information", "value": ""}],
+    });
+    for (bytes, retained) in [(4096, true), (4097, false)] {
+        let explanation = "é".repeat(2048) + &"x".repeat(bytes - 4096);
+        component["properties"][0]["value"] =
+            json!({"explanation": explanation}).to_string().into();
+        let projected = unresolved_evidence::read(&component).expect("observed license terms");
+        assert_eq!(
+            projected.explanation.as_deref(),
+            retained.then_some(explanation.as_str())
+        );
+        assert_eq!(projected.observed_licenses, ["MIT"]);
+    }
+
+    let mut object = json!({"explanation":"A supplied cause."}).to_string();
+    object.extend(std::iter::repeat_n(' ', 64 * 1024 - object.len()));
+    for retained in [true, false] {
+        component["properties"][0]["value"] = object.as_str().into();
+        let projected = unresolved_evidence::read(&component).expect("observed license terms");
+        assert_eq!(
+            projected.explanation.as_deref(),
+            retained.then_some("A supplied cause.")
+        );
+        assert_eq!(projected.observed_licenses, ["MIT"]);
+        object.push(' ');
+    }
+
+    component["properties"][0]["value"] = json!({"explanation":"A supplied cause."})
+        .to_string()
+        .into();
+    for (rows, retained) in [(64, 64), (65, 0)] {
+        component["evidence"]["licenses"] = (0..rows)
+            .map(|index| json!({"license": {"name": format!("observed term {index}")}}))
+            .collect::<Value>();
+        let projected = unresolved_evidence::read(&component).expect("service explanation");
+        assert_eq!(projected.observed_licenses.len(), retained);
+        assert_eq!(projected.explanation.as_deref(), Some("A supplied cause."));
+    }
+}
