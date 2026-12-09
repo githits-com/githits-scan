@@ -108,6 +108,15 @@ impl Report {
                 "invalid audit search evidence collection",
             ));
         }
+        if data.remediation.as_ref().is_some_and(|r| {
+            r.recommendations
+                .iter()
+                .any(|r| !r.project_verification_valid())
+        }) {
+            return Err(ApiError::protocol(
+                "invalid project verification in audit recommendation",
+            ));
+        }
         Ok(Self { data })
     }
 }

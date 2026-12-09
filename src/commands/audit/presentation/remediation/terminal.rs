@@ -51,6 +51,10 @@ impl Plan {
             self.compact_search_notes(record, report_limits);
 
         let mut lines = self.terminal_action(record, qualification);
+        if let Some(verification) = &self.project_verification {
+            lines.push(verification.summary.into());
+            lines.extend(verification.details.iter().map(|line| format!("  {line}")));
+        }
         lines.extend(self.terminal_impact(record, leading_advisory));
         for constraint in &self.constraints {
             lines.push(sentence(capitalize(constraint.summary.clone())));
@@ -58,6 +62,10 @@ impl Plan {
         }
         lines.extend(candidate_declaration);
         lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound));
+        for rejected in self.rejected_project_verifications(record) {
+            lines.push(rejected.summary.clone());
+            lines.extend(rejected.details.iter().map(|line| format!("  {line}")));
+        }
         (lines, search_notes)
     }
 
@@ -87,7 +95,7 @@ impl Plan {
         let explains_unbound = declaration.is_some();
         if !show_wider_search || !(show_aggregate || unbound) {
             return (
-                self.cargo_stop.iter().cloned().collect(),
+                self.cargo_diagnostic.iter().cloned().collect(),
                 declaration,
                 explains_unbound,
             );
@@ -111,12 +119,12 @@ impl Plan {
             Some(declaration) => {
                 lines.push(format!("Upgrade search example — {declaration}"));
             }
-            None if self.cargo_stop.is_none() => {
+            None if self.cargo_diagnostic.is_none() => {
                 lines.extend(self.wider_search_example(record, report_limits));
             }
             None => {}
         }
-        lines.extend(self.cargo_stop.iter().cloned());
+        lines.extend(self.cargo_diagnostic.iter().cloned());
         if limited && lines.is_empty() && !explains_unbound {
             lines.push("The service could not finish checking upgrades to requesting packages and supplied no reason for the stop.".into());
         }

@@ -108,6 +108,8 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
                         text.into(),
                     ));
                 }
+                // Exact rejected actions are shown separately with their full scopes.
+                Detail::ProjectVerification(_) => return None,
                 Detail::Unrecognized { .. } => (false, false),
             };
             Some((
@@ -119,7 +121,8 @@ pub(super) fn compact_obstacle(record: &Record, explanations: &[Explanation]) ->
         .map(|(_, text)| text.into_owned())
 }
 
-pub(super) fn cargo_edit_obstacle(record: &Record) -> Option<String> {
+/// Retain a legacy Cargo diagnostic associated with the exact displayed release.
+pub(super) fn cargo_search_diagnostic(record: &Record) -> Option<String> {
     record.search_details.iter().flatten().find_map(|detail| {
         let Detail::AddedDependency(detail) = detail else {
             return None;
@@ -219,6 +222,7 @@ fn explanation(index: usize, detail: &Detail, installer_note_pending: &mut bool)
             ));
             (summary, details)
         }
+        Detail::ProjectVerification(d) => super::project_verification::rejected(d),
         Detail::Unrecognized { .. } => (
             "Scan cannot interpret this search detail; its kind is not supported by this version."
                 .into(),

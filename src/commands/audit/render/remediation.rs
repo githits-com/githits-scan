@@ -95,6 +95,10 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
     }
     file_list("Change in", &plan.files, "    ", out)?;
     lines(&plan.checked_together, "    ", out)?;
+    if let Some(verification) = &plan.project_verification {
+        line(verification.summary, "    ", out)?;
+        lines(&verification.details, "      ", out)?;
+    }
     lines(&plan.context, "    ", out)?;
     lines(&plan.impact, "    ", out)?;
     for constraint in &plan.constraints {

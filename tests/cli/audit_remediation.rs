@@ -65,7 +65,8 @@ fn audit_remediation_normal_output_establishes_problem_before_guidance() {
             "      advisory-reported fix versions: 1.1.0\n",
             "      verified advisory fixes: 1.1.1\n",
             "    Found in: package-lock.json\n\n",
-            "    Suggested fix: Upgrade npm:demo 1.0.0 -> 1.1.1"
+            "    Suggested fix: Upgrade npm:demo 1.0.0 -> 1.1.1\n",
+            "    This report contains no project verification for these changes."
         )
     );
     let result = json_report(&input);
@@ -769,7 +770,8 @@ fn audit_remediation_parent_upgrade_names_the_vulnerable_dependency() {
             "      advisory-reported fix versions: 1.1.0\n",
             "      verified advisory fixes: 1.1.1\n",
             "    Found in: package-lock.json\n\n",
-            "    Suggested fix: Upgrade npm:parent-a 2.0.0 -> 2.1.0"
+            "    Suggested fix: Upgrade npm:parent-a 2.0.0 -> 2.1.0\n",
+            "    This report contains no project verification for these changes."
         )
     );
 }

@@ -333,23 +333,6 @@ dependency, manifest and current range directly. The details flag gives the
 consumer a signal to link to the full blocks for qualified or unclear guidance.
 Detailed guidance retains any potential benefit reported for a candidate.
 
-For Cargo workspace changes, the service's project-resolution additions name the
-exact releases entering the audited dependency groups in the workspace lock.
-Default and detailed output show those versions and their advisory results.
-Details also show the recorded declaration's authored name, requirement and
-scope. When the recommendation supports an exact member pin edit, its original
-request check supplies the manifest, dependency name and current pin. The
-recommendation supplies the replacement version. The original pin can conflict
-with the replacement before the edit is applied.
-
-Search evidence for a blocked or interrupted Cargo replay names the candidate
-and affected source. An affected new release or an affected release retained by
-another requester remains visible with the reason it prevents the edit. A stop
-can coexist with an independently supported candidate and an outstanding member
-pin. Advisory checks completed independently of the replay retain their own
-results. Scan takes the selected groups and the decision about an edit from the
-service.
-
 The same model qualifies concise upgrades and detailed guidance. Checked
 effects, supporting requests and search evidence remain in the full blocks.
 The default layout assigns related finding context to the first displayed
@@ -479,6 +462,32 @@ associated change must identify one occurrence with a matching coordinate and
 a source consistent with any supplied change paths. The requester line shows
 the supplied owner, requirement and authored path. It gives one example when
 several packages request that copy.
+
+### Project verification
+
+The service's v3 `project_verification` describes replay of the exact changes
+on one action under the reported project inputs. It can report a solution, a
+conflict, partial or interrupted checking, or that replay was never reached.
+Scan uses the same descriptions for all ecosystems. An exact action can include
+a requirement edit, a project setting such as a Go directive, or both. Each
+scope names the changes it covers, the source paths, and any supplied authored
+edits, checked contexts, policy conditions, and reason or next step. A
+recommendation with a proven project conflict or an unfamiliar verdict is
+shown as a candidate.
+
+V3 also attaches project verification to rejected actions in search details.
+Scan shows each rejected action with its own releases and scopes, including when
+another candidate was selected. Both forms survive saving and replay. Older or
+trimmed reports can omit the field. Guidance describes the missing evidence and
+continues to show recorded request checks and blockers.
+
+Project verification records the result for one action. Advisory selection,
+added-dependency checks and remaining findings keep their own evidence. For
+example, Cargo project-resolution branches keep exact selected workspace releases
+and their advisory checks. Its search diagnostics can still explain an affected
+release retained by another requester or a missing input that interrupted
+checking. The shared project verification record supplies the outcome and exact
+member edit when available.
 
 ### Checked reasons beside changes
 
@@ -731,8 +740,8 @@ advisory, native lifecycle, maintenance or disagreement findings still cause exi
 factual incomplete status. Unavailable Git bindings remain unknown; no Git source
 is treated as a checked registry release or an empty dependency graph. Standard
 producer caveats stay in help/docs; these result-specific coverage notes are always
-visible. Producer notice inventories are not forwarded. Saved archive schema 2
-retains the producer report unchanged and replay applies the same interpretation.
+visible. Producer notice inventories are ignored. Saved archive schema 2 retains
+the consumed producer fields. Replay applies the same interpretation.
 
 Composer advisory selection groups observed candidate blocks and resolver coverage by
 manifest. For a blocked release, Scan names the package, exact candidate and reported
@@ -742,9 +751,10 @@ records a matching requirement for that candidate and path. Before changing
 the pin, it asks users to check whether their project can use a release
 outside the ranges flagged by Packagist.
 When Audit proposes an upgrade for that exact release and manifest, Scan
-shows the proposed version and the required constraint edit in the mitigation
-section. If native resolution was unchecked, the guidance asks users to verify
-the proposed upgrade with all project dependencies in Composer.
+shows the proposed version and the recorded constraint in the mitigation
+section. Project verification describes the proposed edit and its replay when
+supplied. A proposal with a proved project conflict leaves the Packagist
+guidance visible.
 Blocked candidates alone can be part of a successful selection.
 
 A missing policy, unreachable advisory source, unusable advisory record, unverified

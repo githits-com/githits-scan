@@ -8,6 +8,7 @@ use serde::Serialize;
 
 mod added;
 pub(super) mod context;
+mod project_verification;
 pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};

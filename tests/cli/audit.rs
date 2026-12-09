@@ -29,6 +29,8 @@ mod audit_non_registry;
 mod audit_presentation;
 #[path = "audit_presentation_json.rs"]
 mod audit_presentation_json;
+#[path = "audit_project_verification.rs"]
+mod audit_project_verification;
 #[path = "audit_release_age.rs"]
 mod audit_release_age;
 #[path = "audit_remediation.rs"]
