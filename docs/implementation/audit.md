@@ -652,13 +652,14 @@ terminal semantics are unknown. Each read has the established timeout; there is 
 global reconnect count or new polling fallback. Explicit HTTP 429 refusals at any
 request share the [bounded rate-limit policy](sbom-api-contract.md#rate-limit-recovery).
 
-`api::audit::Report` decodes native producer schema 3 and compact decision
-schema 4. Required consumed fields and required-nullable slots are checked; objects cannot be positional
-arrays. Unsupported versions are typed execution failures carrying the result
-request ID. Older service results can occur during rollback; share the request ID
-with support rather than submitting another analysis. A newer returned format may
-need a newer Scan release for future audits. No opaque document is emitted as a
-clean or partly understood audit.
+`api::audit::Report` decodes version 3 native lifecycle evidence, version 4 legacy
+deprecation with compact decisions, and version 5 native lifecycle with compact
+decisions. Structural validation checks required fields, including required
+nullable fields. Live Scan requires service support for version 5. Unsupported
+live versions fail with the result request ID. If the service rolls back its
+version 5 support, share that request ID with support. A newer returned format may
+need a newer Scan release for future audits. Replay of a v5 result requires a Scan
+release with v5 support.
 
 Pure interpretation checks common advisory/outdated coverage, summary/group/gap
 counts, duplicate origins, and the reported native lifecycle or deprecation evidence. The compact report has
