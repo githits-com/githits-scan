@@ -191,7 +191,7 @@ fn read_archive(path: &std::path::Path) -> Value {
 
 fn assert_archive(archive: &Value, expected_event: &Value) {
     assert_eq!(archive["schema_version"], 2);
-    assert_eq!(archive["producer_report"]["schema_version"], 3);
+    assert_eq!(archive["producer_report"]["schema_version"], 5);
     assert_package_event(
         &archive["producer_report"]["lifecycle"]["findings"][0],
         expected_event,
@@ -232,7 +232,7 @@ fn audit_native_save_replay_preserves_observations() {
     assert_exit(&replay, 1);
     let mut replayed = json_view(&replay);
     assert_eq!(replayed["analysis"]["archive_schema_version"], 2);
-    assert_eq!(replayed["analysis"]["producer_schema_version"], 3);
+    assert_eq!(replayed["analysis"]["producer_schema_version"], 5);
     assert_package_event(&replayed["lifecycle"]["findings"][0], &expected_event);
     replayed
         .as_object_mut()

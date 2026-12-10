@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 use super::{
     super::{
-        presentation::remediation::project_edit,
+        presentation::remediation::records_project_edit,
         view::{
             View,
             composer_advisory::{Candidate, FilteredPool, Limitation},
@@ -66,7 +66,7 @@ fn covered_by_proposal(view: &View, path: &str, candidate: &Candidate) -> bool {
         return false;
     };
     data.recommendations.iter().any(|record| {
-        let ([change], [blocker]) = (record.changes.as_slice(), record.blockers()) else {
+        let [change] = record.changes.as_slice() else {
             return false;
         };
         !record.project_conflicts()
@@ -76,11 +76,7 @@ fn covered_by_proposal(view: &View, path: &str, candidate: &Candidate) -> bool {
             && record.checks.advisories == "non_affecting"
             && change.data.registry == "packagist"
             && change.data.strategy == "upgrade"
-            && project_edit(blocker)
-            && blocker.requirement_status == "recorded"
-            && blocker.requested_requirement.is_some()
-            && blocker.dependency_name.as_deref() == Some(change.data.name.as_str())
-            && blocker.path == path
+            && records_project_edit(record, &change.data.name, path)
             && change.data.paths.iter().any(|source| source == path)
             && candidate.package.as_deref() == Some(change.data.name.as_str())
             && candidate.evidence.version.as_deref() == Some(change.data.from_version.as_str())

@@ -1,5 +1,4 @@
-//! Registry branch facts travel through live and saved audit presentation.
-use super::audit_remediation::execute_report;
+//! Registry branch facts retained by historical audit presentation.
 use super::*;
 use serde_json::{Value, json};
 
@@ -33,15 +32,8 @@ fn audit_added_dependencies_compact_keeps_selected_peer_risk_without_search_hist
     r["search_details"] = evidence["search_details"].clone();
     let root = repo();
     let archive = root.path().join("analysis.json");
-    let output = execute_report(
-        &value,
-        &[
-            "--no-color",
-            "--quiet",
-            "--save-analysis",
-            archive.to_str().expect("path"),
-        ],
-    );
+    write_legacy_analysis(&archive, &value);
+    let output = offline(&archive, &["--no-color"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let compact = prose(&stdout(&output));
     assert!(
@@ -83,18 +75,8 @@ fn audit_added_dependencies_keeps_checked_branch_and_losing_candidates() {
 
     let root = repo();
     let archive = root.path().join("analysis.json");
-    let mock = server(&serde_json::to_vec(&value).expect("response"));
-    let online = document(&run(
-        root.path(),
-        Some(&mock.origin()),
-        &[
-            "--presentation-json",
-            "--save-analysis",
-            archive.to_str().expect("path"),
-        ],
-    ));
+    write_legacy_analysis(&archive, &value);
     let replay = document(&offline(&archive, &["--presentation-json"]));
-    assert_eq!(online["remediation"], replay["remediation"]);
     let facts = document(&offline(&archive, &["--json"]));
     assert_eq!(replay["audit"], facts);
     let record = &facts["remediation"]["recommendations"][0];
@@ -174,7 +156,6 @@ fn audit_added_dependencies_keeps_checked_branch_and_losing_candidates() {
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         assert_native(&prose(&stdout(&output)));
     }
-    assert_eq!(mock.requests().len(), 3, "replay never submits another job");
 }
 
 fn assert_native(output: &str) {

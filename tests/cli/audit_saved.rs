@@ -326,7 +326,7 @@ fn audit_saved_binary_bad_archives_and_selection_use_usage_exit() {
             .code(),
         Some(2)
     );
-    archive["producer_report"]["schema_version"] = 5.into();
+    archive["producer_report"]["schema_version"] = 6.into();
     fs::write(&path, serde_json::to_vec(&archive).expect("future inner")).expect("write");
     assert_eq!(offline(&path, &[]).status.code(), Some(2));
 }
@@ -350,7 +350,7 @@ fn audit_saved_binary_existing_destination_stops_before_discovery_or_upload() {
 
 #[test]
 fn audit_saved_binary_late_save_failure_writes_no_report() {
-    for report in [json!({"schema_version":3}), graph()] {
+    for report in [json!({"schema_version":5}), graph()] {
         let root = repo();
         let file = root.path().join("missing-parent").join("analysis.json");
         let mock = server(&serde_json::to_vec(&report).expect("report"));

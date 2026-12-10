@@ -2,8 +2,10 @@
 use std::collections::BTreeSet;
 
 use super::{Assessment, Summary, metadata_gap};
+use crate::api::audit::bundled::{Bundled, Group};
 use crate::api::audit::report::{Data, Duplicate};
 use crate::api::audit::wire::Coordinate;
+use crate::api::upload::check_path;
 
 type Warnings = BTreeSet<&'static str>;
 
@@ -25,8 +27,22 @@ pub(crate) fn assess(
     if !super::remediation::verified(r) {
         unverified.insert(super::remediation::UNVERIFIED);
     }
-    let incomplete = !unverified.is_empty() || has_gaps(r, true);
-    let actionable_incomplete = !unverified.is_empty() || has_gaps(r, false);
+    let bundled = r
+        .bundled
+        .as_ref()
+        .map(|facts| assess_bundled(facts, policy));
+    if bundled
+        .as_ref()
+        .is_some_and(|b| b.groups.iter().any(|g| !g.attributed))
+    {
+        unverified.insert("some bundled advisory matches could not be attributed to an archive and its input evidence");
+    }
+    let incomplete = !unverified.is_empty()
+        || has_gaps(r, true)
+        || bundled.as_ref().is_some_and(|b| b.incomplete);
+    let actionable_incomplete = !unverified.is_empty()
+        || has_gaps(r, false)
+        || bundled.as_ref().is_some_and(|b| b.actionable_incomplete);
     let summary = Summary {
         dependencies: r.summary.dependencies,
         vulnerabilities: r.findings.vulnerabilities.len() as u64,
@@ -43,6 +59,9 @@ pub(crate) fn assess(
             .vulnerabilities
             .iter()
             .any(|finding| super::ignored(policy, &finding.advisory_id).is_none())
+        || bundled
+            .as_ref()
+            .is_some_and(BundledAssessment::has_unignored_match)
         || summary.lifecycle != 0
         || summary.retained_lifecycle_warnings != 0
         || r.findings
@@ -54,10 +73,114 @@ pub(crate) fn assess(
         || !r.findings.manifest_lock_mismatches.is_empty();
     Assessment {
         summary,
+        bundled,
         unverified,
         attention,
         incomplete,
         actionable_incomplete,
+    }
+}
+
+/// Local interpretation kept separate from producer archive and advisory facts.
+pub(crate) struct BundledAssessment {
+    pub groups: Vec<BundledGroup>,
+    pub incomplete: bool,
+    pub actionable_incomplete: bool,
+}
+
+impl BundledAssessment {
+    /// A valid match can warrant attention before the actual installation is known.
+    pub(crate) fn has_unignored_match(&self) -> bool {
+        self.groups.iter().any(|g| g.attributed && g.unignored != 0)
+    }
+}
+
+/// Whether one group has a usable binding, with exact-ID local policy applied.
+pub(crate) struct BundledGroup {
+    pub attributed: bool,
+    pub unignored: usize,
+    pub ignores: Vec<crate::config::AdvisoryIgnore>,
+}
+
+fn assess_bundled(facts: &Bundled, policy: &crate::config::Audit) -> BundledAssessment {
+    let groups = facts
+        .groups
+        .iter()
+        .map(|group| assess_group(group, policy))
+        .collect();
+    let c = &facts.coverage;
+    let actionable_incomplete = !c.gaps.is_empty()
+        || c.checked_artifacts
+            .iter()
+            .any(|a| !matches!(a.status.as_str(), "checked" | "unsupported"));
+    let incomplete = actionable_incomplete
+        || !c.unchecked_formats.is_empty()
+        || c.checked_artifacts
+            .iter()
+            .any(|a| a.status == "unsupported");
+    BundledAssessment {
+        groups,
+        incomplete,
+        actionable_incomplete,
+    }
+}
+
+fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
+    let ids: BTreeSet<_> = group
+        .advisory_ids
+        .iter()
+        .filter(|id| !id.is_empty())
+        .collect();
+    let ignores: Vec<_> = ids
+        .iter()
+        .filter_map(|id| super::ignored(policy, id))
+        .cloned()
+        .collect();
+    let attributed = ids.len() == group.advisory_ids.len()
+        && ids.len() as u64 == group.advisory_count
+        && archive_group_bound(group);
+    BundledGroup {
+        attributed,
+        unignored: ids.len() - ignores.len(),
+        ignores,
+    }
+}
+
+fn archive_group_bound(group: &Group) -> bool {
+    if [
+        &group.coordinate.name,
+        &group.coordinate.registry,
+        &group.coordinate.version,
+        &group.platform,
+        &group.artifact_path,
+        &group.artifact_digest,
+        &group.component,
+        &group.component_version,
+    ]
+    .into_iter()
+    .any(String::is_empty)
+    {
+        return false;
+    }
+    let inputs = group.inputs.as_deref().unwrap_or_default();
+    let observations = group
+        .component_observation_ids
+        .as_deref()
+        .unwrap_or_default();
+    match group.scope.as_str() {
+        "locked_artifact" => {
+            observations.is_empty()
+                && !inputs.is_empty()
+                && inputs.iter().all(|i| check_path(&i.path).is_ok())
+                && inputs
+                    .iter()
+                    .map(|i| (&i.path, &i.libc))
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    == inputs.len()
+        }
+        "selected_component" => inputs.is_empty() && paths_valid(observations),
+        _ => false,
     }
 }
 

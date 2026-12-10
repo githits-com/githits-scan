@@ -11,6 +11,96 @@ pub fn acknowledge_default_release_age(report: &mut serde_json::Value) {
     report["minimum_release_age_days"] = 3.into();
 }
 
+/// Pair a native lifecycle fixture with compact decisions for a live job result.
+/// Substantive legacy blocker or search evidence needs a historical replay test.
+pub fn combined(mut report: serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+
+    assert_eq!(report["schema_version"], 3);
+    report["schema_version"] = 5.into();
+    let status = if report["findings"]["vulnerabilities"] == json!([]) {
+        "not_needed"
+    } else {
+        "not_assessed"
+    };
+    let remediation = report.as_object_mut().expect("native report object")
+        .entry("remediation").or_insert_with(|| json!({
+            "status":status,"recommendations":[],
+            "trace":{"status":"not_retained","occurrences":[],"relations":[]},
+            "limits":{"reasons":[],"omitted_recommendations":0,"omitted_occurrences":0,"omitted_relations":0}
+        }));
+    let Some(remediation) = remediation.as_object_mut() else {
+        return report;
+    };
+    remediation
+        .entry("path_explanations")
+        .or_insert_with(|| json!([]));
+    remediation
+        .entry("scope_causes")
+        .or_insert_with(|| json!([]));
+    if let Some(limits) = remediation
+        .get_mut("limits")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for field in ["omitted_path_explanations", "omitted_scope_causes"] {
+            limits.entry(field).or_insert_with(|| 0.into());
+        }
+    }
+    for recommendation in remediation
+        .get_mut("recommendations")
+        .and_then(serde_json::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_object_mut)
+    {
+        if recommendation.get("blockers") == Some(&json!([])) {
+            recommendation.remove("blockers");
+        }
+        recommendation.entry("causes").or_insert_with(|| json!([]));
+    }
+    report
+}
+
+/// Synthetic archive variants with independent lockfile and observation bindings.
+pub fn bundled() -> serde_json::Value {
+    serde_json::from_slice(include_bytes!("../fixtures/audit/bundled.json"))
+        .expect("bundled fixture")
+}
+
+/// Combine an existing native warning with synthetic compact decisions for its advisory.
+pub fn combined_decisions() -> serde_json::Value {
+    use serde_json::json;
+
+    let mut report = findings();
+    report["remediation"] =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/remediation.json"))
+            .expect("remediation fixture");
+    let mut report = combined(report);
+    let subject = report["findings"]["vulnerabilities"][0]["coordinate"].clone();
+    let changes = |target: &str| json!([{"coordinate":subject,"target_version":target,"paths":["package-lock.json"]}]);
+    report["remediation"]["status"] = "limited".into();
+    report["remediation"]["path_explanations"] = json!([
+        {"finding_refs":[0],"changes":changes("2.0.0"),"state":"blocked", "causes":[{
+            "kind":"blocker","operation":"request","reason":"required_request_excludes_target","next_action":"review_requirement",
+            "witness":{"owner":{"name":"example-parent","version":"1.0.0"},"owner_role":"third_party",
+                "path":"package-lock.json","kind":"prod","dependency_name":"demo","requested_requirement":"<2",
+                "requirement_status":"recorded","basis":"exact_parent","context":{},"declaration_ref":null,"occurrence_refs":[]}
+        }]},
+        {"finding_refs":[0],"changes":changes("1.2.0"),"state":"unverified","causes":[{
+            "kind":"unavailable","operation":"release","reason":"version_not_found","next_action":"none_available",
+            "witness":{"coordinate":subject}
+        }]}
+    ]);
+    report["remediation"]["scope_causes"] = json!([{
+        "scope":{"finding_refs":[0]}, "cause":{
+            "kind":"stopped","operation":"candidate_search","reason":"candidate_limit",
+            "witness":{"used":4,"allowed":4,"paths":["package-lock.json"]},"next_action":"none_available"
+        }
+    }]);
+    report["remediation"]["limits"]["omitted_path_explanations"] = 1.into();
+    report
+}
+
 /// Exact native facet accounting for an authored set of selected coordinates.
 pub fn facet(
     n: u64,

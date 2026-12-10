@@ -41,6 +41,147 @@ fn serialize_projection(bytes: &[u8]) -> serde_json::Value {
     serde_json::to_value(&report.data).expect("serialized projection")
 }
 
+fn bundled_report() -> serde_json::Value {
+    use serde_json::{Value, json};
+
+    let mut report: Value = serde_json::from_slice(NATIVE).expect("native fixture");
+    report["bundled"] = json!({
+        "groups": [
+            {
+                "coordinate": {"name":"parent", "registry":"npm", "version":"1.0.0"},
+                "platform":"future-platform",
+                "artifact_path":"parent-1.0.0.tgz",
+                "artifact_digest":"future-digest:abc123",
+                "component":"runtime",
+                "component_version":"9.1",
+                "scope":"locked_artifact",
+                "match_basis":"future-match-basis",
+                "member_paths":["package/runtime.js"],
+                "inputs":[{"path":"package-lock.json", "libc":["future-libc"]}],
+                "advisory_ids":["GHSA-1111-2222-3333"],
+                "advisory_count":1
+            },
+            {
+                "coordinate": {"name":"parent", "registry":"npm", "version":"1.0.0"},
+                "platform":"any",
+                "artifact_path":"parent-1.0.0-universal.tgz",
+                "artifact_digest":"sha256:abc123",
+                "component":"runtime",
+                "component_version":"9.1",
+                "scope":"selected_component",
+                "match_basis":"verified_nested_package",
+                "member_paths":["package/runtime.js"],
+                "component_observation_ids":["observation-1"],
+                "advisory_ids":["GHSA-4444-5555-6666"],
+                "advisory_count":1
+            },
+            {
+                "coordinate": {"name":"parent", "registry":"npm", "version":"1.0.0"},
+                "platform":"future-platform",
+                "artifact_path":"parent-1.0.0-empty.tgz",
+                "artifact_digest":"future-digest:empty",
+                "component":"runtime",
+                "component_version":"9.1",
+                "scope":"future-scope",
+                "match_basis":"future-match-basis",
+                "member_paths":[],
+                "inputs":[],
+                "component_observation_ids":[],
+                "advisory_ids":[],
+                "advisory_count":0
+            }
+        ],
+        "coverage": {
+            "requested_platforms": null,
+            "supported_platforms":["any", "future-platform"],
+            "checked_artifacts":[{
+                "coordinate":{"name":"parent", "registry":"npm", "version":"1.0.0"},
+                "platform":"future-platform",
+                "artifact_path":"parent-1.0.0.tgz",
+                "artifact_digest":"future-digest:abc123",
+                "status":"future-coverage-status"
+            }],
+            "unchecked_formats":["future-lock-format"],
+            "gaps":[{
+                "coordinate":{"name":"parent", "registry":"npm", "version":"1.0.0"},
+                "artifact_path":"parent-1.0.0-missing.tgz",
+                "check":"archive-analysis",
+                "reason":"future-gap-reason",
+                "message":"Archive analysis is incomplete.",
+                "next_step":"Check the archive again.",
+                "retry_at":null
+            }]
+        }
+    });
+    report["bundled"]["future_marker"] = json!(true);
+    report["bundled"]["groups"][0]["future_marker"] = json!("ignored");
+    report["bundled"]["coverage"]["future_marker"] = json!("ignored");
+    report["bundled"]["coverage"]["gaps"][0]["future_marker"] = json!("ignored");
+    report
+}
+
+fn without_additive_bundle_fields(mut bundled: serde_json::Value) -> serde_json::Value {
+    bundled
+        .as_object_mut()
+        .expect("bundled object")
+        .remove("future_marker");
+    bundled["groups"][0]
+        .as_object_mut()
+        .expect("group object")
+        .remove("future_marker");
+    bundled["coverage"]
+        .as_object_mut()
+        .expect("coverage object")
+        .remove("future_marker");
+    bundled["coverage"]["gaps"][0]
+        .as_object_mut()
+        .expect("gap object")
+        .remove("future_marker");
+    bundled
+}
+
+#[test]
+fn bundled_wire_facts_round_trip() {
+    use serde_json::json;
+
+    let original = bundled_report();
+    let serialized = serialize_projection(&serde_json::to_vec(&original).expect("report JSON"));
+    assert_eq!(
+        serialized["bundled"],
+        without_additive_bundle_fields(original["bundled"].clone())
+    );
+    assert!(serialize_projection(NATIVE).get("bundled").is_none());
+
+    let mut empty_groups = original;
+    empty_groups["bundled"]["groups"] = json!([]);
+    let empty_projection =
+        serialize_projection(&serde_json::to_vec(&empty_groups).expect("report JSON"));
+    assert_eq!(empty_projection["bundled"]["groups"], json!([]));
+}
+
+#[test]
+fn bundled_wire_required_nullable_fields_must_be_present() {
+    let original = bundled_report();
+    for (parent, field) in [
+        ("/bundled/coverage", "requested_platforms"),
+        ("/bundled/coverage/gaps/0", "retry_at"),
+    ] {
+        let mut missing_required_nullable = original.clone();
+        missing_required_nullable
+            .pointer_mut(parent)
+            .expect("field parent")
+            .as_object_mut()
+            .expect("object")
+            .remove(field);
+        assert!(
+            Report::from_bytes(
+                &serde_json::to_vec(&missing_required_nullable).expect("report JSON")
+            )
+            .is_err()
+        );
+    }
+}
+
 #[test]
 fn audit_selected_request_checks_preserve_wire_presence_and_validation() {
     use serde_json::{Value, json};
@@ -249,7 +390,7 @@ fn audit_native_fixture_decodes_current_contract() {
 
 #[test]
 fn audit_native_unsupported_and_malformed_versions_fail_closed() {
-    for version in [0, 1, 2, 5, u64::MAX] {
+    for version in [0, 1, 2, 6, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"opaque":"must not escape"}),
         )
@@ -258,7 +399,7 @@ fn audit_native_unsupported_and_malformed_versions_fail_closed() {
         assert!(
             matches!(error, ApiError::UnsupportedAuditVersion { version: actual, .. } if actual == version)
         );
-        assert!(error.to_string().contains("requires version 3"));
+        assert!(error.to_string().contains("requires version 5"));
         assert!(!error.to_string().contains("must not escape"));
     }
     for bytes in [

@@ -262,16 +262,8 @@ fn audit_presentation_json_required_edit_keeps_shared_qualification_in_native_re
         "context":{},
         "reason":"project_request_change"
     }]);
-    let mock = server(&serde_json::to_vec(&input).expect("report"));
-    let online = run(
-        root.path(),
-        Some(&mock.origin()),
-        &[
-            "--no-color",
-            "--save-analysis",
-            path.to_str().expect("path"),
-        ],
-    );
+    write_legacy_analysis(&path, &input);
+    let full = offline(&path, &["--no-color"]);
     let focused = offline(&path, &["--explain", "npm:demo@1.0.0", "--no-color"]);
     let export = document(&offline(&path, &["--presentation-json"]));
     assert_eq!(
@@ -282,7 +274,7 @@ fn audit_presentation_json_required_edit_keeps_shared_qualification_in_native_re
         .as_str()
         .expect("compact text");
     let edit = "Applying the candidate requires updating the demo requirement in package.json.";
-    for (output, change) in [(online, "Candidate:"), (focused, "Candidate upgrade:")] {
+    for (output, change) in [(full, "Candidate:"), (focused, "Candidate upgrade:")] {
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let native = prose(&stdout(&output));
         assert!(

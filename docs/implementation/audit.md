@@ -1,10 +1,11 @@
 # Audit consumer
 
 `githits-scan audit [PATH]` submits the selected files as one combined asynchronous
-analysis, explicitly requesting native report version 3. There is no report-version
-flag. The backend owns parsing, advisory applicability and metadata assessment;
-Scan owns evidence interpretation, output and exit policy. It does not infer
-reachability from manifest associations or execute one job per file pair.
+analysis. The API client requests version 5, which combines native lifecycle and
+compact remediation in one result. Scan leaves `artifact_platforms` omitted so the
+service checks all supported archives represented in the selected evidence,
+including universal wheels. The service owns parsing, applicability and metadata
+assessment. Scan owns evidence interpretation, output and exit policy.
 
 ## Command contract
 
@@ -37,12 +38,15 @@ never establish package reachability.
 
 Audit and saved-explanation JSON use Scan schema 2. Empty optional common groups
 are omitted. `summary` is required. Native lifecycle evidence is present for
-version 3, and deprecation findings and coverage are present for version 4.
+versions 3 and 5. Version 4 carries legacy deprecation findings and coverage.
+Versions 4 and 5 require compact remediation, including a disposition when no
+guidance is needed. The API decoder validates the lifecycle and remediation
+layouts independently.
 `incomplete`
 means factual coverage gaps or inconsistent consumed evidence, independently of
-positive findings. Replay supports producer schemas 3 and 4. A live result in
-a format other than version 3 fails with exit 3, request ID and an explanation before writing output;
-Scan never converts them or resubmits the completed job. Unknown additive fields
+positive findings. Replay supports producer schemas 3, 4 and 5. A live result in
+a format other than version 5 fails with exit 3, request ID and an explanation
+before writing output. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
 
 Vulnerability JSON has the `severity` display string and independently optional
@@ -50,6 +54,34 @@ numeric `severity_score` and source `severity_type`. Missing values are omitted
 rather than inferred. Advisory/remediation identities and exact-ID ignores keep
 their meaning; lifecycle events never become vulnerability counts or verified
 upgrade advice.
+
+### Bundled advisory evidence
+
+An optional `bundled` section records matches for components shipped inside exact
+package archives. Each group identifies the supplying package release, platform,
+archive path and digest, shipped component and version, member paths and exact
+advisory IDs. A lockfile group reports the input paths and any recorded libc
+variants. An imported selected-component group supplies observation IDs. Scan
+checks the bindings and exact ID counts and retains the supplied facts when it
+cannot verify the attribution. Group matches are conditional on installation of the
+identified archive and contribute no confirmed package vulnerability, severity or
+verified remediation count.
+
+Default text groups conditional advisories by archive and shipped component.
+`--details` shows every advisory ID and its archive and input evidence. `--json`
+and the `audit` facts in `--presentation-json` expose the typed groups and coverage.
+Scan applies the same exact-ID ignore policy to bundled and confirmed advisory
+findings. A credible unignored bundle match invokes the existing exit 1 policy.
+An ignored match stays visible with its reason and leaves coverage assessment
+independent.
+
+Absent evidence gives no information about archive coverage. An empty group list
+with completed checks reports zero matches within that scope. Explicit unsupported
+archive checks and unchecked input formats remain visible as informational limits.
+Partial or unconfirmed checks and specific unanswered checks are actionable gaps.
+The report retains the service's gap explanation, suggested step and retry time
+when supplied. Rendering uses the completed job's evidence for both live and offline
+output. Advisory lookups and archive inspection are outside Scan's command flow.
 
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
@@ -73,7 +105,7 @@ terminal output; color never carries meaning.
 | Exit | Audit meaning |
 | --- | --- |
 | 0 | No unignored finding or actionable gap. Expected Git, Deno, Composer and lifecycle collection limits can remain. |
-| 1 | Any unignored vulnerability, native lifecycle event, retained registry warning, outdated version, duplicate group, manifest/lock disagreement, actionable evidence gap or unverified accounting; also preflight drift/empty selection |
+| 1 | Any unignored vulnerability or credible conditional bundled advisory, native lifecycle event, retained registry warning, outdated version, duplicate group, manifest/lock disagreement, actionable evidence gap or unverified accounting. Preflight drift and empty selection also return 1. |
 | 2 | Usage/configuration/credentials/access/upload-limit or caller-action API error; missing/invalid saved input or explanation selector |
 | 3 | Transport, rate limit, service/problem execution, malformed/unsupported returned report or output error |
 
@@ -160,11 +192,12 @@ compact JSON adds `analysis` provenance. Replay uses the current Scan assessment
 of stored facts, not a stored verdict or a fresh check. The archive also stores
 its explicit local `audit_policy` when nonempty, separate from unchanged producer
 facts. Replay validates and reapplies that policy without reading configuration.
-The same offline command accepts a saved version 4 job result as JSON and an
-analysis envelope containing that version. A raw result has producer provenance
-and no Scan archive metadata or local advisory policy. Live Scan requests version 3
-for native lifecycle evidence. Version 4 replay reports the actual deprecation
-warnings and coverage in that version.
+The same offline command accepts raw version 4 and 5 job results and format 2
+archives containing version 3, 4 or 5. A raw result carries producer provenance.
+Scan archive metadata and local advisory policy are available in the archive
+envelope. Historical reports with bundled facts receive the same assessment as
+live reports. Version 4 replay retains that version's deprecation warnings and
+coverage.
 When the current archive omits policy, no advisory ignores apply. Old archive
 formats are rejected rather than migrated or reinterpreted.
 
@@ -953,7 +986,7 @@ a disagreement marks the report unverified/incomplete, not a decoding failure.
 Empty attribution paths or a recorded null/empty requirement also mark consumed
 new rows unverified. These optional evidence fields may be absent in native v3 reports.
 Audit and explanation JSON use schema 2. Saved analyses use format 2 with
-producer report 3 or 4. Replay retains the findings, and vulnerability explanation still selects a component from the full
+producer report 3, 4 or 5. Replay retains the findings, and vulnerability explanation still selects a component from the full
 analysis without hiding its overall outcome.
 
 Scan does not yet request native dependency groups. Group defaults and reconciled
@@ -980,8 +1013,8 @@ established by the presence of license checks, offline replay or remediation.
 
 ## Public schema publication
 
-Native audit v3 and lifecycle response schemas are published in the public
-OpenAPI, including the source-local request checks on recommendations.
+The public OpenAPI publishes audit v3, v4 and v5 and the native lifecycle and
+bundled evidence schemas.
 Some recommendation, blocker and qualified mismatch fields remain partially
 described.
 Do not infer generated-client discovery from an outer type's presence. Before a

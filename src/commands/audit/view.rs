@@ -9,6 +9,7 @@ use crate::api::audit::report::{
 use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
     Report,
+    bundled::{Coverage as BundledCoverage, Group as BundledGroup},
     wire::{Coordinate, MetadataCoverage, VulnerabilityCoverage},
 };
 use crate::audit::Assessment;
@@ -37,6 +38,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundled: Option<Bundled>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outdated: Vec<Finding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -55,6 +58,45 @@ pub(super) struct View {
     pub limitations: Vec<String>,
     #[serde(skip_serializing_if = "remediation::State::omitted")]
     pub remediation: remediation::State,
+}
+
+#[derive(Serialize)]
+pub(super) struct Bundled {
+    pub groups: Vec<BundledMatch>,
+    pub coverage: BundledCoverage,
+}
+
+#[derive(Serialize)]
+pub(super) struct BundledMatch {
+    #[serde(flatten)]
+    pub facts: BundledGroup,
+    #[serde(skip)]
+    pub unignored: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attribution_unverified: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ignored_advisories: Vec<crate::config::AdvisoryIgnore>,
+}
+
+impl Bundled {
+    fn new(report: &Report, assessment: &Assessment) -> Option<Self> {
+        let facts = report.data.bundled.as_ref()?;
+        let assessed = assessment.bundled.as_ref()?;
+        Some(Self {
+            groups: facts
+                .groups
+                .iter()
+                .zip(&assessed.groups)
+                .map(|(facts, assessed)| BundledMatch {
+                    facts: facts.clone(),
+                    unignored: assessed.unignored,
+                    attribution_unverified: !assessed.attributed,
+                    ignored_advisories: assessed.ignores.clone(),
+                })
+                .collect(),
+            coverage: facts.coverage.clone(),
+        })
+    }
 }
 #[derive(Serialize)]
 pub(super) struct Summary {
@@ -304,6 +346,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            bundled: Bundled::new(report, a),
             outdated: Vec::new(),
             duplicates: Vec::new(),
             manifest_lock_mismatches: Vec::new(),

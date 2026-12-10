@@ -12,7 +12,9 @@ use std::ffi::OsString;
 use support::jobs::{ScriptedServer, accept_response, events_response, snapshot};
 use support::{head, response};
 
-const REPORT: &[u8] = include_bytes!("fixtures/audit/native-findings.json");
+fn report() -> Vec<u8> {
+    serde_json::to_vec(&support::audit::combined(support::audit::findings())).expect("audit report")
+}
 fn audit_snapshot(state: &str, phase: &str, revision: u64) -> serde_json::Value {
     let mut s = snapshot(state, phase, revision);
     s["kind"] = "audit".into();
@@ -69,7 +71,7 @@ fn audit_reconnect_replaces_equal_revision_assessments_and_never_resubmits() {
         accept_response(),
         events_response(&[first]),
         events_response(&[next, audit_snapshot("succeeded", "succeeded", 0)]),
-        result(REPORT),
+        result(&report()),
     ]);
     let mut progress = Vec::new();
     let _report = client(&s)
@@ -162,9 +164,9 @@ fn audit_terminal_failure_and_unfamiliar_state_stop_before_result() {
 #[test]
 fn audit_result_media_structure_and_size_fail_closed() {
     for r in [
-        response("200 OK", &[("Content-Type", "text/plain")], REPORT),
+        response("200 OK", &[("Content-Type", "text/plain")], &report()),
         result(b"{}"),
-        result(br#"{"schema_version":3}"#),
+        result(br#"{"schema_version":5}"#),
     ] {
         let s = success(r);
         let error = audit(&s).expect_err("invalid result");
@@ -180,19 +182,21 @@ fn audit_result_media_structure_and_size_fail_closed() {
 }
 
 #[test]
-fn audit_native_requires_version_three_without_resubmitting() {
-    let s = success(result(br#"{"schema_version":2}"#));
+fn audit_combined_requires_version_five_without_resubmitting() {
+    let s = success(result(include_bytes!(
+        "fixtures/audit/native-findings.json"
+    )));
     let error = audit(&s).expect_err("older completed audit result");
     assert!(matches!(
         &error,
         ApiError::UnsupportedAuditVersion {
-            version: 2,
+            version: 3,
             request_id: Some(request_id),
         } if request_id == "req-audit-result"
     ));
     let message = error.to_string().to_ascii_lowercase();
-    assert!(message.contains("schema version 2"));
-    assert!(message.contains("requires version 3"));
+    assert!(message.contains("schema version 3"));
+    assert!(message.contains("requires version 5"));
     assert!(message.contains("older format"));
     assert!(message.contains("contact support"));
     assert!(message.contains("request id req-audit-result"));
@@ -209,7 +213,7 @@ fn audit_native_requires_version_three_without_resubmitting() {
         1
     );
     assert!(head(&requests[0]).starts_with(
-        "post /v1/experimental/lockfile-jobs?kind=audit&format=json&report_version=3 http/1.1"
+        "post /v1/experimental/lockfile-jobs?kind=audit&format=json&report_version=5 http/1.1"
     ));
     assert!(
         head(&requests[1]).starts_with("get /v1/experimental/lockfile-jobs/")
@@ -223,7 +227,7 @@ fn audit_native_requires_version_three_without_resubmitting() {
 
 #[test]
 fn audit_release_age_rejects_nonzero_confirmation_when_disabled() {
-    let mut report: serde_json::Value = serde_json::from_slice(REPORT).expect("report");
+    let mut report: serde_json::Value = serde_json::from_slice(&report()).expect("report");
     report["minimum_release_age_days"] = 3.into();
     let s = success(result(&serde_json::to_vec(&report).expect("report")));
     let error = audit(&s).expect_err("unrequested grace period");

@@ -215,9 +215,16 @@ both files, redirect stdout to a separate path. `--from-analysis` reads the save
 archive offline. When replaying, omit the repository path, `--config`,
 `--no-check`, `--lockfiles-only`, `--exclude` and `--save-analysis`.
 
-Audit requests native lifecycle report v3 automatically. Findings, retained lifecycle
-warnings and actionable incomplete checks exit 1. An outdated version or an actionable
-evidence gap can trigger exit 1 even when the report lists no vulnerabilities.
+Audit requests report v5 automatically to show native lifecycle warnings and compact
+fix guidance from a single job. Reports can include potentially applicable advisories
+for code shipped in an exact package archive. Use `--details` to see the advisory IDs,
+archive digest, member files and source bindings. Scan exits 1 for an unignored match
+so you can check which archive you installed. These conditional matches stay separate
+from confirmed vulnerabilities and fix guidance.
+
+Findings, retained lifecycle warnings and actionable incomplete checks exit 1.
+An outdated version or an actionable evidence gap can trigger exit 1 even when the
+report lists no vulnerabilities.
 When only expected coverage limits are present, audit exits 0. The report shows
 expected Git limits and groups Deno URL-import and JSR advisory gaps when they
 occur. Use `--details` or `--json` for routine Deno inline-import attribution limits.
@@ -228,7 +235,7 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 `actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
 Audit and explanation JSON use Scan schema 2. `--from-analysis` accepts Scan
-format-2 archives with producer report 3 or 4 and raw version 4 job results.
+format-2 archives with producer report 3, 4 or 5 and raw version 4 or 5 job results.
 Use the recorded Scan writer for older archive formats. Unsupported service
 report versions fail with exit 3 before output, and a completed job is never
 resubmitted automatically.

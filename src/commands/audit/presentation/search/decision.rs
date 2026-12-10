@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::audit::remediation::{added::Issue, decisions::Cause};
+use crate::api::audit::remediation::{added::Issue, decisions::Cause, reasons::Request};
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
 use crate::commands::audit::view::remediation::{Finding, Remediation};
 
@@ -113,8 +113,13 @@ fn direct_request(cause: &Cause) -> Option<String> {
         }
         _ => return None,
     };
-    let request = serde_json::from_value(Value::Object(cause.witness.clone())).ok()?;
+    let request = request_witness(cause)?;
     Some(format!("{result} {}.", request_text(&request)))
+}
+
+/// Read the exact requirement from the same witness used in decision text.
+pub(in crate::commands::audit::presentation) fn request_witness(cause: &Cause) -> Option<Request> {
+    serde_json::from_value(Value::Object(cause.witness.clone())).ok()
 }
 
 fn advisory_blocker(cause: &Cause) -> Option<String> {

@@ -4,6 +4,11 @@ use serde::Deserialize;
 
 #[expect(
     clippy::redundant_pub_crate,
+    reason = "crate-only consumed bundled evidence"
+)]
+pub(crate) mod bundled;
+#[expect(
+    clippy::redundant_pub_crate,
     reason = "crate-only consumed Composer advisory selection evidence"
 )]
 pub(crate) mod composer_advisory;
@@ -37,8 +42,9 @@ pub(crate) mod trace;
 )]
 pub(crate) mod wire;
 
-/// Version requested by live audit jobs, including native lifecycle evidence.
-pub(crate) const SCHEMA_VERSION: u64 = 3;
+/// Version requested by live audit jobs, combining lifecycle and remediation.
+pub(crate) const SCHEMA_VERSION: u64 = 5;
+const LIFECYCLE_SCHEMA_VERSION: u64 = 3;
 pub(crate) const COMPACT_SCHEMA_VERSION: u64 = 4;
 
 /// A decoded native audit response.
@@ -58,7 +64,7 @@ struct Envelope {
 
 impl Report {
     pub(super) fn from_job(bytes: &[u8], minimum_release_age_days: u16) -> Result<Self, ApiError> {
-        let report = Self::decode(bytes, false)?;
+        let report = Self::decode(bytes, true)?;
         if report.data.minimum_release_age_days.unwrap_or(0) == minimum_release_age_days {
             return Ok(report);
         }
@@ -80,22 +86,26 @@ impl Report {
     /// Returns an API error for oversized bodies, invalid JSON, unsupported versions
     /// or malformed consumed fields. Semantic accounting belongs to pure assessment.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ApiError> {
-        Self::decode(bytes, true)
+        Self::decode(bytes, false)
     }
 
-    fn decode(bytes: &[u8], allow_compact: bool) -> Result<Self, ApiError> {
+    fn decode(bytes: &[u8], live: bool) -> Result<Self, ApiError> {
         if bytes.len() > MAX_RESPONSE_BYTES {
             return Err(ApiError::ResponseTooLarge);
         }
         let envelope: Envelope = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report version"))?;
-        let compact = envelope.schema_version == COMPACT_SCHEMA_VERSION;
-        if !(envelope.schema_version == SCHEMA_VERSION || (allow_compact && compact)) {
-            return Err(ApiError::UnsupportedAuditVersion {
-                version: envelope.schema_version,
-                request_id: None,
-            });
-        }
+        let (native, compact) = match envelope.schema_version {
+            SCHEMA_VERSION => (true, true),
+            LIFECYCLE_SCHEMA_VERSION if !live => (true, false),
+            COMPACT_SCHEMA_VERSION if !live => (false, true),
+            version => {
+                return Err(ApiError::UnsupportedAuditVersion {
+                    version,
+                    request_id: None,
+                });
+            }
+        };
         let mut data: report::Data = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report"))?;
         if data
@@ -108,10 +118,10 @@ impl Report {
                 "invalid routine update guidance in audit report",
             ));
         }
-        if !compact {
+        if native {
             data.coverage.deprecation = None;
         }
-        if !data.valid_layout(compact) {
+        if !data.valid_layout(native, compact) {
             return Err(ApiError::protocol(
                 "invalid audit report version layout or remediation evidence",
             ));
