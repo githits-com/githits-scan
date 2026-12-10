@@ -64,6 +64,10 @@ pub(super) struct View {
 pub(super) struct Bundled {
     pub groups: Vec<BundledMatch>,
     pub coverage: BundledCoverage,
+    #[serde(skip)]
+    pub coverage_incomplete: bool,
+    #[serde(skip)]
+    pub has_unignored_match: bool,
 }
 
 #[derive(Serialize)]
@@ -95,6 +99,8 @@ impl Bundled {
                 })
                 .collect(),
             coverage: facts.coverage.clone(),
+            coverage_incomplete: assessed.incomplete,
+            has_unignored_match: assessed.has_unignored_match(),
         })
     }
 }

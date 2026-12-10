@@ -147,7 +147,7 @@ fn has_details(view: &View) -> bool {
         || view
             .bundled
             .as_ref()
-            .is_some_and(|bundle| !bundle.groups.is_empty())
+            .is_some_and(|bundle| !bundle.groups.is_empty() || bundle.coverage_incomplete)
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || has_package_warnings(view)
@@ -206,12 +206,10 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || !view.manifest_lock_mismatches.is_empty();
-    let has_bundled_matches = view.bundled.as_ref().is_some_and(|bundle| {
-        bundle
-            .groups
-            .iter()
-            .any(|g| !g.attribution_unverified && g.unignored != 0)
-    });
+    let has_bundled_matches = view
+        .bundled
+        .as_ref()
+        .is_some_and(|bundle| bundle.has_unignored_match);
     let has_ignored = view.vulnerabilities.iter().any(|finding| finding.ignored)
         || view.bundled.as_ref().is_some_and(|bundle| {
             bundle
@@ -221,7 +219,9 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         });
     let headline = if has_findings {
         "Audit findings"
-    } else if view.actionable_incomplete || has_bundled_matches {
+    } else if has_bundled_matches {
+        "Audit needs attention for bundled advisories"
+    } else if view.actionable_incomplete {
         "Audit results"
     } else if has_ignored {
         "No unignored audit findings in available evidence"

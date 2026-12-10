@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use crate::api::audit::lifecycle::{Event, Facet, Lifecycle, Observation};
 use crate::api::audit::wire::Coordinate;
 
-use super::assessment::paths_valid;
+use super::assessment::distinct_nonempty;
 
 pub(super) fn coordinates(data: &Lifecycle) -> impl Iterator<Item = &Coordinate> {
     data.findings
@@ -20,7 +20,7 @@ pub(super) fn verified(data: &Lifecycle, dependencies: u64) -> bool {
     facets_valid(data, dependencies)
         && events_valid(data)
         && warnings_valid(data)
-        && data.unknowns.iter().all(|u| paths_valid(&u.paths))
+        && data.unknowns.iter().all(|u| distinct_nonempty(&u.paths))
 }
 
 fn facets_valid(data: &Lifecycle, dependencies: u64) -> bool {
@@ -96,13 +96,13 @@ fn observation_valid(o: &Observation) -> bool {
     !o.affected.is_empty()
         && o.affected
             .iter()
-            .all(|r| coordinates.insert(&r.coordinate) && paths_valid(&r.paths))
+            .all(|r| coordinates.insert(&r.coordinate) && distinct_nonempty(&r.paths))
 }
 
 fn warnings_valid(data: &Lifecycle) -> bool {
     let mut warnings = BTreeSet::new();
     data.retained_warnings.iter().all(|w| {
         warnings.insert((&w.coordinate, &w.paths, &w.classification, &w.reason))
-            && paths_valid(&w.paths)
+            && distinct_nonempty(&w.paths)
     })
 }

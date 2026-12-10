@@ -151,8 +151,9 @@ impl PathExplanation {
 /// A compact decision about a specific finding set or a wider report scope.
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct ScopeCause {
+    /// Report-local advisory scope used by focused replay and grouping.
     #[serde(skip)]
-    finding_refs: Option<Vec<usize>>,
+    pub finding_refs: Option<Vec<usize>>,
     /// The reported scope after translating its reference form.
     pub scope: &'static str,
     /// The affected findings when the producer scoped the check to a subset.

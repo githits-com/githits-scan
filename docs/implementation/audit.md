@@ -75,9 +75,10 @@ findings. A credible unignored bundle match invokes the existing exit 1 policy.
 An ignored match stays visible with its reason and leaves coverage assessment
 independent.
 
-Absent evidence gives no information about archive coverage. An empty group list
-with completed checks reports zero matches within that scope. Explicit unsupported
-archive checks and unchecked input formats remain visible as informational limits.
+Absent evidence gives no information about archive coverage. Details and JSON
+show when a completed set of archive checks yielded zero matches. Compact text
+summarizes unsupported archives and unchecked formats. Details name the individual
+archives. These are informational coverage limits.
 Partial or unconfirmed checks and specific unanswered checks are actionable gaps.
 The report retains the service's gap explanation, suggested step and retry time
 when supplied. Rendering uses the completed job's evidence for both live and offline

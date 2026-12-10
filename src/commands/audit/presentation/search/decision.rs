@@ -1,6 +1,6 @@
 //! Compact report causes reuse the exact search witness and Go issue wording.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -202,17 +202,28 @@ pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
             super::super::project_verification::path(verification, &path.changes)
         }),
     });
-    let scope = data.scope_causes.iter().map(|scoped| Section {
-        summary: match scoped.scope {
-            "findings" => format!("Upgrade search for {}.", packages(&scoped.findings)),
-            "vulnerabilities" => "Upgrade search across the reported vulnerabilities.".into(),
-            _ => "Upgrade search across the report.".into(),
-        },
-        changes: Vec::new(),
-        checks: vec![explain(&scoped.cause)],
-        project_verification: None,
-    });
-    paths.chain(scope).collect()
+    let mut sections: Vec<_> = paths.collect();
+    let mut positions = BTreeMap::new();
+    for scoped in &data.scope_causes {
+        // Group by report-local scope, since distinct advisory sets can share a package name.
+        let refs: BTreeSet<_> = scoped.finding_refs.iter().flatten().collect();
+        let position = *positions.entry((scoped.scope, refs)).or_insert_with(|| {
+            let summary = match scoped.scope {
+                "findings" => format!("Upgrade search for {}.", packages(&scoped.findings)),
+                "vulnerabilities" => "Upgrade search across the reported vulnerabilities.".into(),
+                _ => "Upgrade search across the report.".into(),
+            };
+            sections.push(Section {
+                summary,
+                changes: Vec::new(),
+                checks: Vec::new(),
+                project_verification: None,
+            });
+            sections.len() - 1
+        });
+        sections[position].checks.push(explain(&scoped.cause));
+    }
+    sections
 }
 
 fn packages(findings: &[Finding]) -> String {

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::{self, Write};
 
-use crate::api::audit::bundled::{Coverage, Gap};
+use crate::api::audit::bundled::Gap;
 use crate::style::Palette;
 
 use super::super::view::{Bundled, BundledMatch};
@@ -32,13 +32,7 @@ pub(in crate::commands::audit) fn write(
             writeln!(out, "  Look up an advisory with `githits vulns <ID>`.")?;
         }
     }
-    coverage(
-        &bundled.coverage,
-        bundled.groups.is_empty(),
-        details,
-        out,
-        palette,
-    )
+    coverage(bundled, details, out, palette)
 }
 
 fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::Result<()> {
@@ -98,33 +92,44 @@ fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
 }
 
 fn coverage(
-    coverage: &Coverage,
-    no_matches: bool,
+    bundle: &Bundled,
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
-    let incomplete = coverage
-        .checked_artifacts
-        .iter()
-        .any(|a| a.status != "checked")
-        || !coverage.gaps.is_empty()
-        || !coverage.unchecked_formats.is_empty();
-    if !incomplete && !no_matches && !details {
+    let coverage = &bundle.coverage;
+    let no_matches = bundle.groups.is_empty();
+    if !bundle.coverage_incomplete
+        && !(details && (no_matches || !coverage.checked_artifacts.is_empty()))
+    {
         return Ok(());
     }
     writeln!(out, "\n{}", palette.bold("Bundled component checks"))?;
-    let checked = coverage
-        .checked_artifacts
-        .iter()
-        .any(|a| a.status == "checked");
-    if no_matches && checked {
-        writeln!(
-            out,
-            "  No bundled advisory matches were reported for the checked archives."
-        )?;
-    } else if no_matches && !incomplete {
-        writeln!(out, "  The service reported no completed archive checks.")?;
+    if details && no_matches {
+        let statement = if coverage
+            .checked_artifacts
+            .iter()
+            .any(|a| a.status == "checked")
+        {
+            "No bundled advisory matches were reported for the checked archives."
+        } else {
+            "The service reported no completed archive checks."
+        };
+        writeln!(out, "  {statement}")?;
+    }
+    if !details {
+        let unsupported = coverage
+            .checked_artifacts
+            .iter()
+            .filter(|a| a.status == "unsupported")
+            .count() as u64;
+        if unsupported != 0 {
+            writeln!(
+                out,
+                "  The service does not support checking {unsupported} {} in this report.",
+                noun(unsupported, "archive", "archives")
+            )?;
+        }
     }
     if !coverage.unchecked_formats.is_empty() {
         writeln!(
@@ -153,12 +158,12 @@ fn coverage(
         );
         let explanation = match artifact.status.as_str() {
             "checked" if details => "The archive was inspected.",
-            "checked" => continue,
             "partial" if described.contains(&archive) => continue,
             "partial" => {
                 "The service reported an unfinished archive check without explaining what remained unchecked."
             }
-            "unsupported" => "The service does not support checking this archive.",
+            "unsupported" if details => "The service does not support checking this archive.",
+            "checked" | "unsupported" => continue,
             _ => "Scan could not confirm what the service checked for this archive.",
         };
         let row = format!(

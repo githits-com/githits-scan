@@ -67,6 +67,7 @@ fn audit_bundled_only_is_conditional_and_details_keep_evidence() {
     assert_eq!(compact.status.code(), Some(1));
     let text = stdout(&compact);
     for expected in [
+        "Audit needs attention for bundled advisories",
         "No confirmed package vulnerabilities were reported",
         "Potentially applicable advisories for bundled components",
         "build-fixture-linux-x64-2.0.0.tgz",
@@ -187,6 +188,9 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
     report["bundled"]["groups"] = json!([]);
     let empty = show(&report, &["--quiet"]);
     assert_eq!(empty.status.code(), Some(0));
+    assert!(!stdout(&empty).contains("Bundled component checks"));
+    let empty = show(&report, &["--quiet", "--details"]);
+    assert_eq!(empty.status.code(), Some(0));
     assert!(
         stdout(&empty)
             .contains("No bundled advisory matches were reported for the checked archives")
@@ -196,6 +200,13 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
     let ignored_limit = document(&show(&report, &["--json"]), 0);
     assert_eq!(ignored_limit["incomplete"], true);
     assert_eq!(ignored_limit["actionable_incomplete"], false);
+    let compact = stdout(&show(&report, &["--quiet"]));
+    assert!(compact.contains("The service does not support checking 1 archive in this report"));
+    assert!(!compact.contains("build-fixture-linux-x64-2.0.0.tgz"));
+    let details = prose(&stdout(&show(&report, &["--quiet", "--details"])));
+    assert!(details.contains(
+        "build-fixture-linux-x64-2.0.0.tgz): The service does not support checking this archive"
+    ));
     report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "future-status".into();
     let unchecked = show(&report, &["--quiet"]);
     assert_eq!(unchecked.status.code(), Some(1));
@@ -206,6 +217,48 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
         document(&show(&report, &["--json"]), 0)
             .get("bundled")
             .is_none()
+    );
+}
+
+#[test]
+fn audit_combined_groups_stops_with_the_same_finding_scope() {
+    let mut report = combined_decisions();
+    let scope = &mut report["remediation"]["scope_causes"];
+    let mut second = scope[0].clone();
+    second["cause"]["witness"]["used"] = 7.into();
+    second["cause"]["witness"]["allowed"] = 7.into();
+    let mut wider = second.clone();
+    wider["scope"] = json!({"report":true});
+    scope
+        .as_array_mut()
+        .expect("scope causes")
+        .extend([second, wider]);
+    let output = document(&show(&report, &["--presentation-json"]), 1);
+    let sections = output["remediation"]["decision_explanations"]
+        .as_array()
+        .expect("decision sections");
+    let scoped: Vec<_> = sections
+        .iter()
+        .filter(|section| section["summary"] == "Upgrade search for npm:demo@1.0.0.")
+        .collect();
+    assert_eq!(scoped.len(), 1);
+    assert_eq!(scoped[0]["checks"].as_array().expect("two stops").len(), 2);
+    let wider = sections.last().expect("report-wide section");
+    assert_eq!(wider["summary"], "Upgrade search across the report.");
+    assert_eq!(wider["checks"].as_array().expect("wider stop").len(), 1);
+    assert_eq!(
+        output["audit"]["remediation"]["scope_causes"]
+            .as_array()
+            .expect("raw scoped causes")
+            .len(),
+        3
+    );
+    let compact = stdout(&show(&report, &["--quiet", "--no-color"]));
+    assert_eq!(
+        compact
+            .matches("Upgrade search for npm:demo@1.0.0.")
+            .count(),
+        1
     );
 }
 

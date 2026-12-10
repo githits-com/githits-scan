@@ -179,7 +179,7 @@ fn archive_group_bound(group: &Group) -> bool {
                     .len()
                     == inputs.len()
         }
-        "selected_component" => inputs.is_empty() && paths_valid(observations),
+        "selected_component" => inputs.is_empty() && distinct_nonempty(observations),
         _ => false,
     }
 }
@@ -271,10 +271,10 @@ fn counts(r: &Data, warnings: &mut Warnings) {
     }
 }
 
-pub(super) fn paths_valid(paths: &[String]) -> bool {
-    !paths.is_empty()
-        && paths.iter().all(|p| !p.is_empty())
-        && paths.iter().collect::<BTreeSet<_>>().len() == paths.len()
+pub(super) fn distinct_nonempty(values: &[String]) -> bool {
+    !values.is_empty()
+        && values.iter().all(|value| !value.is_empty())
+        && values.iter().collect::<BTreeSet<_>>().len() == values.len()
 }
 
 fn attribution(r: &Data, warnings: &mut Warnings) {
@@ -289,7 +289,7 @@ fn attribution(r: &Data, warnings: &mut Warnings) {
         .chain(u.vulnerabilities.iter().map(|x| &x.paths))
         .chain(u.metadata.iter().map(|x| &x.paths))
         .chain(u.excluded_dependencies.iter().map(|x| &x.paths));
-    if paths.into_iter().any(|p| !paths_valid(p))
+    if paths.into_iter().any(|p| !distinct_nonempty(p))
         || u.sources.iter().any(|x| x.path.is_empty())
         || u.resolution.iter().any(|x| x.path.is_empty())
         || f.manifest_lock_mismatches
@@ -364,7 +364,7 @@ fn duplicate_valid(d: &Duplicate) -> bool {
     d.versions.iter().all(|v| {
         let paths: BTreeSet<_> = v.paths.iter().collect();
         let origin_paths: BTreeSet<_> = v.origins.iter().map(|o| &o.path).collect();
-        paths_valid(&v.paths)
+        distinct_nonempty(&v.paths)
             && paths == origin_paths
             && v.origins.iter().all(|o| {
                 o.status != "recorded"
