@@ -1,4 +1,4 @@
-//! Compact V4 decisions retain their producer-local scopes and exact witnesses.
+//! Compact decisions retain their report-local scopes and exact witnesses.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

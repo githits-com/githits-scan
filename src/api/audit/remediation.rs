@@ -7,7 +7,7 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 
 /// Registry selection and advisory evidence for candidate additions.
 pub(crate) mod added;
-/// Compact decision evidence in version 4.
+/// Compact decision evidence in producer versions 4 and 5.
 pub(crate) mod decisions;
 /// Evidence for whole-project replay of one exact action.
 pub(crate) mod project_verification;
@@ -66,7 +66,7 @@ pub(crate) struct Recommendation {
         skip_serializing_if = "Option::is_none"
     )]
     pub blockers: Option<Vec<Blocker>>,
-    /// Exact decision answers in version 4.
+    /// Exact decision answers in compact remediation.
     #[serde(
         default,
         deserialize_with = "optional",

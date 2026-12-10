@@ -634,7 +634,7 @@ inspection described above; replay and inspection make no API call.
 
 `api::AuditApi` is injectable independently of `SbomApi`. `HttpSbomApi` implements
 both using one internal operation selector and one submit/events/result path.
-Audit requests `kind=audit&format=json&report_version=3` in the query, leaving multipart files and
+Audit requests `kind=audit&format=json&report_version=5` in the query, leaving multipart files and
 canonical upload-size estimation unchanged. Result media is `application/json`.
 One accepted job is never resubmitted for an events/result failure. Current full
 snapshots replace progress even when revisions are equal; reconnect starts with

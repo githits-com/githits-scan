@@ -267,11 +267,11 @@ was retained. Binary compatibility is pinned by exact output/exit tests.
 ## Shared audit transport
 
 Audit uses the same upload/job limits, security, progress framing and result path
-with `kind=audit&format=json&report_version=3` and `application/json` result media.
+with `kind=audit&format=json&report_version=5` and `application/json` result media.
 Audit also sends `minimum_release_age_days` when its configured value is positive.
 The result must confirm the same effective value before output, including when
-the report contains no outdated findings. Scan accepts a legacy report without
-confirmation when the configured age is zero. Audit can report `assessing` with
+the report contains no outdated findings. An omitted release-age confirmation
+agrees with a configured age of zero. Audit can report `assessing` with
 optional assessment counters and `remediating` during optional remediation planning.
 Phases and failure codes are open:
 unfamiliar phases get generic progress and unfamiliar failures get a static safe
