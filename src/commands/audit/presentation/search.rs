@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 
 mod decision;
 pub(super) use decision::explain as decision;
+pub(super) use decision::request_witness;
 pub(in crate::commands::audit) use decision::{Decision, Section, sections};
 
 pub(super) const UNBOUND_REQUEST: &str =

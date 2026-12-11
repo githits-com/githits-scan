@@ -55,7 +55,7 @@ fn rate_limit_audit_and_license_json_keep_warnings_and_valid_json() {
             "version=1\n[lockfiles]\ninclude=[\"Cargo.lock\"]\n[licenses]\nallow=[]\n",
         ),
     ]);
-    let mut audit = clean();
+    let mut audit = crate::support::audit::combined(clean());
     acknowledge_default_release_age(&mut audit);
     let audit = serde_json::to_vec(&audit).expect("audit JSON");
     let licenses = include_bytes!("../fixtures/licenses/report-v2.json");

@@ -1,0 +1,364 @@
+//! Combined transport and conditional archive evidence across audit outputs.
+use super::*;
+use crate::support::audit::{bundled, combined_decisions};
+use serde_json::{Value, json};
+
+fn show(report: &Value, flags: &[&str]) -> Output {
+    let root = repo();
+    let mock = server(&serde_json::to_vec(report).expect("report"));
+    let output = run(root.path(), Some(&mock.origin()), flags);
+    assert_eq!(mock.requests().len(), 3, "one upload, events and result");
+    output
+}
+
+fn document(output: &Output, code: i32) -> Value {
+    assert_eq!(output.status.code(), Some(code), "{}", stderr(output));
+    serde_json::from_slice(&output.stdout).expect("audit document")
+}
+
+fn bundle_only() -> Value {
+    let mut report = combined(clean());
+    report["bundled"] = bundled();
+    report
+}
+
+#[test]
+fn audit_combined_live_keeps_lifecycle_and_compact_decisions_in_one_result() {
+    let mut report = combined_decisions();
+    report["bundled"] = bundled();
+    let r = repo();
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let output = run(r.path(), Some(&mock.origin()), &["--presentation-json"]);
+    let document = document(&output, 1);
+    let facts = &document["audit"];
+    assert_eq!(facts["summary"]["vulnerabilities"], 1);
+    assert_eq!(facts["lifecycle"], report["lifecycle"]);
+    assert_eq!(facts["bundled"], report["bundled"]);
+    let decisions = &facts["remediation"];
+    assert_eq!(
+        decisions["recommendations"][0]["changes"][0]["target_version"],
+        "1.1.1"
+    );
+    assert_eq!(decisions["path_explanations"][0]["state"], "blocked");
+    assert_eq!(decisions["path_explanations"][1]["state"], "unverified");
+    assert_eq!(
+        decisions["path_explanations"][0]["causes"][0]["next_action"],
+        "review_requirement"
+    );
+    assert_eq!(
+        decisions["scope_causes"][0]["findings"][0]["advisory"],
+        "GHSA-demo"
+    );
+    assert_eq!(decisions["limits"]["omitted_path_explanations"], 1);
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let post = crate::support::head(&requests[0]);
+    assert!(post.contains("report_version=5&minimum_release_age_days=3 "));
+    assert!(!post.contains("artifact_platforms"));
+    for path in ["package-lock.json", "package.json"] {
+        assert!(String::from_utf8_lossy(&requests[0]).contains(&format!("filename=\"{path}\"")));
+    }
+}
+
+#[test]
+fn audit_bundled_only_is_conditional_and_details_keep_evidence() {
+    let report = bundle_only();
+    let compact = show(&report, &["--quiet", "--no-color"]);
+    assert_eq!(compact.status.code(), Some(1));
+    let text = stdout(&compact);
+    for expected in [
+        "Audit needs attention for bundled advisories",
+        "No confirmed package vulnerabilities were reported",
+        "Potentially applicable advisories for bundled components",
+        "build-fixture-linux-x64-2.0.0.tgz",
+        "build-fixture-other-2.0.0.tgz",
+        "2 advisories",
+        "1 advisory",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    for omitted in [
+        "BUNDLE-1",
+        "synthetic-linux",
+        "Suggested fix",
+        "no recommendations returned",
+        "No audit findings",
+    ] {
+        assert!(!text.contains(omitted), "{omitted}: {text}");
+    }
+    let details = show(&report, &["--quiet", "--details", "--no-color"]);
+    assert_eq!(details.status.code(), Some(1));
+    let text = prose(&stdout(&details));
+    for expected in [
+        "Advisory: BUNDLE-1",
+        "Advisory: BUNDLE-2",
+        "Advisory: BUNDLE-3",
+        "Archive digest: sha512:synthetic-linux",
+        "Archive member: package/bin/build-other",
+        "Lockfile: package-lock.json (libc: glibc, future-libc)",
+        "Submitted component observation: component-example",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    let facts = document(&show(&report, &["--json"]), 1);
+    assert_eq!(facts["summary"]["vulnerabilities"], 0);
+    assert_eq!(facts["remediation"]["status"], "not_needed");
+    assert_eq!(facts["incomplete"], false);
+    assert_eq!(facts["bundled"], report["bundled"]);
+}
+
+fn write_ignores(root: &Path) {
+    fs::write(
+        root.join("githits-scan.toml"),
+        concat!(
+            "version = 1\n[lockfiles]\ninclude = [\"package-lock.json\"]\n",
+            "[[audit.ignore]]\nid = \"BUNDLE-1\"\nreason = \"First fixture exception\"\n",
+            "[[audit.ignore]]\nid = \"BUNDLE-2\"\nreason = \"Second fixture exception\"\n",
+            "[[audit.ignore]]\nid = \"BUNDLE-3\"\nreason = \"Third fixture exception\"\n",
+        ),
+    )
+    .expect("ignore policy");
+}
+
+fn add_gap(report: &mut Value) {
+    report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "partial".into();
+    report["bundled"]["coverage"]["gaps"] = json!([{
+        "coordinate":{"registry":"npm","name":"build-fixture","version":"2.0.0"},
+        "platform":"linux-x64","artifact_path":"build-fixture-linux-x64-2.0.0.tgz",
+        "artifact_digest":"sha512:synthetic-linux","check":"shipped_components","reason":"fixture_stop",
+        "message":"The service could not read all bundled component advisories.",
+        "next_step":"Check the publisher's archive details.","retry_at":"2026-11-11T00:00:00Z"
+    }]);
+}
+
+#[test]
+fn audit_bundled_exact_ignores_survive_archive_and_keep_a_separate_gap() {
+    let r = repo();
+    write_ignores(r.path());
+    let mut report = bundle_only();
+    for (gap, code) in [(false, 0), (true, 1)] {
+        if gap {
+            add_gap(&mut report);
+        }
+        let archive = r
+            .path()
+            .join(if gap { "partial.json" } else { "complete.json" });
+        let mock = server(&serde_json::to_vec(&report).expect("report"));
+        let output = run(
+            r.path(),
+            Some(&mock.origin()),
+            &[
+                "--json",
+                "--quiet",
+                "--save-analysis",
+                archive.to_str().expect("archive"),
+            ],
+        );
+        let live = document(&output, code);
+        assert_eq!(live["actionable_incomplete"], gap);
+        assert_eq!(
+            live["bundled"]["groups"][0]["ignored_advisories"][0],
+            json!({"id":"BUNDLE-1","reason":"First fixture exception"})
+        );
+        assert_eq!(live["bundled"]["coverage"], report["bundled"]["coverage"]);
+        let stored: Value =
+            serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+        assert_eq!(stored["schema_version"], 2);
+        assert_eq!(stored["producer_report"]["schema_version"], 5);
+        assert_eq!(stored["producer_report"]["bundled"], report["bundled"]);
+        let replay = document(&offline(&archive, &["--json"]), code);
+        let presentation = document(&offline(&archive, &["--presentation-json"]), code);
+        assert_eq!(replay["bundled"], live["bundled"]);
+        assert_eq!(presentation["audit"], replay);
+        let human = offline(&archive, &["--details", "--no-color"]);
+        assert_eq!(human.status.code(), Some(code));
+        let text = prose(&stdout(&human));
+        assert!(text.contains("BUNDLE-1 (ignored: First fixture exception)"));
+        assert_eq!(text.contains("Check the publisher's archive details."), gap);
+        assert_eq!(text.contains("2026-11-11T00:00:00Z"), gap);
+        assert!(!text.contains("without explaining what remained unchecked"));
+        assert!(!text.contains("fixture_stop"));
+        assert_eq!(mock.requests().len(), 3);
+    }
+}
+
+#[test]
+fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
+    let mut report = bundle_only();
+    report["bundled"]["groups"] = json!([]);
+    let empty = show(&report, &["--quiet"]);
+    assert_eq!(empty.status.code(), Some(0));
+    assert!(!stdout(&empty).contains("Bundled component checks"));
+    let empty = show(&report, &["--quiet", "--details"]);
+    assert_eq!(empty.status.code(), Some(0));
+    assert!(
+        stdout(&empty)
+            .contains("No bundled advisory matches were reported for the checked archives")
+    );
+    report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "unsupported".into();
+    report["bundled"]["coverage"]["unchecked_formats"] = json!(["future-lockfile-format"]);
+    let ignored_limit = document(&show(&report, &["--json"]), 0);
+    assert_eq!(ignored_limit["incomplete"], true);
+    assert_eq!(ignored_limit["actionable_incomplete"], false);
+    let compact = stdout(&show(&report, &["--quiet"]));
+    assert!(compact.contains("The service does not support checking 1 archive in this report"));
+    assert!(!compact.contains("build-fixture-linux-x64-2.0.0.tgz"));
+    let details = prose(&stdout(&show(&report, &["--quiet", "--details"])));
+    assert!(details.contains(
+        "build-fixture-linux-x64-2.0.0.tgz): The service does not support checking this archive"
+    ));
+    report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "future-status".into();
+    let unchecked = show(&report, &["--quiet"]);
+    assert_eq!(unchecked.status.code(), Some(1));
+    assert!(prose(&stdout(&unchecked)).contains("could not confirm what the service checked"));
+    assert!(!stdout(&unchecked).contains("future-status"));
+    report.as_object_mut().expect("report").remove("bundled");
+    assert!(
+        document(&show(&report, &["--json"]), 0)
+            .get("bundled")
+            .is_none()
+    );
+}
+
+#[test]
+fn audit_combined_groups_stops_with_the_same_finding_scope() {
+    let mut report = combined_decisions();
+    let scope = &mut report["remediation"]["scope_causes"];
+    let mut second = scope[0].clone();
+    second["cause"]["witness"]["used"] = 7.into();
+    second["cause"]["witness"]["allowed"] = 7.into();
+    let mut wider = second.clone();
+    wider["scope"] = json!({"report":true});
+    scope
+        .as_array_mut()
+        .expect("scope causes")
+        .extend([second, wider]);
+    let output = document(&show(&report, &["--presentation-json"]), 1);
+    let sections = output["remediation"]["decision_explanations"]
+        .as_array()
+        .expect("decision sections");
+    let scoped: Vec<_> = sections
+        .iter()
+        .filter(|section| section["summary"] == "Upgrade search for npm:demo@1.0.0.")
+        .collect();
+    assert_eq!(scoped.len(), 1);
+    assert_eq!(scoped[0]["checks"].as_array().expect("two stops").len(), 2);
+    let wider = sections.last().expect("report-wide section");
+    assert_eq!(wider["summary"], "Upgrade search across the report.");
+    assert_eq!(wider["checks"].as_array().expect("wider stop").len(), 1);
+    assert_eq!(
+        output["audit"]["remediation"]["scope_causes"]
+            .as_array()
+            .expect("raw scoped causes")
+            .len(),
+        3
+    );
+    let compact = stdout(&show(&report, &["--quiet", "--no-color"]));
+    assert_eq!(
+        compact
+            .matches("Upgrade search for npm:demo@1.0.0.")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn audit_bundled_terminal_escapes_supplied_paths_and_advisory_ids() {
+    let mut report = bundle_only();
+    report["bundled"]["groups"][0]["artifact_path"] = "archives/fixture\u{1b}[2J.tgz".into();
+    report["bundled"]["groups"][1]["component_observation_ids"] = json!(["binding\u{202e}"]);
+    report["bundled"]["groups"][0]["advisory_ids"][0] = "BUNDLE-1\nforged line".into();
+    let output = show(&report, &["--details", "--quiet", "--no-color"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    for escaped in [
+        "archives/fixture\\u{1b}[2J.tgz",
+        "binding\\u{202e}",
+        "BUNDLE-1\\nforged line",
+    ] {
+        assert!(text.contains(escaped), "{escaped}: {text}");
+    }
+    assert!(!text.contains(['\u{1b}', '\u{202e}']));
+}
+
+#[test]
+fn audit_bundled_keeps_facts_when_a_count_or_binding_cannot_be_verified() {
+    let mut report = bundle_only();
+    report["bundled"]["groups"][0]["advisory_count"] = 3.into();
+    report["bundled"]["groups"][1]["component_observation_ids"] = json!([]);
+    let facts = document(&show(&report, &["--json"]), 1);
+    assert_eq!(facts["incomplete"], true);
+    for (index, group) in facts["bundled"]["groups"]
+        .as_array()
+        .expect("reported groups")
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(group["attribution_unverified"], true);
+        assert_eq!(
+            group["advisory_ids"],
+            report["bundled"]["groups"][index]["advisory_ids"]
+        );
+    }
+    assert_eq!(facts["summary"]["vulnerabilities"], 0);
+}
+
+#[test]
+fn audit_bundled_raw_v5_and_old_envelopes_keep_archive_bindings() {
+    let r = repo();
+    let path = r.path().join("analysis.json");
+    let raw = bundle_only();
+    for version in [3, 4, 5] {
+        let mut saved = match version {
+            3 => clean(),
+            4 => serde_json::from_slice(include_bytes!("../fixtures/audit/go-remediation-v4.json"))
+                .expect("raw v4"),
+            _ => raw.clone(),
+        };
+        saved["bundled"] = raw["bundled"].clone();
+        if version != 5 {
+            saved = json!({"format":"githits-scan-analysis","schema_version":2,
+                "writer_version":"0.1.0","producer_report":saved,"selected_manifests":[]});
+        }
+        fs::write(&path, serde_json::to_vec(&saved).expect("saved report")).expect("analysis");
+        let output = document(&offline(&path, &["--json"]), 1);
+        assert_eq!(output["analysis"]["producer_schema_version"], version);
+        assert_eq!(output["bundled"], raw["bundled"]);
+    }
+}
+
+#[test]
+fn audit_combined_rejects_missing_layout_before_writing_files() {
+    for field in ["lifecycle", "remediation"] {
+        let mut report = combined_decisions();
+        report.as_object_mut().expect("report").remove(field);
+        for flag in ["--save-analysis", "--output"] {
+            let r = repo();
+            let path = r.path().join("result.json");
+            let mock = server(&serde_json::to_vec(&report).expect("invalid report"));
+            let output = run(
+                r.path(),
+                Some(&mock.origin()),
+                &[flag, path.to_str().expect("path")],
+            );
+            assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+            assert!(stderr(&output).contains("invalid audit report version layout"));
+            assert!(stderr(&output).contains("req-audit-result"));
+            assert_eq!(output.stdout, [] as [u8; 0]);
+            assert!(!path.exists());
+            assert_eq!(mock.requests().len(), 3);
+        }
+    }
+}
+
+#[test]
+fn audit_combined_bad_references_do_not_hide_lifecycle_or_bundle_facts() {
+    let mut report = combined_decisions();
+    report["bundled"] = bundled();
+    report["remediation"]["scope_causes"][0]["scope"]["finding_refs"] = json!([7]);
+    let facts = document(&show(&report, &["--json"]), 1);
+    assert_eq!(facts["incomplete"], true);
+    assert_eq!(facts["bundled"], report["bundled"]);
+    assert_eq!(facts["lifecycle"], report["lifecycle"]);
+    assert!(facts.get("remediation").is_none());
+}

@@ -70,7 +70,7 @@ Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`
 provenance, required `summary`, and useful common groups:
 `vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
-omitted. Version 3 producer reports include `lifecycle`. Version 4 reports
+omitted. Version 3 and 5 producer reports include `lifecycle`. Version 4 reports
 carry their original `deprecated` findings and `deprecation_coverage` in place
 of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
@@ -96,17 +96,29 @@ summary vulnerability totals stay raw, with optional ignored counts. The archive
 stores an explicit nonempty policy when supplied and replay applies it without
 reading repository configuration.
 
+The optional `bundled` object in whole-report JSON and presentation JSON's `audit`
+contains the archive-bound `groups` and their `coverage`. Each group preserves the
+exact advisory IDs, archive digest and paths, and its distinct `inputs` or
+`component_observation_ids` binding. The producer's `advisory_count` stays intact.
+`ignored_advisories` records matching exact IDs and local reasons when present.
+`attribution_unverified` is true when Scan cannot verify a group's count or
+binding. Coverage preserves status, requested and supported platforms, unchecked
+formats and specific gaps, including their supplied messages, suggested steps and
+retry times. The enclosing report's vulnerability total and remediation findings
+contain confirmed package advisories. Conditional bundled matches remain in
+`bundled.groups`.
+
 Saved explanation JSON has `schema_version: 2`, `kind: audit_explanation`,
 `analysis`, selected `problems`, `sources`, `issues`, `audit_incomplete`,
 `audit_actionable_incomplete`, `audit_issues` and optional `remediation`.
-Focused output includes `audit_lifecycle` from version 3 or
+Focused output includes `audit_lifecycle` from versions 3 and 5 or
 `audit_deprecated` and `audit_deprecation_coverage` from version 4. Focused advisory
 algorithms remain source-local; native audit evidence and the whole-audit outcome
 are preserved. A saved analysis is a separate format with
-`format: githits-scan-analysis`, archive schema 2, and producer report version 3 or 4. Raw version 4 results
+`format: githits-scan-analysis`, archive schema 2, and producer report version 3, 4 or 5. Raw version 4 and 5 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
-Version 3 recommendations carry `blockers`. Version 4 recommendations carry
+Version 3 recommendations carry `blockers`. Version 4 and 5 recommendations carry
 `causes`. A cause carries
 `kind`, `operation`, `reason`, `witness` with its diagnostic data, and `next_action`.
 Each remediation-level `path_explanations` row carries `findings`, the candidate

@@ -9,7 +9,7 @@ pub(crate) mod remediation;
 pub(crate) mod saved;
 #[cfg(test)]
 mod test_support;
-pub(crate) use assessment::assess;
+pub(crate) use assessment::{BundledAssessment, assess};
 
 pub(crate) struct Summary {
     pub dependencies: u64,
@@ -30,6 +30,7 @@ pub(crate) fn ignored<'a>(
 
 pub(crate) struct Assessment {
     pub summary: Summary,
+    pub bundled: Option<BundledAssessment>,
     pub unverified: BTreeSet<&'static str>,
     pub attention: bool,
     pub incomplete: bool,

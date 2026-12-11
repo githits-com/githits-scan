@@ -35,19 +35,7 @@ fn ordinary_and_focused(value: &Value) -> (String, String) {
     let text = human_report(value);
     let root = repo();
     let archive = root.path().join("analysis.json");
-    let mock = server(&serde_json::to_vec(value).expect("report"));
-    let output = run(
-        root.path(),
-        Some(&mock.origin()),
-        &[
-            "--quiet",
-            "--json",
-            "--save-analysis",
-            archive.to_str().expect("path"),
-        ],
-    );
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert_eq!(mock.requests().len(), 3);
+    write_legacy_analysis(&archive, value);
     let replay = offline(&archive, &["--explain", "npm:demo@1.0.0", "--no-color"]);
     assert_eq!(replay.status.code(), Some(1), "{}", stderr(&replay));
     assert!(replay.stderr.is_empty(), "{:?}", replay.stderr);

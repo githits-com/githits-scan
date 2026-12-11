@@ -7,6 +7,10 @@ clean, unsupported and collection-limit cases. Lifecycle vocabulary remains open
 tests inject future values and ignored fields. No captured report, token, real
 account request ID or proprietary input belongs here.
 
+`bundled.json` contains two synthetic archive variants with exact advisory IDs
+and different binding shapes. Tests pair the groups with native or combined audit
+fixtures and vary the checks to exercise count, ignore and coverage behavior.
+
 `remediation.json` is an authored optional envelope using the verified service
 contract (2026-10-23), with invented coordinates/advisories. It deliberately carries
 unused trace/additional data to prove it never enters compact output. Binary cases
@@ -42,7 +46,7 @@ Composer platform check. The CLI tests place these fields in synthetic
 reports and saved analyses. They contain no job metadata.
 
 `go-remediation.json` is a minimized Scan archive of the Go upgrade and
-candidate-search evidence from the report version Scan requests. The example
+candidate-search evidence from producer v3. The example
 uses the checked x/net target, required Go directive, and selected module
 versions from the service's Go replay. The project path and advisory label are
 fixture values. CLI tests vary the recommendations and witnesses to cover

@@ -25,10 +25,9 @@ fn remediation_report() -> Value {
 
 pub(super) fn execute_report(value: &Value, extra: &[&str]) -> Output {
     let root = repo();
-    let mock = server(&serde_json::to_vec(value).expect("report"));
-    let output = run(root.path(), Some(&mock.origin()), extra);
-    assert_eq!(mock.requests().len(), 3, "one submit/events/result");
-    output
+    let archive = root.path().join("v3-analysis.json");
+    write_legacy_analysis(&archive, value);
+    offline(&archive, extra)
 }
 
 pub(super) fn json_report(value: &Value) -> Value {
@@ -178,7 +177,7 @@ fn audit_remediation_summary_uses_singular_nouns() {
     ));
     let output = execute_report(&crate::support::audit::clean(), &["--quiet", "--no-color"]);
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(stdout(&output).lines().nth(1), Some("2 dependencies"));
+    assert_eq!(stdout(&output).lines().nth(2), Some("2 dependencies"));
 }
 
 fn shape_case(name: &str) -> Value {

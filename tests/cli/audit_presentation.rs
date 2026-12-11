@@ -158,6 +158,7 @@ fn audit_presentation_archive_replay_matches_recorded_analysis() {
     let root = repo();
     let path = root.path().join("analysis.json");
     let mut input = archive();
+    input["producer_report"] = combined(input["producer_report"].take());
     acknowledge_default_release_age(&mut input["producer_report"]);
     let bytes = serde_json::to_vec(&input).expect("archive JSON");
     fs::write(&path, &bytes).expect("archive");

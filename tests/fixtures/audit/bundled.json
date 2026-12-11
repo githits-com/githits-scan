@@ -1,0 +1,54 @@
+{
+  "groups": [
+    {
+      "coordinate": {"registry":"npm","name":"build-fixture","version":"2.0.0"},
+      "platform": "linux-x64",
+      "artifact_path": "build-fixture-linux-x64-2.0.0.tgz",
+      "artifact_digest": "sha512:synthetic-linux",
+      "component": "Toolchain runtime",
+      "component_version": "1.2.3",
+      "scope": "locked_artifact",
+      "match_basis": "verified_nested_package",
+      "member_paths": ["package/bin/build"],
+      "inputs": [{"path":"package-lock.json","libc":["glibc","future-libc"]}],
+      "advisory_ids": ["BUNDLE-1", "BUNDLE-2"],
+      "advisory_count": 2
+    },
+    {
+      "coordinate": {"registry":"npm","name":"build-fixture","version":"2.0.0"},
+      "platform": "future-platform",
+      "artifact_path": "build-fixture-other-2.0.0.tgz",
+      "artifact_digest": "future-hash:synthetic-other",
+      "component": "Toolchain runtime",
+      "component_version": "1.2.3",
+      "scope": "selected_component",
+      "match_basis": "future-match-basis",
+      "member_paths": ["package/bin/build-other"],
+      "component_observation_ids": ["component-example"],
+      "advisory_ids": ["BUNDLE-3"],
+      "advisory_count": 1
+    }
+  ],
+  "coverage": {
+    "requested_platforms": null,
+    "supported_platforms": ["linux-x64", "any", "future-platform"],
+    "checked_artifacts": [
+      {
+        "coordinate": {"registry":"npm","name":"build-fixture","version":"2.0.0"},
+        "platform": "linux-x64",
+        "artifact_path": "build-fixture-linux-x64-2.0.0.tgz",
+        "artifact_digest": "sha512:synthetic-linux",
+        "status": "checked"
+      },
+      {
+        "coordinate": {"registry":"npm","name":"build-fixture","version":"2.0.0"},
+        "platform": "future-platform",
+        "artifact_path": "build-fixture-other-2.0.0.tgz",
+        "artifact_digest": "future-hash:synthetic-other",
+        "status": "checked"
+      }
+    ],
+    "unchecked_formats": [],
+    "gaps": []
+  }
+}

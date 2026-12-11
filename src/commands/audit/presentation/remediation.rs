@@ -773,8 +773,32 @@ fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
 
 // Group only visible explanations: this finite Scan-owned phrase mapping never
 // determines applicability or policy. Facts retain every original reason and request.
-pub(in crate::commands::audit) fn project_edit(b: &Blocker) -> bool {
+fn project_edit(b: &Blocker) -> bool {
     b.owner_role == "project" && b.reason == "project_request_change"
+}
+
+/// Match a single recorded edit in either selected-action layout.
+pub(in crate::commands::audit) fn records_project_edit(r: &Record, name: &str, path: &str) -> bool {
+    if let [blocker] = r.blockers() {
+        return project_edit(blocker)
+            && blocker.requirement_status == "recorded"
+            && blocker.requested_requirement.is_some()
+            && blocker.dependency_name.as_deref() == Some(name)
+            && blocker.path == path;
+    }
+    let Some([cause]) = r.causes.as_deref() else {
+        return false;
+    };
+    cause.kind == "blocker"
+        && cause.operation == "request"
+        && cause.reason == "project_request_change"
+        && super::search::request_witness(cause).is_some_and(|request| {
+            request.owner_role == "project"
+                && request.requirement_status == "recorded"
+                && request.requested_requirement.is_some()
+                && request.dependency_name.as_deref() == Some(name)
+                && request.path == path
+        })
 }
 
 fn edit_instruction(b: &Blocker) -> Option<(String, String)> {

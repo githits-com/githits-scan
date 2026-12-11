@@ -101,14 +101,18 @@ fn twig_remediation() -> Value {
                     "requirement_status": "recorded", "issues": []
                 }]
             }],
-            "blockers": [{
-                "reason": "project_request_change", "path": manifest, "owner": {"name": "fixture/root", "version": null},
-                "owner_role": "project", "kind": "runtime", "dependency_name": "twig/twig",
-                "requested_requirement": "2.16.1", "requirement_status": "recorded", "basis": "manifest", "context": {}
+            "causes": [{
+                "kind": "blocker", "operation": "request", "reason": "project_request_change", "next_action": "review_requirement",
+                "witness": {
+                    "path": manifest, "owner": {"name": "fixture/root", "version": null},
+                    "owner_role": "project", "kind": "runtime", "dependency_name": "twig/twig",
+                    "requested_requirement": "2.16.1", "requirement_status": "recorded", "basis": "manifest", "context": {},
+                    "declaration_ref": null, "occurrence_refs": []
+                }
             }],
             "finding_refs": refs, "occurrence_refs": [], "addressed_finding_refs": refs,
             "remaining_finding_refs": [], "request_checks": [], "limitations": ["withdrawal_not_observed"],
-            "detail_status": "retained", "search_detail_status": "retained", "search_details": []
+            "detail_status": "retained"
         })
     })
     .collect();
@@ -257,9 +261,8 @@ fn audit_composer_advisory_uses_the_proposed_bump_and_qualifies_project_resoluti
         assert!(
             recommendations.contains(&format!("Candidate: packagist:twig/twig {from} -> 3.27.0"))
         );
-        assert!(
-            recommendations.contains(&format!("updating the twig/twig requirement in {manifest}"))
-        );
+        let prose = prose(recommendations);
+        assert!(prose.contains(&format!("This project requirement needs an edit. fixture/root requires twig/twig 2.16.1 [{manifest}].")), "{prose}");
     }
     let check = "This report contains no project verification for these changes.";
     assert_eq!(recommendations.matches(check).count(), 2, "{text}");
@@ -458,7 +461,7 @@ fn audit_composer_advisory_keeps_legacy_report_version_boundary() {
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(output.stdout, [] as [u8; 0]);
     assert!(stderr(&output).contains("returned report schema version 2"));
-    assert!(stderr(&output).contains("this Scan requires version 3"));
+    assert!(stderr(&output).contains("this Scan requires version 5"));
 }
 
 #[test]

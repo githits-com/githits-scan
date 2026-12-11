@@ -1,4 +1,4 @@
-//! New evidence travels with the same completed audit through every output path.
+//! Search details retained by historical audit reports across offline output paths.
 use super::audit_remediation::{execute_report, human_report, json_report};
 use super::*;
 use serde_json::{Value, json};
@@ -22,23 +22,12 @@ fn json_output(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).expect("document")
 }
 #[test]
-fn audit_search_binary_one_result_preserves_evidence_through_archive_and_outputs() {
+fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
     let root = repo();
     let archive = root.path().join("analysis.json");
-    let mock = server(&serde_json::to_vec(&input()).expect("report"));
-    let online = run(
-        root.path(),
-        Some(&mock.origin()),
-        &[
-            "--presentation-json",
-            "--save-analysis",
-            archive.to_str().expect("path"),
-        ],
-    );
-    let online = json_output(&online);
+    write_legacy_analysis(&archive, &input());
     let replay = json_output(&offline(&archive, &["--presentation-json"]));
     let facts = json_output(&offline(&archive, &["--json"]));
-    assert_eq!(online["remediation"], replay["remediation"]);
     assert_eq!(replay["audit"], facts);
     let record = &facts["remediation"]["recommendations"][0];
     assert_eq!(record["search_detail_status"], "retained");
@@ -68,14 +57,7 @@ fn audit_search_binary_one_result_preserves_evidence_through_archive_and_outputs
         assert!(stdout(&output).contains("\n      Release metadata for "));
         assert!(!stdout(&output).contains("lookup_failed"));
     }
-    let stored = fs::read_to_string(&archive).expect("saved analysis");
-    assert!(stored.contains("search_details") && stored.contains("lookup_failed"));
-    assert!(!stored.contains("private_unused_id"));
-    assert_eq!(
-        mock.requests().len(),
-        3,
-        "offline paths do not submit another job"
-    );
+    assert!(!facts.to_string().contains("private_unused_id"));
 }
 
 fn unbound_input() -> Value {

@@ -117,7 +117,7 @@ fn audit_blocker_dependency_name_rejects_wrong_types_without_overwriting_output(
             &input,
             &["--json", "--output", path.to_str().expect("path")],
         );
-        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
         assert!(output.stdout.is_empty(), "{:?}", output.stdout);
         assert!(stderr(&output).contains("invalid"), "{}", stderr(&output));
         assert_eq!(

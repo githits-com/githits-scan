@@ -388,7 +388,7 @@ fn audit_project_verification_rejects_malformed_consumed_scope_relationships() {
 }
 
 #[test]
-fn audit_project_verification_survives_saving_a_v3_job_report() {
+fn audit_project_verification_replays_a_v3_analysis() {
     let cases = cases();
     let mut saved = archive(&cases["composer"]);
     let mut rejection = cases["rejection"].clone();
@@ -398,31 +398,20 @@ fn audit_project_verification_survives_saving_a_v3_job_report() {
     r["search_details"] = json!([rejection]);
     let root = repo();
     let path = root.path().join("saved.json");
-    let mock = server(&serde_json::to_vec(&saved["producer_report"]).expect("producer report"));
-    let output = run(
-        root.path(),
-        Some(&mock.origin()),
-        &[
-            "--json",
-            "--quiet",
-            "--save-analysis",
-            path.to_str().expect("archive path"),
-        ],
-    );
+    fs::write(&path, serde_json::to_vec(&saved).expect("archive JSON")).expect("analysis");
+    let output = offline(&path, &["--json"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    let mut stored: Value =
-        serde_json::from_slice(&fs::read(&path).expect("saved analysis")).expect("analysis JSON");
-    assert_eq!(stored["producer_report"]["schema_version"], 3);
-    let stored_record = record(&mut stored);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("compact JSON");
+    assert_eq!(facts["analysis"]["producer_schema_version"], 3);
+    let stored_record = facts.pointer(REC).expect("replayed recommendation");
     assert_eq!(
         stored_record["project_verification"],
         cases["composer"]["project_verification"]
     );
-    assert_eq!(stored_record["search_details"], json!([cases["rejection"]]));
-    let compact: Value = serde_json::from_slice(&output.stdout).expect("live compact JSON");
-    assert_eq!(
-        &json_record(&path, &["--json"]),
-        compact.pointer(REC).expect("live recommendations")
-    );
-    assert_eq!(mock.requests().len(), 3, "replay never submits");
+    let mut expected = cases["rejection"].clone();
+    expected
+        .as_object_mut()
+        .expect("legacy search detail")
+        .remove("finding_refs");
+    assert_eq!(stored_record["search_details"], json!([expected]));
 }

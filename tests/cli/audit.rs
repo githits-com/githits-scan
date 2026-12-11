@@ -3,6 +3,8 @@
 mod audit_added_dependencies;
 #[path = "audit_applicability.rs"]
 mod audit_applicability;
+#[path = "audit_bundled.rs"]
+mod audit_bundled;
 #[path = "audit_cargo_workspace.rs"]
 mod audit_cargo_workspace;
 #[path = "audit_compact_replay.rs"]
@@ -55,7 +57,9 @@ mod audit_saved;
 mod config_policy;
 
 use super::*;
-use crate::support::audit::{acknowledge_default_release_age, clean, findings as fixture};
+use crate::support::audit::{
+    acknowledge_default_release_age, clean, combined, findings as fixture,
+};
 use crate::support::jobs::{accept_response, events_response, snapshot};
 
 const REPORT: &[u8] = include_bytes!("../fixtures/audit/native-findings.json");
@@ -87,6 +91,13 @@ fn offline(file: &Path, extra: &[&str]) -> Output {
         .expect("offline audit")
 }
 
+fn write_legacy_analysis(file: &Path, report: &serde_json::Value) {
+    assert_eq!(report["schema_version"], 3);
+    let envelope = serde_json::json!({"format":"githits-scan-analysis","schema_version":2,
+        "writer_version":"0.1.0","producer_report":report,"selected_manifests":["package.json"]});
+    fs::write(file, serde_json::to_vec(&envelope).expect("archive JSON")).expect("analysis");
+}
+
 // Meaning assertions ignore native hanging wraps; dedicated renderer tests check layout.
 fn prose(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -96,10 +107,12 @@ fn server(bytes: &[u8]) -> ScriptedServer {
     let Ok(mut report) = serde_json::from_slice::<serde_json::Value>(bytes) else {
         return raw_server(bytes);
     };
-    if report["schema_version"] != 3 || report.get("minimum_release_age_days").is_some() {
-        return raw_server(bytes);
+    if report["schema_version"] == 3 && report.get("summary").is_some() {
+        report = combined(report);
     }
-    acknowledge_default_release_age(&mut report);
+    if report["schema_version"] == 5 && report.get("minimum_release_age_days").is_none() {
+        acknowledge_default_release_age(&mut report);
+    }
     raw_server(&serde_json::to_vec(&report).expect("report"))
 }
 
@@ -328,18 +341,18 @@ fn audit_binary_semantic_discrepancy_is_incomplete_without_dumping_raw_evidence(
 
 #[test]
 fn audit_binary_unsupported_reports_fail_without_emitting_or_resubmitting() {
-    for version in [1, 2, 4, 5, u64::MAX] {
+    for version in [1, 2, 3, 4, 6, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"private_field":"opaque"}),
         )
         .expect("JSON");
         for args in [&["--json"][..], &[][..]] {
             let r = repo();
-            let s = server(&bytes);
+            let s = raw_server(&bytes);
             let output = run(r.path(), Some(&s.origin()), args);
             assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
             assert_eq!(output.stdout, [] as [u8; 0]);
-            assert!(stderr(&output).contains("requires version 3"));
+            assert!(stderr(&output).contains("requires version 5"));
             assert!(!stderr(&output).contains("opaque"));
             assert_eq!(s.requests().len(), 3, "no automatic resubmission");
         }
@@ -445,7 +458,7 @@ fn audit_binary_compact_formats_deduplicate_files_and_drop_internal_fields() {
         assert_eq!(output.status.code(), Some(1));
         let text = stdout(&output);
         for noise in [
-            "occurrence",
+            "\"occurrences\"",
             "Input evidence",
             "private-repeat-id",
             "private-extra-value",

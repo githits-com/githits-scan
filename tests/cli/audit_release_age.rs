@@ -19,7 +19,7 @@ fn audit_release_age_submits_default_and_override_and_omits_disabled() {
         if let Some(value) = configured {
             write_config(r.path(), value);
         }
-        let mut report = clean();
+        let mut report = combined(clean());
         if let Some(value) = expected {
             report["minimum_release_age_days"] = value.into();
         }
@@ -60,7 +60,7 @@ fn audit_release_age_unconfirmed_result_writes_no_archive() {
     for confirmed in [None, Some(0), Some(2)] {
         let r = repo();
         let archive = r.path().join("audit.json");
-        let mut report = clean();
+        let mut report = combined(clean());
         if let Some(days) = confirmed {
             report["minimum_release_age_days"] = days.into();
         }
@@ -85,7 +85,7 @@ fn audit_release_age_unconfirmed_result_writes_no_archive() {
 fn audit_release_age_outdated_guidance_keeps_release_and_scope_in_replay() {
     let r = repo();
     let archive = r.path().join("audit.json");
-    let mut report = fixture();
+    let mut report = combined(fixture());
     report["minimum_release_age_days"] = 3.into();
     let outdated = &mut report["findings"]["outdated"][0];
     outdated["paths"] = json!(["package-lock.json", "web/package-lock.json"]);

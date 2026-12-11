@@ -7,6 +7,7 @@ use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, R
 use crate::coverage::Attention;
 use crate::style::Palette;
 
+mod bundled;
 mod composer_advisory;
 mod composer_platform;
 pub(super) mod lifecycle;
@@ -79,6 +80,9 @@ pub(super) fn write(
     if !lead_with_guidance {
         remediation::write(view, details, out, palette)?;
     }
+    if let Some(bundled) = &view.bundled {
+        bundled::write(bundled, details, out, palette)?;
+    }
     native::mismatches(view, out, palette)?;
     lifecycle::write(view, details, out, palette)?;
     if details {
@@ -140,6 +144,10 @@ fn has_package_warnings(view: &View) -> bool {
 fn has_details(view: &View) -> bool {
     !view.manifests.is_empty()
         || !view.vulnerabilities.is_empty()
+        || view
+            .bundled
+            .as_ref()
+            .is_some_and(|bundle| !bundle.groups.is_empty() || bundle.coverage_incomplete)
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || has_package_warnings(view)
@@ -198,11 +206,24 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || !view.manifest_lock_mismatches.is_empty();
+    let has_bundled_matches = view
+        .bundled
+        .as_ref()
+        .is_some_and(|bundle| bundle.has_unignored_match);
+    let has_ignored = view.vulnerabilities.iter().any(|finding| finding.ignored)
+        || view.bundled.as_ref().is_some_and(|bundle| {
+            bundle
+                .groups
+                .iter()
+                .any(|g| !g.ignored_advisories.is_empty())
+        });
     let headline = if has_findings {
         "Audit findings"
+    } else if has_bundled_matches {
+        "Audit needs attention for bundled advisories"
     } else if view.actionable_incomplete {
         "Audit results"
-    } else if view.vulnerabilities.iter().any(|finding| finding.ignored) {
+    } else if has_ignored {
         "No unignored audit findings in available evidence"
     } else {
         "No audit findings in available evidence"
@@ -256,12 +277,16 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
                 noun(ignored, "vulnerability", "vulnerabilities")
             )?;
         }
-        if s.vulnerabilities == 0 && (has_findings || view.actionable_incomplete) {
-            writeln!(
-                out,
-                "No vulnerabilities were reported in the available evidence."
-            )?;
-        }
+    }
+    if view.summary.vulnerabilities == 0
+        && (has_findings || view.actionable_incomplete || has_bundled_matches)
+    {
+        let message = if view.bundled.is_some() {
+            "No confirmed package vulnerabilities were reported."
+        } else {
+            "No vulnerabilities were reported in the available evidence."
+        };
+        writeln!(out, "{message}")?;
     }
     Ok(())
 }

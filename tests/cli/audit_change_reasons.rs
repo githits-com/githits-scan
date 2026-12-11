@@ -354,7 +354,7 @@ fn audit_change_reason_malformed_known_evidence_preserves_output_file() {
             &input,
             &["--json", "--output", path.to_str().expect("path")],
         );
-        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
         assert!(output.stdout.is_empty(), "{:?}", output.stdout);
         assert_eq!(fs::read_to_string(&path).expect("output"), "keep existing");
     }

@@ -54,7 +54,7 @@ fn audit_report_binary_names_selected_manifests_and_useful_origins_without_a_dum
         "native_id",
         "generated_at",
         "notices",
-        "occurrences",
+        "\"occurrences\"",
         "inputs",
         "unverified",
     ] {

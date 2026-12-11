@@ -37,17 +37,23 @@ pub(crate) struct Data {
         skip_serializing_if = "Option::is_none"
     )]
     pub remediation: Option<super::remediation::Remediation>,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bundled: Option<super::bundled::Bundled>,
 }
 
 impl Data {
     /// Enforce the version-specific required evidence without defaulting missing checks.
-    pub(super) fn valid_layout(&self, compact: bool) -> bool {
-        self.lifecycle.is_some() != compact
-            && self.summary.lifecycle.is_some() != compact
-            && self.summary.retained_lifecycle_warnings.is_some() != compact
-            && self.summary.deprecated.is_some() == compact
-            && self.findings.deprecated.is_some() == compact
-            && self.coverage.deprecation.is_some() == compact
+    pub(super) fn valid_layout(&self, native: bool, compact: bool) -> bool {
+        self.lifecycle.is_some() == native
+            && self.summary.lifecycle.is_some() == native
+            && self.summary.retained_lifecycle_warnings.is_some() == native
+            && self.summary.deprecated.is_some() != native
+            && self.findings.deprecated.is_some() != native
+            && self.coverage.deprecation.is_some() != native
             && (!compact || self.remediation.is_some())
             && self
                 .remediation

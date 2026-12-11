@@ -1,0 +1,237 @@
+//! Conditional archive matches and check limits in the full audit report.
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::io::{self, Write};
+
+use crate::api::audit::bundled::Gap;
+use crate::style::Palette;
+
+use super::super::view::{Bundled, BundledMatch};
+use super::{list, noun, remediation::line, safe};
+
+pub(in crate::commands::audit) fn write(
+    bundled: &Bundled,
+    details: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    if !bundled.groups.is_empty() {
+        writeln!(
+            out,
+            "\n{}",
+            palette.bold("Potentially applicable advisories for bundled components")
+        )?;
+        writeln!(
+            out,
+            "  These advisories apply only if you install the identified archive."
+        )?;
+        for group in &bundled.groups {
+            match_line(group, details, out)?;
+        }
+        if details {
+            writeln!(out, "  Look up an advisory with `githits vulns <ID>`.")?;
+        }
+    }
+    coverage(bundled, details, out, palette)
+}
+
+fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let g = &group.facts;
+    let count = (group.unignored + group.ignored_advisories.len()) as u64;
+    let mut row = format!(
+        "{} ships {} {} ({}) — {count} {} [{}]",
+        safe(&g.coordinate.to_string()),
+        safe(&g.component),
+        safe(&g.component_version),
+        platform(&g.platform),
+        noun(count, "advisory", "advisories"),
+        archive_name(&g.artifact_path)
+    );
+    if !group.ignored_advisories.is_empty() {
+        let _ = write!(row, " ({} ignored)", group.ignored_advisories.len());
+    }
+    if group.attribution_unverified {
+        row.push_str(" (archive binding or advisory count unverified)");
+    }
+    line(&row, "  ", out)?;
+    if details {
+        match_details(group, out)?;
+    }
+    Ok(())
+}
+
+fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
+    let g = &group.facts;
+    writeln!(out, "    Archive: {}", safe(&g.artifact_path))?;
+    writeln!(out, "    Archive digest: {}", safe(&g.artifact_digest))?;
+    for path in &g.member_paths {
+        writeln!(out, "    Archive member: {}", safe(path))?;
+    }
+    for input in g.inputs.iter().flatten() {
+        write!(out, "    Lockfile: {}", safe(&input.path))?;
+        if !input.libc.is_empty() {
+            write!(out, " (libc: {})", list(&input.libc))?;
+        }
+        writeln!(out)?;
+    }
+    for id in g.component_observation_ids.iter().flatten() {
+        writeln!(out, "    Submitted component observation: {}", safe(id))?;
+    }
+    for id in &g.advisory_ids {
+        write!(out, "    Advisory: {}", safe(id))?;
+        if let Ok(index) = group
+            .ignored_advisories
+            .binary_search_by(|ignore| ignore.id.cmp(id))
+        {
+            let ignore = &group.ignored_advisories[index];
+            write!(out, " (ignored: {})", safe(&ignore.reason))?;
+        }
+        writeln!(out)?;
+    }
+    Ok(())
+}
+
+fn coverage(
+    bundle: &Bundled,
+    details: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    let coverage = &bundle.coverage;
+    let no_matches = bundle.groups.is_empty();
+    if !bundle.coverage_incomplete
+        && !(details && (no_matches || !coverage.checked_artifacts.is_empty()))
+    {
+        return Ok(());
+    }
+    writeln!(out, "\n{}", palette.bold("Bundled component checks"))?;
+    if details && no_matches {
+        let statement = if coverage
+            .checked_artifacts
+            .iter()
+            .any(|a| a.status == "checked")
+        {
+            "No bundled advisory matches were reported for the checked archives."
+        } else {
+            "The service reported no completed archive checks."
+        };
+        writeln!(out, "  {statement}")?;
+    }
+    if !details {
+        let unsupported = coverage
+            .checked_artifacts
+            .iter()
+            .filter(|a| a.status == "unsupported")
+            .count() as u64;
+        if unsupported != 0 {
+            writeln!(
+                out,
+                "  The service does not support checking {unsupported} {} in this report.",
+                noun(unsupported, "archive", "archives")
+            )?;
+        }
+    }
+    if !coverage.unchecked_formats.is_empty() {
+        writeln!(
+            out,
+            "  Some lockfile formats did not provide enough evidence to verify which archives were selected."
+        )?;
+    }
+    let described: BTreeSet<_> = coverage
+        .gaps
+        .iter()
+        .filter_map(|gap| {
+            Some((
+                &gap.coordinate,
+                gap.platform.as_deref()?,
+                gap.artifact_path.as_deref()?,
+                gap.artifact_digest.as_deref()?,
+            ))
+        })
+        .collect();
+    for artifact in &coverage.checked_artifacts {
+        let archive = (
+            &artifact.coordinate,
+            artifact.platform.as_str(),
+            artifact.artifact_path.as_str(),
+            artifact.artifact_digest.as_str(),
+        );
+        let explanation = match artifact.status.as_str() {
+            "checked" if details => "The archive was inspected.",
+            "partial" if described.contains(&archive) => continue,
+            "partial" => {
+                "The service reported an unfinished archive check without explaining what remained unchecked."
+            }
+            "unsupported" if details => "The service does not support checking this archive.",
+            "checked" | "unsupported" => continue,
+            _ => "Scan could not confirm what the service checked for this archive.",
+        };
+        let row = format!(
+            "{} ({}, {}): {explanation}",
+            safe(&artifact.coordinate.to_string()),
+            platform(&artifact.platform),
+            archive_name(&artifact.artifact_path)
+        );
+        line(&row, "  ", out)?;
+        if details {
+            writeln!(out, "    Archive: {}", safe(&artifact.artifact_path))?;
+            writeln!(
+                out,
+                "    Archive digest: {}",
+                safe(&artifact.artifact_digest)
+            )?;
+        }
+    }
+    for gap in &coverage.gaps {
+        gap_line(gap, details, out)?;
+    }
+    Ok(())
+}
+
+fn gap_line(gap: &Gap, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let mut row = safe(&gap.coordinate.to_string());
+    if let Some(value) = &gap.platform {
+        let _ = write!(row, " ({})", platform(value));
+    }
+    if let Some(path) = &gap.artifact_path {
+        let _ = write!(row, " [{}]", archive_name(path));
+    }
+    let message = if gap.message.trim().is_empty() {
+        "The service could not complete a bundled component check and supplied no explanation."
+            .into()
+    } else {
+        safe(&gap.message)
+    };
+    line(&format!("{row} — {message}"), "  ", out)?;
+    if details {
+        if let Some(path) = &gap.artifact_path {
+            writeln!(out, "    Archive: {}", safe(path))?;
+        }
+        if let Some(digest) = &gap.artifact_digest {
+            writeln!(out, "    Archive digest: {}", safe(digest))?;
+        }
+    }
+    if !gap.next_step.trim().is_empty() {
+        line(&safe(&gap.next_step), "    ", out)?;
+    }
+    if let Some(retry) = &gap.retry_at {
+        writeln!(
+            out,
+            "    The service supplied a retry time of {}.",
+            safe(retry)
+        )?;
+    }
+    Ok(())
+}
+
+fn archive_name(path: &str) -> String {
+    safe(path.rsplit('/').next().unwrap_or(path))
+}
+
+fn platform(value: &str) -> String {
+    match value {
+        "linux-x64" => "Linux x64".into(),
+        "any" => "universal".into(),
+        _ => safe(value),
+    }
+}
