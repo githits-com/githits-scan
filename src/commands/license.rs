@@ -692,6 +692,9 @@ fn write_policy_evidence(
         &denial.rejected_ids.join(", "),
         false,
     )?;
+    if let Some(explanation) = &denial.explanation {
+        shortened |= display::field(out, "  License evidence: ", explanation, true)?;
+    }
     for reference in &evidence.references {
         shortened |= display::field(out, "  Evidence location: ", &reference.label, false)?;
         if let Some(url) = &reference.url {

@@ -53,6 +53,88 @@ fn policy_evidence_bom(evidence: &serde_json::Value) -> serde_json::Value {
 }
 
 #[test]
+fn license_check_offline_keeps_scoped_terms_separate_from_release_expressions() {
+    use serde_json::json;
+
+    let root = "https://example.invalid/blob/0123456789abcdef0123456789abcdef01234567";
+    let evidence = json!({
+        "basis": "repository_source_detection",
+        "terms": ["GPL-3.0-only", "Apache-2.0"],
+        "references": [
+            {"label":"LICENSE (GPL-3.0-only)", "url":format!("{root}/LICENSE")},
+            {"label":"src/main.c (Apache-2.0)", "url":format!("{root}/src/main.c")},
+        ],
+    });
+    let explanation = "The primary file reports GPL-3.0-only and source headers declare Apache-2.0. Their relationship across this release remains open.";
+    let mut bom = policy_evidence_bom(&evidence);
+    let component = &mut bom["components"][0];
+    component["purl"] = json!("pkg:npm/example@1.0.0");
+    component["properties"]
+        .as_array_mut()
+        .expect("properties")
+        .push(json!({
+            "name":"githits:license_information",
+            "value":json!({"identified_expression":null, "explanation":explanation}).to_string()
+        }));
+
+    let both = "version = 1\n[licenses]\nallow = ['GPL-3.0-only', 'Apache-2.0']";
+    let output = evaluate(&bom, both, &["--json"]);
+    assert_eq!(output.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(report["components"], 1);
+    assert_eq!(report["violations"], json!([]));
+    assert_eq!(report["exceptions_applied"], json!([]));
+
+    for (allowed, rejected) in [
+        ("Apache-2.0", "GPL-3.0-only"),
+        ("GPL-3.0-only", "Apache-2.0"),
+    ] {
+        let policy = format!("version = 1\n[licenses]\nallow = ['{allowed}']");
+        let output = evaluate(&bom, &policy, &["--json"]);
+        assert_eq!(output.status.code(), Some(1));
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+        let finding = &report["violations"][0];
+        assert_eq!(finding["reason"], "not_allowed");
+        assert_eq!(finding.get("expression"), Some(&serde_json::Value::Null));
+        let mut expected = evidence.clone();
+        expected["rejected_ids"] = json!([rejected]);
+        expected["explanation"] = json!(explanation);
+        assert_eq!(finding["license_policy_evidence"], expected);
+
+        let output = evaluate(&bom, &policy, &[]);
+        assert_eq!(output.status.code(), Some(1));
+        let text = stdout(&output)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            text.contains(&format!("Rejected SPDX IDs: {rejected}")),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("License evidence: {explanation}")),
+            "{text}"
+        );
+        for reference in evidence["references"].as_array().expect("references") {
+            let label = reference["label"].as_str().expect("label");
+            let url = reference["url"].as_str().expect("url");
+            assert!(
+                text.contains(&format!("Evidence location: {label} Source URL: {url}")),
+                "{text}"
+            );
+        }
+        for internal in [
+            " AND ",
+            "repository_source_detection",
+            "identified_expression",
+            "rejected_ids",
+        ] {
+            assert!(!text.contains(internal), "{text}");
+        }
+    }
+}
+
+#[test]
 fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems() {
     use serde_json::json;
 
@@ -101,7 +183,7 @@ fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems
     denial["rejected_ids"] = json!(["BSD-3-Clause"]);
     for violation in violations {
         assert_eq!(violation["reason"], "not_allowed");
-        assert_eq!(violation["expression"], "Apache-2.0 AND BSD-3-Clause");
+        assert_eq!(violation.get("expression"), Some(&serde_json::Value::Null));
         assert_eq!(violation["license_policy_evidence"], denial);
     }
 
@@ -155,7 +237,7 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
             "name": "example",
             "version": "v1.0.0",
             "purl": "pkg:golang/example.invalid/module@v1.0.0",
-            "expression": "Apache-2.0 AND BSD-3-Clause",
+            "expression": null,
             "reason": "not_allowed",
             "license_policy_evidence": denial,
         }])

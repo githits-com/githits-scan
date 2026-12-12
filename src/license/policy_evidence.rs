@@ -9,6 +9,7 @@ use super::{Policy, property_values};
 
 // Matches the producer limit on the encoded property value.
 const MAX_PROPERTY_BYTES: usize = 64 * 1024;
+const MAX_TEXT_BYTES: usize = 4096;
 const MAX_BASIS_BYTES: usize = 64;
 const MAX_REFERENCES: usize = 64;
 const MAX_LABEL_BYTES: usize = 2048;
@@ -65,6 +66,9 @@ pub struct PolicyEvidenceDenial {
     pub evidence: PolicyEvidence,
     /// The subset of reported IDs that the allowlist did not accept.
     pub rejected_ids: Vec<String>,
+    /// The producer's explanation of how the reported terms apply, when supplied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explanation: Option<String>,
 }
 
 // Err means there is no usable extension. Ok(None) means every term was allowed.
@@ -88,14 +92,35 @@ pub(super) fn evaluate(
             rejected_ids.push(term.clone());
         }
     }
-    Ok((!rejected_ids.is_empty()).then_some(PolicyEvidenceDenial {
+    Ok((!rejected_ids.is_empty()).then(|| PolicyEvidenceDenial {
         evidence,
         rejected_ids,
+        explanation: explanation(component),
     }))
 }
 
 fn read(component: &Value) -> Option<PolicyEvidence> {
-    let mut properties = property_values(component, "githits:license_policy_evidence");
+    let evidence: PolicyEvidence = object_property(component, "githits:license_policy_evidence")?;
+    (evidence.terms.len() >= 2
+        && valid_basis(&evidence.basis)
+        && (1..=MAX_REFERENCES).contains(&evidence.references.len())
+        && evidence.references.iter().all(EvidenceReference::is_valid))
+    .then_some(evidence)
+}
+
+fn explanation(component: &Value) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Information {
+        explanation: String,
+    }
+
+    let info: Information = object_property(component, "githits:license_information")?;
+    (info.explanation.len() <= MAX_TEXT_BYTES && !info.explanation.trim().is_empty())
+        .then_some(info.explanation)
+}
+
+fn object_property<T: serde::de::DeserializeOwned>(component: &Value, name: &str) -> Option<T> {
+    let mut properties = property_values(component, name);
     let text = properties.next().flatten()?;
     // Serde also accepts positional arrays for structs; this property requires an object.
     if properties.next().is_some()
@@ -104,12 +129,7 @@ fn read(component: &Value) -> Option<PolicyEvidence> {
     {
         return None;
     }
-    let evidence: PolicyEvidence = serde_json::from_str(text).ok()?;
-    (evidence.terms.len() >= 2
-        && valid_basis(&evidence.basis)
-        && (1..=MAX_REFERENCES).contains(&evidence.references.len())
-        && evidence.references.iter().all(EvidenceReference::is_valid))
-    .then_some(evidence)
+    serde_json::from_str(text).ok()
 }
 
 impl EvidenceReference {

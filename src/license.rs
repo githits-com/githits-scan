@@ -198,8 +198,8 @@ pub struct Violation {
     pub purl: Option<String>,
     /// Recorded Git source, when safe and unambiguous; never license evidence.
     pub source: Option<GitSource>,
-    /// The original single license choice, a derived conjunction of multiple
-    /// choices or reported terms, or `None` without usable evidence.
+    /// The standard license choice or conjunction of multiple standard choices.
+    /// Qualified policy terms alone do not establish a release expression.
     pub expression: Option<String>,
     /// Reported terms, their source locations and the IDs the policy rejected.
     pub license_policy_evidence: Option<PolicyEvidenceDenial>,
@@ -343,11 +343,7 @@ fn check_component(
     }
     let (reason, expression, license_policy_evidence) = match failure {
         Failure::Standard(reason) => (reason, evidence(component), None),
-        Failure::PolicyEvidence(denial) => (
-            Reason::NotAllowed,
-            Some(denial.evidence.terms.join(" AND ")),
-            Some(denial),
-        ),
+        Failure::PolicyEvidence(denial) => (Reason::NotAllowed, None, Some(denial)),
     };
     report.violations.push(Violation {
         bom_ref: string(component, "bom-ref").unwrap_or_default().to_owned(),

@@ -82,9 +82,9 @@ When a component has no standard license choices, Scan checks for a single
 `githits:license_policy_evidence` property on that component. Scan uses the same
 property shape and allowlist matcher for every ecosystem that supplies this
 evidence. The service owns qualification of the exact release and its evidence.
-For eligible Go releases, it supplies the terms the provider recognized in the
-complete primary license file, which can include partial recognition. Scan
-applies policy to the reported term set as a whole. Standard CycloneDX license
+Terms may come from one primary file or from distinct files with different
+declarations. Scan checks every supplied term without inferring how the terms
+apply across the release. Standard CycloneDX license
 choices carry declarations and conclusions and take precedence whenever present.
 
 The property value is a JSON object encoded as a string, bounded to 64 KiB.
@@ -109,8 +109,17 @@ If the policy excludes any reported ID, Scan reports `not_allowed` and applies
 the existing exception rules. Human output lists the terms and rejected IDs,
 and displays each source label and available link. Schema-1 JSON preserves the
 basis, terms in document order, rejected IDs and full references under
-`license_policy_evidence`. The `expression` field joins the whole reported set
-with ` AND ` for existing report consumers. It describes the policy evaluation.
+`license_policy_evidence`. A rejection based on these terms always has a null
+`expression`. Requiring every ID to pass the allowlist does not establish an
+SPDX conjunction. Use `rejected_ids` to identify what failed and retain the
+references together, since one location can support several terms.
+
+For these rejections Scan also displays the service's explanation and includes
+it as `license_policy_evidence.explanation` when available. Scan reads it from
+a single `githits:license_information` JSON object encoded as a string of at
+most 64 KiB. Missing, malformed or repeated information, or a blank explanation
+or one over 4,096 UTF-8 bytes, leaves the explanation absent. This display
+context never changes the policy result.
 
 ### Exceptions
 

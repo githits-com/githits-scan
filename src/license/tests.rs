@@ -986,10 +986,7 @@ fn provider_detection_matches_all_terms_and_existing_exceptions() {
         assert_eq!(report.violations.len(), 1);
         let violation = &report.violations[0];
         assert_eq!(violation.reason, Reason::NotAllowed);
-        assert_eq!(
-            violation.expression.as_deref(),
-            Some("Apache-2.0 AND BSD-3-Clause")
-        );
+        assert_eq!(violation.expression, None);
         let evidence = violation
             .license_policy_evidence
             .as_ref()
@@ -1019,6 +1016,35 @@ fn provider_detection_matches_all_terms_and_existing_exceptions() {
 }
 
 #[test]
+fn policy_evidence_explanation_is_optional_bounded_and_unambiguous() {
+    use serde_json::json;
+
+    let information = |value: Value| json!({"name":"githits:license_information","value":value});
+    let property = |text: &str| information(json!({"explanation":text}).to_string().into());
+    let limit = "x".repeat(4096);
+    for (properties, expected) in [
+        (vec![property(&limit)], Some(limit.as_str())),
+        (vec![property(&"x".repeat(4097))], None),
+        (vec![property("  ")], None),
+        (vec![information(json!("invalid"))], None),
+        (vec![property("one"), information(Value::Null)], None),
+    ] {
+        let mut component = detection_component(&provider_detection().to_string().into());
+        component["properties"]
+            .as_array_mut()
+            .expect("properties")
+            .extend(properties);
+        let report = check_detection(&component, &policy(&["Apache-2.0"], &[]));
+        let denial = report.violations[0]
+            .license_policy_evidence
+            .as_ref()
+            .expect("denial");
+        assert_eq!(denial.rejected_ids, ["BSD-3-Clause"]);
+        assert_eq!(denial.explanation.as_deref(), expected);
+    }
+}
+
+#[test]
 fn provider_detection_preserves_term_order_and_a_commit_query_link() {
     use serde_json::json;
     let mut evidence = provider_detection();
@@ -1031,10 +1057,7 @@ fn provider_detection_preserves_term_order_and_a_commit_query_link() {
     let report = check_detection(&component, &policy(&[], &[]));
     let violation = &report.violations[0];
     assert_eq!(violation.reason, Reason::NotAllowed);
-    assert_eq!(
-        violation.expression.as_deref(),
-        Some("BSD-3-Clause AND GPL-2.0-or-later AND Apache-2.0")
-    );
+    assert_eq!(violation.expression, None);
     evidence["rejected_ids"] = evidence["terms"].clone();
     let denial = violation
         .license_policy_evidence

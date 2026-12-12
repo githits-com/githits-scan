@@ -45,7 +45,10 @@ come from the catalog. Arrays retain discovery's deterministic path order.
   (`no_license`, `non_spdx_name`, `unparsable_expression`, `not_allowed`).
   A denial based on qualified terms includes `license_policy_evidence` with a
   descriptive `basis`, `terms`, `rejected_ids` and `references: [{label, url?}]`.
-  `expression` joins all reported terms with ` AND ` to describe the allowlist check.
+  Optional `explanation` in that object describes the service's assessment.
+  For these denials `expression` is null. Consumers that previously read a
+  generated conjunction should use `terms` and `rejected_ids` instead.
+  Standard license choices retain their existing expression semantics.
 - `exceptions_applied`: `{purl, reason, components: [package label]}` or
   `{name, git, rev?, reason, components: [package label]}`. These are exceptions,
   never fabricated license declarations.
