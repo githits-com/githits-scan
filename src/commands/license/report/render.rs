@@ -146,7 +146,11 @@ fn write_row(
     if details {
         writeln!(out, "{}  {}", id.text.value, licenses.value)?;
     } else {
-        writeln!(out, "{:<width$}  {}", id.text.value, licenses.value)?;
+        let note = match component {
+            Row::Compact(c) => compact_evidence::license_note(c),
+            Row::Legacy(_) => "",
+        };
+        writeln!(out, "{:<width$}  {}{note}", id.text.value, licenses.value)?;
     }
     display::continuation(out, &id)?;
     if details {

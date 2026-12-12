@@ -27,6 +27,19 @@ fn code(out: &mut dyn Write, label: &str, value: Option<&str>, routine: &[&str])
     Ok(())
 }
 
+pub(super) fn license_note(c: &compact::Component) -> &'static str {
+    let Some(e) = &c.license_evidence else {
+        return "";
+    };
+    if e.origin_scope.as_deref() == Some("conan_recipe")
+        && e.applicability_reason.as_deref() == Some("source_files_not_assessed")
+    {
+        " (Conan recipe, source files not checked)"
+    } else {
+        ""
+    }
+}
+
 pub(super) fn component(c: &compact::Component, out: &mut dyn Write) -> io::Result<()> {
     for (label, value, routine) in [
         ("metadata", c.metadata_status.as_deref(), &["available"][..]),
@@ -57,6 +70,7 @@ pub(super) fn component(c: &compact::Component, out: &mut dyn Write) -> io::Resu
             &[
                 "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
                 "LOCKED_PACKAGE_SOURCE_KIND_LOCAL",
+                "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
             ][..],
         ),
         (
@@ -431,6 +445,7 @@ fn agreement_details(a: &compact::Agreement, out: &mut dyn Write) -> io::Result<
 
 fn outcome(value: &str) -> &'static str {
     match value {
+        "unrecognized" => "the service could not interpret the supplied value",
         "ambiguous" => "ambiguous",
         "absent" => "absent",
         _ => display::evidence_code(value),

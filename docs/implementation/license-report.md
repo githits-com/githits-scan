@@ -146,6 +146,9 @@ versions remain explicit; this is text compression, not license equivalence or
 an agreement/compliance decision. Normal controlling release metadata may be
 omitted only when its text is repeated and no interpretation issue remains.
 Known status, reason and issue codes use plain-language descriptions and labelled source positions. Newly recognized codes and supplied issue identifiers can improve older reports’ human details too; their original JSON is unchanged. Unfamiliar codes are labelled unrecognized evidence retained in JSON; JSON preserves original codes and offsets. Empty fields are omitted and child evidence is indented under its owner.
+When a Conan recipe provides a license and the service did not check source
+files, compact output qualifies the declaration. Details retain the recipe link
+and explain identifiers the service could not interpret.
 Reported licenses and source detections stay separate. Source module/version,
 file detections, direct observation URL and latest check state remain under the
 source owner, without provider/method bookkeeping or inferred versions.

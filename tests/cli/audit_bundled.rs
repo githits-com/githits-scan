@@ -199,13 +199,19 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
             .contains("No bundled advisory matches were reported for the checked archives")
     );
     report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "unsupported".into();
-    report["bundled"]["coverage"]["unchecked_formats"] = json!(["future-lockfile-format"]);
+    report["bundled"]["coverage"]["unchecked_formats"] = json!([
+        "LOCKFILE_FORMAT_DENO",
+        "LOCKFILE_FORMAT_YARN_BERRY",
+        "future-lockfile-format"
+    ]);
     let ignored_limit = document(&show(&report, &["--json"]), 0);
     assert_eq!(ignored_limit["incomplete"], true);
     assert_eq!(ignored_limit["actionable_incomplete"], false);
     let compact = stdout(&show(&report, &["--quiet"]));
     assert!(compact.contains("The service does not support checking 1 archive in this report"));
     assert!(!compact.contains("build-fixture-linux-x64-2.0.0.tgz"));
+    assert!(prose(&compact).contains("Deno, Yarn Berry, an unrecognized lockfile format"));
+    assert!(!compact.contains("LOCKFILE_FORMAT") && !compact.contains("future-lockfile-format"));
     let details = prose(&stdout(&show(&report, &["--quiet", "--details"])));
     assert!(details.contains(
         "build-fixture-linux-x64-2.0.0.tgz): The service does not support checking this archive"
@@ -262,6 +268,48 @@ fn audit_combined_groups_stops_with_the_same_finding_scope() {
             .matches("Upgrade search for npm:demo@1.0.0.")
             .count(),
         1
+    );
+}
+
+#[test]
+fn audit_bundled_gradle_identifies_the_api_upload_once_for_matching_gaps() {
+    let mut report = bundle_only();
+    let bundle = &mut report["bundled"];
+    bundle["groups"] = json!([]);
+    bundle["coverage"]["checked_artifacts"] = json!([]);
+    let gap = json!({
+        "coordinate":{"registry":"maven","name":"junit:junit","version":"4.12"},
+        "check":"shipped_components","reason":"gradle_jar_checksum_unrecorded",
+        "message":"The Gradle inputs do not identify one checksum for the selected default JAR.",
+        "next_step":"Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+        "retry_at":null
+    });
+    let mut second = gap.clone();
+    second["coordinate"]["name"] = "example:other".into();
+    bundle["coverage"]["gaps"] = json!([gap, second]);
+    for flags in [&["--quiet"][..], &["--quiet", "--details"][..]] {
+        let output = show(&report, flags);
+        assert_eq!(output.status.code(), Some(1));
+        let text = prose(&stdout(&output));
+        assert_eq!(
+            text.matches("verification-metadata.xml").count(),
+            1,
+            "{text}"
+        );
+        for expected in [
+            "junit:junit",
+            "example:other",
+            "Audit API",
+            "Scan does not upload",
+            "exact JAR checksum",
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+        assert!(!text.contains("gradle_jar_checksum_unrecorded"));
+    }
+    assert_eq!(
+        document(&show(&report, &["--json"]), 1)["bundled"],
+        report["bundled"]
     );
 }
 
