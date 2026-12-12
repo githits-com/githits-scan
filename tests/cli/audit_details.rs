@@ -51,6 +51,25 @@ fn audit_explains_advisory_source_coverage_gaps() {
     );
 
     let api = server(&serde_json::to_vec(&report).expect("report"));
+    let compact = run(repo().path(), Some(&api.origin()), &["--no-color"]);
+    assert_eq!(compact.status.code(), Some(1));
+    let text = prose(&stdout(&compact));
+    assert!(
+        text.contains("npm:demo@1.0.0") && text.contains("vcpkg:fmt@12.2.1"),
+        "{text}"
+    );
+    assert!(!text.contains("0 of 2 package checks"), "{text}");
+
+    let mut partial = report.clone();
+    partial["unknowns"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("gaps")
+        .pop();
+    let api = server(&serde_json::to_vec(&partial).expect("report"));
+    let compact = run(repo().path(), Some(&api.origin()), &["--no-color"]);
+    assert!(stdout(&compact).contains("0 of 2 package checks"));
+
+    let api = server(&serde_json::to_vec(&report).expect("report"));
     let output = run(repo().path(), Some(&api.origin()), &["--json"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let document: serde_json::Value = serde_json::from_slice(&output.stdout).expect("audit JSON");

@@ -447,10 +447,23 @@ fn coverage_issue(check: &str, checked: u64, total: u64, incomplete: bool, group
     if !incomplete {
         return;
     }
+    // A package-specific explanation is more useful in the summary than a second
+    // line counting the same incomplete checks. Keep totals in details and JSON.
+    let details_only = check == "vulnerabilities"
+        && total.checked_sub(checked)
+            == Some(
+                groups
+                    .values()
+                    .filter(|issue| issue.check == check && !issue.reason.is_empty())
+                    .flat_map(|issue| &issue.packages)
+                    .collect::<BTreeSet<_>>()
+                    .len() as u64,
+            );
     let reason = format!("the service completed {checked} of {total} package checks");
     add_issue(
         groups,
         Issue {
+            details_only,
             check: check.into(),
             status: "incomplete".into(),
             reason,
