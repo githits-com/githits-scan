@@ -1,6 +1,48 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "rebar.lock"
+          ],
+          "packages": [
+            "hex:certifi@2.9.0",
+            "hex:metrics@1.0.1",
+            "hex:mimerl@1.2.0",
+            "hex:parse_trans@3.3.1",
+            "hex:unicode_util_compat@0.7.0"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "rebar.lock"
+          ],
+          "packages": [
+            "hex:idna@6.1.1",
+            "hex:ssl_verify_fun@1.1.6"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 7 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -60,45 +102,6 @@
         {
           "addressed_findings": [
             {
-              "advisory": "EEF-CVE-2026-117666",
-              "files": [
-                "rebar.lock"
-              ],
-              "package": "hex:ssl_verify_fun@1.1.6"
-            }
-          ],
-          "changes": [
-            {
-              "from_version": "1.1.6",
-              "name": "ssl_verify_fun",
-              "paths": [
-                "rebar.lock"
-              ],
-              "registry": "hex",
-              "strategy": "unknown",
-              "target_version": "1.1.8"
-            }
-          ],
-          "checks": {
-            "advisories": "non_affecting",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "not_assessed",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "unchecked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "proposed",
-          "remaining_findings": [],
-          "subject": "hex:ssl_verify_fun@1.1.6"
-        },
-        {
-          "addressed_findings": [
-            {
               "advisory": "EEF-CVE-2026-117678",
               "files": [
                 "rebar.lock"
@@ -134,23 +137,63 @@
           "outcome": "proposed",
           "remaining_findings": [],
           "subject": "hex:idna@6.1.1"
+        },
+        {
+          "addressed_findings": [
+            {
+              "advisory": "GHSA-7gw2-hphm-c5px",
+              "files": [
+                "rebar.lock"
+              ],
+              "package": "hex:ssl_verify_fun@1.1.6"
+            }
+          ],
+          "changes": [
+            {
+              "from_version": "1.1.6",
+              "name": "ssl_verify_fun",
+              "paths": [
+                "rebar.lock"
+              ],
+              "registry": "hex",
+              "strategy": "unknown",
+              "target_version": "1.1.8"
+            }
+          ],
+          "checks": {
+            "advisories": "non_affecting",
+            "availability_source": "catalog",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "not_assessed",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "observed",
+            "requirements": "unchecked",
+            "withdrawal": "unknown"
+          },
+          "outcome": "proposed",
+          "remaining_findings": [],
+          "subject": "hex:ssl_verify_fun@1.1.6"
         }
       ],
       "retained_warnings": [],
       "vulnerabilities": [
-        {
-          "advisory": "EEF-CVE-2026-117666",
-          "files": [
-            "rebar.lock"
-          ],
-          "package": "hex:ssl_verify_fun@1.1.6"
-        },
         {
           "advisory": "EEF-CVE-2026-117678",
           "files": [
             "rebar.lock"
           ],
           "package": "hex:idna@6.1.1"
+        },
+        {
+          "advisory": "GHSA-7gw2-hphm-c5px",
+          "files": [
+            "rebar.lock"
+          ],
+          "package": "hex:ssl_verify_fun@1.1.6",
+          "severity": "CVSS_V4 9.1"
         }
       ]
     },
@@ -203,6 +246,31 @@
           ],
           "required_files": [],
           "status": "unknown"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "rebar.lock"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "rebar.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
         }
       ],
       "incomplete": true,

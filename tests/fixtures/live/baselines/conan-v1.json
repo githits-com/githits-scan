@@ -52,12 +52,166 @@
   },
   "license_report": {
     "observations": {
-      "links": [],
+      "links": [
+        {
+          "name": "bzip2",
+          "type": "license",
+          "url": "https://github.com/conan-io/conan-center-index/blob/5ec4c4b4effc74ebcaca12a485ce756a0337c577/recipes/bzip2/all/conanfile.py"
+        },
+        {
+          "name": "libbacktrace",
+          "type": "license",
+          "url": "https://github.com/conan-io/conan-center-index/blob/317144aaa7f6b2148729a9ad4d6e8ad38817082b/recipes/libbacktrace/all/conanfile.py"
+        },
+        {
+          "name": "tinyxml2",
+          "type": "license",
+          "url": "https://github.com/conan-io/conan-center-index/blob/645a62653221607dcb68165aa226488f0e8352ad/recipes/tinyxml2/all/conanfile.py"
+        },
+        {
+          "name": "zlib",
+          "type": "license",
+          "url": "https://github.com/conan-io/conan-center-index/blob/9cec7d9533c9bfc59f708da767fdceefd483017c/recipes/zlib/all/conanfile.py"
+        }
+      ],
       "resolved": []
     },
     "stable": {
       "completeness": "recorded_lockfile_inventory",
       "components": [
+        {
+          "license_evidence": {
+            "applicability_reason": "source_files_not_assessed",
+            "artifact_verification": "not_checked",
+            "origin_scope": "conan_recipe",
+            "source": "repository_declared",
+            "status": "expression"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "declared",
+              "expression": "BSD-3-Clause"
+            }
+          ],
+          "lockfile_paths": [
+            "conan.lock"
+          ],
+          "manifest_paths": [],
+          "metadata_reason": "non_registry_source",
+          "metadata_status": "not_eligible",
+          "name": "libbacktrace",
+          "observed_licenses": [],
+          "paths": [
+            "conan.lock"
+          ],
+          "purl": null,
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+          "type": "library",
+          "version": "cci.20210118"
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "source_files_not_assessed",
+            "artifact_verification": "not_checked",
+            "origin_scope": "conan_recipe",
+            "source": "repository_declared",
+            "status": "expression"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "declared",
+              "expression": "Zlib"
+            }
+          ],
+          "lockfile_paths": [
+            "conan.lock"
+          ],
+          "manifest_paths": [],
+          "metadata_reason": "non_registry_source",
+          "metadata_status": "not_eligible",
+          "name": "tinyxml2",
+          "observed_licenses": [],
+          "paths": [
+            "conan.lock"
+          ],
+          "purl": null,
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+          "type": "library",
+          "version": "9.0.0"
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "source_files_not_assessed",
+            "artifact_verification": "not_checked",
+            "origin_scope": "conan_recipe",
+            "source": "repository_declared",
+            "status": "expression"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "declared",
+              "expression": "Zlib"
+            }
+          ],
+          "lockfile_paths": [
+            "conan.lock"
+          ],
+          "manifest_paths": [],
+          "metadata_reason": "non_registry_source",
+          "metadata_status": "not_eligible",
+          "name": "zlib",
+          "observed_licenses": [],
+          "paths": [
+            "conan.lock"
+          ],
+          "purl": null,
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+          "type": "library",
+          "version": "1.2.12"
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "source_files_not_assessed",
+            "artifact_verification": "not_checked",
+            "origin_scope": "conan_recipe",
+            "source": "repository_declared",
+            "status": "unrecognized"
+          },
+          "licenses": [
+            {
+              "license": {
+                "name": "bzip2-1.0.8"
+              }
+            }
+          ],
+          "lockfile_paths": [
+            "conan.lock"
+          ],
+          "manifest_paths": [],
+          "metadata_reason": "non_registry_source",
+          "metadata_status": "not_eligible",
+          "name": "bzip2",
+          "observed_licenses": [],
+          "paths": [
+            "conan.lock"
+          ],
+          "purl": null,
+          "record_kind": "locked_package",
+          "resolution_basis": "lockfile_record",
+          "scope": null,
+          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+          "type": "library",
+          "version": "1.0.8"
+        },
         {
           "licenses": [],
           "lockfile_paths": [
@@ -87,48 +241,6 @@
           "manifest_paths": [],
           "metadata_reason": "non_registry_source",
           "metadata_status": "not_eligible",
-          "name": "bzip2",
-          "observed_licenses": [],
-          "paths": [
-            "conan.lock"
-          ],
-          "purl": null,
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-          "type": "library",
-          "version": "1.0.8"
-        },
-        {
-          "licenses": [],
-          "lockfile_paths": [
-            "conan.lock"
-          ],
-          "manifest_paths": [],
-          "metadata_reason": "non_registry_source",
-          "metadata_status": "not_eligible",
-          "name": "libbacktrace",
-          "observed_licenses": [],
-          "paths": [
-            "conan.lock"
-          ],
-          "purl": null,
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-          "type": "library",
-          "version": "cci.20210118"
-        },
-        {
-          "licenses": [],
-          "lockfile_paths": [
-            "conan.lock"
-          ],
-          "manifest_paths": [],
-          "metadata_reason": "non_registry_source",
-          "metadata_status": "not_eligible",
           "name": "mfast",
           "observed_licenses": [],
           "paths": [
@@ -141,48 +253,6 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
           "type": "library",
           "version": "1.2.2"
-        },
-        {
-          "licenses": [],
-          "lockfile_paths": [
-            "conan.lock"
-          ],
-          "manifest_paths": [],
-          "metadata_reason": "non_registry_source",
-          "metadata_status": "not_eligible",
-          "name": "tinyxml2",
-          "observed_licenses": [],
-          "paths": [
-            "conan.lock"
-          ],
-          "purl": null,
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-          "type": "library",
-          "version": "9.0.0"
-        },
-        {
-          "licenses": [],
-          "lockfile_paths": [
-            "conan.lock"
-          ],
-          "manifest_paths": [],
-          "metadata_reason": "non_registry_source",
-          "metadata_status": "not_eligible",
-          "name": "zlib",
-          "observed_licenses": [],
-          "paths": [
-            "conan.lock"
-          ],
-          "purl": null,
-          "record_kind": "locked_package",
-          "resolution_basis": "lockfile_record",
-          "scope": null,
-          "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-          "type": "library",
-          "version": "1.2.12"
         }
       ],
       "coverage": [

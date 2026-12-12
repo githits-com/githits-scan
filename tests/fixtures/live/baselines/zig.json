@@ -18,7 +18,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "0 of 2 packages checked",
+          "reason": "the service completed 0 of 2 package checks",
           "required_files": [],
           "status": "incomplete"
         }

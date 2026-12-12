@@ -10,14 +10,14 @@
           "files": [
             "pnpm-lock.yaml"
           ],
-          "latest": "7.3.1",
+          "latest": "7.3.3",
           "package": "npm:webpack-cli@4.10.0"
         },
         {
           "files": [
             "pnpm-lock.yaml"
           ],
-          "latest": "8.19.0",
+          "latest": "8.19.2",
           "package": "npm:acorn@8.8.0"
         }
       ],

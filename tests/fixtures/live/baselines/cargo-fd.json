@@ -9,25 +9,11 @@
             "Cargo.lock"
           ],
           "packages": [
-            "crates:crossbeam-deque@0.8.5",
             "crates:crossbeam-utils@0.8.20"
           ],
-          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "reason": "a source provided incomplete information for this check, the service could not verify whether the package release includes the component affected by the upstream advisory",
           "required_files": [],
           "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Cargo.lock"
-          ],
-          "packages": [
-            "crates:crossbeam-epoch@0.9.18"
-          ],
-          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
-          "required_files": [],
-          "status": "affected"
         },
         {
           "actionable": true,
@@ -49,7 +35,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "107 of 113 packages checked",
+          "reason": "the service completed 109 of 113 package checks",
           "required_files": [],
           "status": "incomplete"
         }
@@ -790,7 +776,7 @@
           "files": [
             "Cargo.lock"
           ],
-          "latest": "0.4.45",
+          "latest": "0.4.46",
           "package": "crates:chrono@0.4.38"
         },
         {
@@ -1070,13 +1056,6 @@
           "files": [
             "Cargo.lock"
           ],
-          "latest": "1.13.0",
-          "package": "crates:cc@1.1.13"
-        },
-        {
-          "files": [
-            "Cargo.lock"
-          ],
           "latest": "1.13.2",
           "package": "crates:regex@1.10.6"
         },
@@ -1086,6 +1065,13 @@
           ],
           "latest": "1.14.0",
           "package": "crates:bstr@1.10.0"
+        },
+        {
+          "files": [
+            "Cargo.lock"
+          ],
+          "latest": "1.14.0",
+          "package": "crates:cc@1.1.13"
         },
         {
           "files": [
@@ -1503,15 +1489,6 @@
       },
       "dependencies": 113,
       "gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Cargo.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
         {
           "actionable": true,
           "check": "vulnerabilities",

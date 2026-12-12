@@ -1,6 +1,32 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "one/go.mod",
+            "two/go.mod"
+          ],
+          "packages": [
+            "go:github.com/google/uuid@v1.6.0",
+            "go:github.com/spf13/pflag@v1.0.9"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 2 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "dependencies": 2,
       "duplicates": [],
       "exit": 1,
@@ -21,7 +47,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -48,8 +74,26 @@
           "unknown": false
         }
       },
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "one/go.mod",
+            "two/go.mod"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },
