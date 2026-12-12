@@ -140,6 +140,10 @@ fn audit_cargo_workspace_success_locates_pin_and_checked_lock_addition() {
     );
     let details = prose(&stdout(&replay(&saved, &["--details"])));
     assert!(
+        details.contains("this version conflicts with the recorded requirements"),
+        "{details}"
+    );
+    assert!(
         details.contains("recorded runtime declaration requires accelerator 1"),
         "{details}"
     );

@@ -607,9 +607,17 @@ def audit(document, code, expected):
         )
     else:
         expect(dependencies > 0, "Audit did not account for any dependencies")
+    bundled = typed(document, "bundled", dict, {})
+    groups = rows(bundled, "groups") if "bundled" in document else []
+    unignored_bundle = any(
+        set(strings(group, "advisory_ids")) - {
+            typed(ignore, "id", str) for ignore in rows(group, "ignored_advisories", optional=True)
+        }
+        for group in groups if not group.get("attribution_unverified")
+    )
     has_findings = (
         any(not row.get("ignored") for row in findings) or outdated or native_findings or warnings
-        or duplicates or mismatches
+        or duplicates or mismatches or unignored_bundle
     )
     expect(code == int(bool(has_findings or actionable)), "Audit exit disagrees with the report")
     if "remediation" in expected:
@@ -658,6 +666,8 @@ def audit(document, code, expected):
             "remaining_findings": audit_findings(row, "remaining_findings"),
         } for row in rows(typed(document, "remediation", dict, {}), "recommendations", optional=True)),
     }
+    if "bundled" in document:
+        observations["bundled"] = bundled
     if advisory_details:
         observations["advisory_coverage_gaps"] = advisory_details
     if expected.get("locked"):

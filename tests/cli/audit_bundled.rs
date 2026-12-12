@@ -96,10 +96,13 @@ fn audit_bundled_only_is_conditional_and_details_keep_evidence() {
         "Archive digest: sha512:synthetic-linux",
         "Archive member: package/bin/build-other",
         "Lockfile: package-lock.json (libc: glibc, future-libc)",
-        "Submitted component observation: component-example",
+        "The submitted component identifies this archive.",
     ] {
         assert!(text.contains(expected), "{expected}: {text}");
     }
+    assert!(!text.contains("component-example"));
+    assert!(!text.contains("The archive was inspected."));
+    assert!(prose(&stdout(&compact)).contains("Check which archive your deployment installs"));
     let facts = document(&show(&report, &["--json"]), 1);
     assert_eq!(facts["summary"]["vulnerabilities"], 0);
     assert_eq!(facts["remediation"]["status"], "not_needed");
@@ -271,13 +274,10 @@ fn audit_bundled_terminal_escapes_supplied_paths_and_advisory_ids() {
     let output = show(&report, &["--details", "--quiet", "--no-color"]);
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
-    for escaped in [
-        "archives/fixture\\u{1b}[2J.tgz",
-        "binding\\u{202e}",
-        "BUNDLE-1\\nforged line",
-    ] {
+    for escaped in ["archives/fixture\\u{1b}[2J.tgz", "BUNDLE-1\\nforged line"] {
         assert!(text.contains(escaped), "{escaped}: {text}");
     }
+    assert!(!text.contains("binding\\u{202e}"));
     assert!(!text.contains(['\u{1b}', '\u{202e}']));
 }
 

@@ -107,7 +107,7 @@ fn license_report_v2_replays_compact_details_and_exact_json() {
         "8 reported occurrences",
         "library classification assumed from inventory",
         "recorded lockfiles and manifest resolution",
-        "dependency coverage: catalog-dependency 1.0.0 (inputs: native/vcpkg.json): unknown",
+        "dependency coverage: catalog-dependency 1.0.0 (inputs: native/vcpkg.json): the service could not determine all dependencies",
         "reason: transitive dependencies were not included",
         "notice: Recorded inventory, not an exact installed build; artifacts were not inspected.",
         "manifest: app/package.json",
@@ -197,7 +197,7 @@ fn license_report_v2_explains_recorded_deno_evidence() {
         "the service does not collect JSR registry metadata",
         "the registry has no registered package URL type",
         concat!(
-            "dependency coverage: deno.lock (inputs: deno.lock): unknown\n",
+            "dependency coverage: deno.lock (inputs: deno.lock): the service could not determine all dependencies\n",
             "    reason: The Deno lockfile does not identify which projects use inline imports."
         ),
         "lockfile without an associated manifest",
@@ -206,6 +206,8 @@ fn license_report_v2_explains_recorded_deno_evidence() {
     ] {
         assert!(text.contains(detail), "missing {detail}: {text}");
     }
+    assert!(!text.contains("lock_subject"));
+    assert!(text.contains("kind: lockfile entry"));
     assert!(!text.contains("deno_inline_import_ownership_unavailable"));
     assert!(!text.contains("LOCKED_PACKAGE_SOURCE_KIND_JSR"));
     assert!(!text.contains("generic_software_subject"));
@@ -385,7 +387,7 @@ fn license_report_v2_named_gaps_and_domain_outcomes_keep_their_owners() {
         "outcome: absent",
         "diagnostic: reason: required input was not supplied",
         "diagnostic: unrecognized evidence (retained in JSON)",
-        "dependency coverage: unresolved reference ghost: unknown",
+        "dependency coverage: unidentified component: the service could not determine all dependencies and supplied no reason",
         "license issue: unrecognized issue (retained in JSON)",
     ] {
         assert!(text.contains(expected), "missing {expected}:\n{text}");

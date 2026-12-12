@@ -240,7 +240,7 @@ fn audit_explain_ux_names_isolated_copies_beside_copies_with_requesters() {
     );
     assert!(
         intro.contains(&format!(
-            "{}: No immediate request in recorded ancestry.",
+            "{}: No direct requester was recorded for this copy.",
             copies[1]
         )),
         "{text}"
@@ -409,14 +409,14 @@ fn audit_explain_ux_missing_and_unavailable_requesters_precede_inline_guidance()
         let expected = match state {
             "isolated" => {
                 trace(&mut input)["relations"] = json!([]);
-                "No immediate request in recorded ancestry."
+                "No direct requester was recorded for this copy."
             }
             "observations_only" => {
                 let mut observation = trace(&mut input)["relations"][1].clone();
                 observation["from_ref"] = Value::Null;
                 observation["disposition"] = "indirect_seed".into();
                 trace(&mut input)["relations"] = json!([observation]);
-                "No immediate request in recorded ancestry."
+                "No direct requester was recorded for this copy."
             }
             "missing" => {
                 trace(&mut input)["occurrences"][0]["coordinate"] = Value::Null;

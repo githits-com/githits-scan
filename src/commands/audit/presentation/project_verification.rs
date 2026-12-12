@@ -124,7 +124,9 @@ const fn summary(outcome: &Outcome) -> &'static str {
         Outcome::Resolved => "Project verification found a solution under the reported inputs.",
         Outcome::Conflict => "Project verification found a conflict for these changes.",
         Outcome::Incomplete => "Project verification could not fully check these changes.",
-        Outcome::NotChecked => "The service did not reach project replay for these changes.",
+        Outcome::NotChecked => {
+            "The service did not check whether these changes work with the whole project."
+        }
         Outcome::Unrecognized(_) => {
             "Scan could not interpret the service's project verification result."
         }
