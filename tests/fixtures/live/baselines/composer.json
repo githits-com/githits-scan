@@ -1,31 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "composer.lock"
-          ],
-          "packages": [
-            "packagist:pear/log@1.13.3",
-            "packagist:pear/pear_exception@v1.0.2"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 2 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -44,7 +19,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "composer_platform": [
         {
           "counts": {
@@ -137,22 +112,6 @@
           "files": [
             "composer.lock"
           ],
-          "required_files": [],
-          "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "composer.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

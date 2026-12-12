@@ -1,56 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "mix.lock"
-          ],
-          "packages": [
-            "hex:castore@0.1.17",
-            "hex:connection@1.1.0",
-            "hex:cowboy_telemetry@0.4.0",
-            "hex:earmark_parser@1.4.25",
-            "hex:ecto_sql@3.8.1",
-            "hex:esbuild@0.5.0",
-            "hex:ex_doc@0.28.4",
-            "hex:gettext@0.19.1",
-            "hex:jason@1.3.0"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "mix.lock"
-          ],
-          "packages": [
-            "hex:cowboy@2.9.0",
-            "hex:cowlib@2.11.0",
-            "hex:db_connection@2.4.2",
-            "hex:decimal@2.0.0",
-            "hex:ecto@3.8.1",
-            "hex:hpax@0.1.1"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 15 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -650,31 +600,6 @@
           ],
           "required_files": [],
           "status": "unknown"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "mix.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "mix.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "required_files": [],
-          "status": "incomplete"
         }
       ],
       "incomplete": true,

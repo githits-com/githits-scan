@@ -9,24 +9,9 @@
             "Pipfile.lock"
           ],
           "packages": [
-            "pypi:aio-pika@6.8.0",
-            "pypi:aiohttp-jinja2@1.4.2",
-            "pypi:autopep8@1.5.6"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Pipfile.lock"
-          ],
-          "packages": [
             "pypi:aiohttp@3.7.4.post0"
           ],
-          "reason": "a source provided incomplete information for this check, the service did not assess the release's source for related advisories",
+          "reason": "a source needed for this check was unavailable",
           "required_files": [],
           "status": "affected"
         },
@@ -35,7 +20,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "the service completed 0 of 4 package checks",
+          "reason": "the service completed 3 of 4 package checks",
           "required_files": [],
           "status": "incomplete"
         }
@@ -1121,15 +1106,6 @@
           ],
           "required_files": [],
           "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "Pipfile.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
         },
         {
           "actionable": true,

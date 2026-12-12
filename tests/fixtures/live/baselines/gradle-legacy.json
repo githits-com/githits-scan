@@ -1,44 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "gradle/dependency-locks/compileClasspath.lockfile"
-          ],
-          "packages": [
-            "maven:org.springframework:spring-beans@5.0.5.RELEASE",
-            "maven:org.springframework:spring-core@5.0.5.RELEASE"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "gradle/dependency-locks/compileClasspath.lockfile"
-          ],
-          "packages": [
-            "maven:org.springframework:spring-jcl@5.0.5.RELEASE"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 3 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "bundled": {
         "coverage": {
           "checked_artifacts": [],
@@ -333,31 +295,6 @@
           "files": [
             "gradle/dependency-locks/compileClasspath.lockfile"
           ],
-          "required_files": [],
-          "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "gradle/dependency-locks/compileClasspath.lockfile"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "gradle/dependency-locks/compileClasspath.lockfile"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

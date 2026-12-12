@@ -1,46 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "uv.lock"
-          ],
-          "packages": [
-            "pypi:certifi@2025.1.31",
-            "pypi:idna@3.10",
-            "pypi:requests@2.32.3",
-            "pypi:urllib3@2.3.0"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "uv.lock"
-          ],
-          "packages": [
-            "pypi:charset-normalizer@3.4.1"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 5 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "bundled": {
         "coverage": {
           "checked_artifacts": [
@@ -466,7 +426,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": true,
+      "actionable_incomplete": false,
       "coverage": {
         "deprecation": {
           "not_applicable": [
@@ -496,33 +456,7 @@
         }
       },
       "dependencies": 5,
-      "gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "uv.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "uv.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
+      "gaps": [],
       "incomplete": true,
       "native_gaps": []
     }
