@@ -595,13 +595,18 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
             paths(&i.files)
         );
     }
-    let reason = if i.reason.is_empty() {
+    let reason = if i.reason.is_empty() && i.status == "unknown" {
+        ": the service supplied no explanation".into()
+    } else if i.reason.is_empty() {
         String::new()
     } else {
         format!(": {}", safe(&i.reason))
     };
     let title = match (i.check.as_str(), i.status.as_str()) {
-        ("vulnerabilities", "affected" | "non_affecting") => "Vulnerability coverage".into(),
+        ("vulnerabilities", "affected" | "non_affecting" | "unknown" | "incomplete") => {
+            "Vulnerability coverage".into()
+        }
+        (check, "unknown") => format!("Could not verify {}", safe(check)),
         (check, "not_collected") => format!("{} not collected", safe(check)),
         (check, status) => format!("{} {}", safe(check), safe(status)),
     };

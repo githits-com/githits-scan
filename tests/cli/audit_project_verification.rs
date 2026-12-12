@@ -229,7 +229,7 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
             "not_checked",
             "Audit recorded no whole-project replay for this action and source.",
             "none_available",
-            "The service did not reach project replay for these changes.",
+            "The service did not check whether these changes work with the whole project.",
         ),
     ] {
         let verification = &mut record(&mut saved)["project_verification"];
@@ -258,7 +258,10 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
     let path = file(&saved, root.path());
     let text = prose(&stdout(&replay(&path, &[])));
     assert!(text.contains(ABSENT), "{text}");
-    assert!(!text.contains("did not reach project replay"), "{text}");
+    assert!(
+        !text.contains("did not check whether these changes"),
+        "{text}"
+    );
     assert!(
         json_record(&path, &["--json"])
             .get("project_verification")
@@ -292,7 +295,9 @@ fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeat
     let path = file(&saved, root.path());
     let text = prose(&stdout(&replay(&path, &[])));
     assert!(
-        text.contains("The service did not reach project replay for these changes."),
+        text.contains(
+            "The service did not check whether these changes work with the whole project."
+        ),
         "{text}"
     );
     assert!(

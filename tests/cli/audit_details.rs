@@ -12,10 +12,10 @@ fn audit_explains_advisory_source_coverage_gaps() {
     report["unknowns"]["vulnerabilities"] = json!([
         {"coordinate":{"registry":"npm","name":"demo","version":"1.0.0"},
          "paths":["package-lock.json"],"check":"vulnerabilities","status":"non_affecting",
-         "reasons":["source_not_assessed"],"advisory_ids":[]},
+         "reasons":["source_not_assessed", "source_unavailable"],"advisory_ids":[]},
         {"coordinate":{"registry":"vcpkg","name":"fmt","version":"12.2.1"},
          "paths":["vcpkg.json"],"check":"vulnerabilities","status":"unknown",
-         "reasons":["unsupported_native_corpus"],"advisory_ids":[]}
+         "reasons":["unsupported_native_corpus", "source_incomplete"],"advisory_ids":[]}
     ]);
     let api = server(&serde_json::to_vec(&report).expect("report"));
     let output = run(
@@ -26,7 +26,14 @@ fn audit_explains_advisory_source_coverage_gaps() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let text = prose(&stdout(&output));
     assert!(
-        text.contains("Vulnerability coverage: the service did not assess the release's source for related advisories"),
+        text.contains("Vulnerability coverage: a source needed for this check was unavailable")
+            && text.contains("a source provided incomplete information for this check")
+            && text
+                .contains("the service did not assess the release's source for related advisories"),
+        "{text}"
+    );
+    assert!(
+        text.contains("the service completed 0 of 2 package checks"),
         "{text}"
     );
     assert!(
@@ -35,6 +42,9 @@ fn audit_explains_advisory_source_coverage_gaps() {
     );
     assert!(
         !text.contains("source_not_assessed")
+            && !text.contains("source_unavailable")
+            && !text.contains("source_incomplete")
+            && !text.contains("vulnerabilities unknown")
             && !text.contains("non_affecting")
             && !text.contains("unsupported_native_corpus"),
         "{text}"

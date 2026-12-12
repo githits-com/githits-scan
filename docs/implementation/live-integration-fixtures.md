@@ -42,7 +42,9 @@ The audit baseline retains required coverage and the accounted dependency count 
 locked inputs. A stable difference exits 1 and prints the changed evidence.
 Advisory coverage gates on the check outcome, actionability, and input paths.
 The audit observations retain the distinct package groups and reasons that can
-change while the same coverage gap remains.
+change while the same coverage gap remains. Archive coverage and any conditional matches are
+observations, including checks that found no matches. Only verified groups with an unignored advisory count
+toward the expected findings exit. Actionable gaps independently require exit 1.
 
 Advisories, latest versions, qualified recommendations, and selections from
 mutable resolution stay visible in observational diffs. A new minimist target

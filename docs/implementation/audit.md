@@ -69,7 +69,9 @@ verified remediation count.
 
 Default text groups conditional advisories by archive and shipped component.
 `--details` shows every advisory ID and its archive and input evidence. `--json`
-and the `audit` facts in `--presentation-json` expose the typed groups and coverage.
+and the `audit` facts in `--presentation-json` expose the typed groups and coverage,
+including observation IDs and the complete list of inspected archives. Human
+output identifies the source of a match and avoids repeating successful checks.
 Scan applies the same exact-ID ignore policy to bundled and confirmed advisory
 findings. A credible unignored bundle match invokes the existing exit 1 policy.
 An ignored match stays visible with its reason and leaves coverage assessment

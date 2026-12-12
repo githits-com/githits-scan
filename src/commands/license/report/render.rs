@@ -272,7 +272,14 @@ fn component_details(row: &Row<'_>, out: &mut dyn Write) -> io::Result<()> {
                 "kind",
                 component
                     .record_kind
-                    .filter(|kind| !matches!(*kind, "locked_package" | "resolved_package")),
+                    .filter(|kind| !matches!(*kind, "locked_package" | "resolved_package"))
+                    .map(|kind| {
+                        if kind == "lock_subject" {
+                            "lockfile entry"
+                        } else {
+                            kind
+                        }
+                    }),
             ),
             (
                 "type",

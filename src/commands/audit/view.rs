@@ -447,7 +447,7 @@ fn coverage_issue(check: &str, checked: u64, total: u64, incomplete: bool, group
     if !incomplete {
         return;
     }
-    let reason = format!("{checked} of {total} packages checked");
+    let reason = format!("the service completed {checked} of {total} package checks");
     add_issue(
         groups,
         Issue {

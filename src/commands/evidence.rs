@@ -63,6 +63,8 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
             "manifest requirement cannot be compared with the lockfile"
         }
         "missing_ranges" => "advisory affected-version ranges unavailable",
+        "source_unavailable" => "a source needed for this check was unavailable",
+        "source_incomplete" => "a source provided incomplete information for this check",
         "source_not_assessed" => {
             "the service did not assess the release's source for related advisories"
         }

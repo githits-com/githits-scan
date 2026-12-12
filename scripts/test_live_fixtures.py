@@ -134,6 +134,28 @@ class ProjectionTests(unittest.TestCase):
                 document["remediation"]["recommendations"].append(proposal)
                 reports.audit(document, 1, expected)
 
+    def test_archive_matches_count_only_unignored_advisories_and_remain_visible(self):
+        document = audit_document()
+        expected = {"manifests": ["Cargo.toml"]}
+        group = {"artifact_path": "runtime.tgz", "advisory_ids": ["A", "B"],
+                 "ignored_advisories": [{"id": "A", "reason": "exception"}]}
+        document["bundled"] = {"groups": [group], "coverage": {"checked_artifacts": []}}
+        snapshot = reports.audit(document, 1, expected)
+        self.assertEqual(snapshot["observations"]["bundled"], document["bundled"])
+        with self.assertRaises(reports.Regression):
+            reports.audit(document, 0, expected)
+        group["ignored_advisories"].append({"id": "B", "reason": "exception"})
+        reports.audit(document, 0, expected)
+        with self.assertRaises(reports.Regression):
+            reports.audit(document, 1, expected)
+
+    def test_archive_coverage_is_visible_even_without_matches(self):
+        document = audit_document()
+        document["bundled"] = {"groups": [], "coverage": {"unchecked_formats": ["npm"]}}
+        document["incomplete"] = True
+        snapshot = reports.audit(document, 0, {"manifests": ["Cargo.toml"]})
+        self.assertEqual(snapshot["observations"]["bundled"], document["bundled"])
+
     def test_new_native_coverage_gap_is_stable_drift(self):
         complete = audit_document()
         partial = deepcopy(complete)

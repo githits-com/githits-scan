@@ -23,7 +23,7 @@ pub(in crate::commands::audit) fn write(
         )?;
         writeln!(
             out,
-            "  These advisories apply only if you install the identified archive."
+            "  Check which archive your deployment installs. Only matches for that archive apply."
         )?;
         for group in &bundled.groups {
             match_line(group, details, out)?;
@@ -51,7 +51,7 @@ fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::R
         let _ = write!(row, " ({} ignored)", group.ignored_advisories.len());
     }
     if group.attribution_unverified {
-        row.push_str(" (archive binding or advisory count unverified)");
+        row.push_str(" (Scan could not verify the archive source or advisory count)");
     }
     line(&row, "  ", out)?;
     if details {
@@ -74,8 +74,8 @@ fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
         }
         writeln!(out)?;
     }
-    for id in g.component_observation_ids.iter().flatten() {
-        writeln!(out, "    Submitted component observation: {}", safe(id))?;
+    if !group.attribution_unverified && g.scope == "selected_component" {
+        writeln!(out, "    The submitted component identifies this archive.")?;
     }
     for id in &g.advisory_ids {
         write!(out, "    Advisory: {}", safe(id))?;
@@ -99,9 +99,7 @@ fn coverage(
 ) -> io::Result<()> {
     let coverage = &bundle.coverage;
     let no_matches = bundle.groups.is_empty();
-    if !bundle.coverage_incomplete
-        && !(details && (no_matches || !coverage.checked_artifacts.is_empty()))
-    {
+    if !(bundle.coverage_incomplete || details && no_matches) {
         return Ok(());
     }
     writeln!(out, "\n{}", palette.bold("Bundled component checks"))?;
@@ -157,7 +155,7 @@ fn coverage(
             artifact.artifact_digest.as_str(),
         );
         let explanation = match artifact.status.as_str() {
-            "checked" if details => "The archive was inspected.",
+            "checked" if details && no_matches => "The archive was inspected.",
             "partial" if described.contains(&archive) => continue,
             "partial" => {
                 "The service reported an unfinished archive check without explaining what remained unchecked."

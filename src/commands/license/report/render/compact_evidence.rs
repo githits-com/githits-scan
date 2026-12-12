@@ -209,11 +209,14 @@ pub(super) fn coverage(view: &compact::View, out: &mut dyn Write) -> io::Result<
         }
         write!(out, "  dependency coverage: ")?;
         coverage_owner(owner, &owners, out)?;
-        writeln!(
-            out,
-            ": {}",
-            outcome(coverage.state.as_deref().unwrap_or("unknown"))
-        )?;
+        let explanation = match coverage.state.as_deref() {
+            None | Some("unknown") if coverage.reasons.is_empty() => {
+                "the service could not determine all dependencies and supplied no reason"
+            }
+            None | Some("unknown") => "the service could not determine all dependencies",
+            Some(state) => outcome(state),
+        };
+        writeln!(out, ": {explanation}")?;
         for reason in &coverage.reasons {
             code(out, "  reason", Some(reason), &[])?;
         }
@@ -268,7 +271,7 @@ fn coverage_owner(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let Some(c) = owners.get(owner) else {
-        return write!(out, "unresolved reference {}", safe(owner));
+        return write!(out, "unidentified component");
     };
     write!(out, "{}", label(&Row::Compact(c), false, None).text.value)?;
     let paths: BTreeSet<_> = c

@@ -29,10 +29,13 @@ fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
     report["remediation"]["recommendations"][0]["search_details"]
         .as_array_mut()
         .expect("search details")
-        .push(json!({
+        .extend([json!({
             "kind": "unavailable", "operation": "source", "reasons": ["introduction_not_recorded"],
             "witness": {"coordinate": {"registry": "npm", "name": "demo", "version": "1.0.0"}}
-        }));
+        }), json!({
+            "kind": "unavailable", "operation": "boundary", "reasons": ["new_dependency_not_checked"],
+            "witness": {}
+        })]);
     write_legacy_analysis(&archive, &report);
     let replay = json_output(&offline(&archive, &["--presentation-json"]));
     let facts = json_output(&offline(&archive, &["--json"]));
@@ -70,6 +73,8 @@ fn audit_search_binary_legacy_analysis_preserves_evidence_across_outputs() {
         assert!(prose(&stdout(&output)).contains(
             "Dependency source for npm:demo@1.0.0: how the dependency was introduced is not recorded."
         ));
+        assert!(prose(&stdout(&output)).contains("the service did not check a new dependency"));
+        assert!(!stdout(&output).contains("new_dependency_not_checked"));
         assert!(!stdout(&output).contains("introduction_not_recorded"));
         assert!(!stdout(&output).contains("lookup_failed"));
     }
