@@ -19,8 +19,12 @@ use thiserror::Error;
 
 use crate::config::{Exception, Licenses};
 
+mod evidence;
 mod policy_evidence;
 mod source;
+pub use evidence::{
+    LicenseEvidenceLocation, LicenseLimitation, LicenseLocationKind, UnresolvedLicenseEvidence,
+};
 pub use policy_evidence::{EvidenceReference, PolicyEvidence, PolicyEvidenceDenial};
 pub use source::GitSource;
 
@@ -153,7 +157,7 @@ pub enum PolicyError {
 pub enum Reason {
     /// Valid license evidence includes a requirement the policy disallows.
     NotAllowed,
-    /// The component carries no usable license evidence.
+    /// The component carries no license evidence usable for an allowlist verdict.
     NoLicense,
     /// The evidence is a free-text name that is not an SPDX expression.
     NonSpdxName,
@@ -178,7 +182,7 @@ impl Reason {
     pub const fn describe(self) -> &'static str {
         match self {
             Self::NotAllowed => "not allowed",
-            Self::NoLicense => "license not reported",
+            Self::NoLicense => "release license unresolved",
             Self::NonSpdxName => "not an SPDX expression",
             Self::UnparsableExpression => "unparsable expression",
         }
@@ -198,11 +202,13 @@ pub struct Violation {
     pub purl: Option<String>,
     /// Recorded Git source, when safe and unambiguous; never license evidence.
     pub source: Option<GitSource>,
-    /// The original single license choice, a derived conjunction of multiple
-    /// choices or reported terms, or `None` without usable evidence.
+    /// The standard license choice or conjunction of multiple standard choices.
+    /// Qualified policy terms alone do not establish a release expression.
     pub expression: Option<String>,
     /// Reported terms, their source locations and the IDs the policy rejected.
     pub license_policy_evidence: Option<PolicyEvidenceDenial>,
+    /// Observations and explanations supplied for an unresolved policy finding.
+    pub unresolved_license_evidence: Option<UnresolvedLicenseEvidence>,
     /// Why it is a violation.
     pub reason: Reason,
 }
@@ -342,12 +348,8 @@ fn check_component(
         return;
     }
     let (reason, expression, license_policy_evidence) = match failure {
-        Failure::Standard(reason) => (reason, evidence(component), None),
-        Failure::PolicyEvidence(denial) => (
-            Reason::NotAllowed,
-            Some(denial.evidence.terms.join(" AND ")),
-            Some(denial),
-        ),
+        Failure::Standard(reason) => (reason, standard_expression(component), None),
+        Failure::PolicyEvidence(denial) => (Reason::NotAllowed, None, Some(denial)),
     };
     report.violations.push(Violation {
         bom_ref: string(component, "bom-ref").unwrap_or_default().to_owned(),
@@ -357,6 +359,9 @@ fn check_component(
         source,
         expression,
         license_policy_evidence,
+        unresolved_license_evidence: (reason != Reason::NotAllowed)
+            .then(|| evidence::unresolved(component))
+            .flatten(),
         reason,
     });
 }
@@ -501,19 +506,21 @@ fn license_entries(component: &Value) -> Vec<(&str, bool)> {
         .map(Vec::as_slice)
         .unwrap_or_default()
         .iter()
-        .filter_map(|entry| {
-            if let Some(expression) = string(entry, "expression") {
-                return Some((expression, false));
-            }
-            let license = entry.get("license")?;
-            string(license, "id")
-                .map(|id| (id, false))
-                .or_else(|| string(license, "name").map(|name| (name, true)))
-        })
+        .filter_map(license_choice)
         .collect()
 }
 
-fn evidence(component: &Value) -> Option<String> {
+fn license_choice(entry: &Value) -> Option<(&str, bool)> {
+    if let Some(expression) = string(entry, "expression") {
+        return Some((expression, false));
+    }
+    let license = entry.get("license")?;
+    string(license, "id")
+        .map(|id| (id, false))
+        .or_else(|| string(license, "name").map(|name| (name, true)))
+}
+
+fn standard_expression(component: &Value) -> Option<String> {
     let entries = license_entries(component);
     if entries.is_empty() {
         return None;

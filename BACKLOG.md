@@ -16,3 +16,17 @@ fixtures before advancing the pin.
 The current consumer contract is in [audit.md](docs/implementation/audit.md) and
 [JSON output](docs/implementation/json-output.md). Action changes are outside
 this Scan increment.
+
+## Action rendering of license findings
+
+Before advancing the Scan pin, update the Action's compact and expanded
+findings and license table to read [qualified license evidence](docs/implementation/license-check.md#qualified-license-terms).
+Grouping by a null expression can combine distinct rejections and hide which
+terms failed. Preserve the rejected IDs, supplied explanation and source
+locations for each finding. Verify both single-term denials, the all-allowed
+case and a standard SPDX expression through the Action renderer.
+
+For unresolved findings, show the reported observations, reason and a matching
+source from `unresolved_license_evidence`. Preserve file-level terms and
+additional limitations in the full report. Verify the default warning and
+configured blocking behavior alongside qualified denials.
