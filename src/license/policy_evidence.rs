@@ -5,11 +5,8 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Policy, property_values};
+use super::{Policy, evidence, source};
 
-// Matches the producer limit on the encoded property value.
-const MAX_PROPERTY_BYTES: usize = 64 * 1024;
-const MAX_TEXT_BYTES: usize = 4096;
 const MAX_BASIS_BYTES: usize = 64;
 const MAX_REFERENCES: usize = 64;
 const MAX_LABEL_BYTES: usize = 2048;
@@ -95,12 +92,13 @@ pub(super) fn evaluate(
     Ok((!rejected_ids.is_empty()).then(|| PolicyEvidenceDenial {
         evidence,
         rejected_ids,
-        explanation: explanation(component),
+        explanation: evidence::information(component).explanation,
     }))
 }
 
 fn read(component: &Value) -> Option<PolicyEvidence> {
-    let evidence: PolicyEvidence = object_property(component, "githits:license_policy_evidence")?;
+    let evidence: PolicyEvidence =
+        evidence::object_property(component, "githits:license_policy_evidence")?;
     (evidence.terms.len() >= 2
         && valid_basis(&evidence.basis)
         && (1..=MAX_REFERENCES).contains(&evidence.references.len())
@@ -108,36 +106,15 @@ fn read(component: &Value) -> Option<PolicyEvidence> {
     .then_some(evidence)
 }
 
-fn explanation(component: &Value) -> Option<String> {
-    #[derive(Deserialize)]
-    struct Information {
-        explanation: String,
-    }
-
-    let info: Information = object_property(component, "githits:license_information")?;
-    (info.explanation.len() <= MAX_TEXT_BYTES && !info.explanation.trim().is_empty())
-        .then_some(info.explanation)
-}
-
-fn object_property<T: serde::de::DeserializeOwned>(component: &Value, name: &str) -> Option<T> {
-    let mut properties = property_values(component, name);
-    let text = properties.next().flatten()?;
-    // Serde also accepts positional arrays for structs; this property requires an object.
-    if properties.next().is_some()
-        || text.len() > MAX_PROPERTY_BYTES
-        || !text.trim_start().starts_with('{')
-    {
-        return None;
-    }
-    serde_json::from_str(text).ok()
-}
-
 impl EvidenceReference {
     fn is_valid(&self) -> bool {
         self.label.len() <= MAX_LABEL_BYTES
             && !self.label.trim().is_empty()
             && !self.label.chars().any(char::is_control)
-            && self.url.as_deref().is_none_or(valid_reference_url)
+            && self
+                .url
+                .as_deref()
+                .is_none_or(|url| source::valid_reference_url(url, false))
     }
 }
 
@@ -146,49 +123,4 @@ fn valid_basis(value: &str) -> bool {
     value.len() <= MAX_BASIS_BYTES
         && bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
-fn valid_reference_url(value: &str) -> bool {
-    // Validate the literal before the URL parser can strip controls, repair a
-    // missing authority, or discard an empty userinfo marker.
-    let Some((scheme, rest)) = value.split_once("://") else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if !matches!(scheme, "http" | "https")
-        || authority.is_empty()
-        || authority.contains(['@', '%'])
-        || value.contains('\\')
-        || value
-            .chars()
-            .any(|ch| ch.is_control() || ch.is_whitespace())
-        || !valid_url_escapes(value)
-    {
-        return false;
-    }
-    let Ok(url) = url::Url::parse(value) else {
-        return false;
-    };
-    url.host_str().is_some() && url.fragment().is_none() && url.query().is_none_or(valid_pin_query)
-}
-
-fn valid_url_escapes(value: &str) -> bool {
-    value.split('%').skip(1).all(|rest| {
-        let Some(hex) = rest
-            .get(..2)
-            .filter(|value| value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        else {
-            return false;
-        };
-        u8::from_str_radix(hex, 16).is_ok_and(|byte| !byte.is_ascii_control())
-    })
-}
-
-fn valid_pin_query(query: &str) -> bool {
-    query.strip_prefix("id=").is_some_and(|value| {
-        value.len() == 40
-            && value
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    })
 }

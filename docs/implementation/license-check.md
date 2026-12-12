@@ -63,7 +63,7 @@ source text regardless of whether a policy check can interpret it.
 | Evidence | Result |
 | --- | --- |
 | Missing or empty license choices with qualified license terms | Every reported SPDX ID must be allowed |
-| Missing or empty license choices without usable qualified terms | `no_license` finding with the human wording “license not reported” |
+| Missing or empty license choices without usable qualified terms | `no_license` finding with any available observations and explanation |
 | Explicit expression or `license.id` | Evaluate `OR` using any permitted operand, `AND` using all operands, `WITH` using the complete requirement |
 | `license.name` | Try explicit SPDX syntax; otherwise `non_spdx_name` |
 | Unknown/malformed expression or slash-separated text | `unparsable_expression` for expression/id, `non_spdx_name` for a name |
@@ -84,8 +84,8 @@ property shape and allowlist matcher for every ecosystem that supplies this
 evidence. The service owns qualification of the exact release and its evidence.
 Terms may come from one primary file or from distinct files with different
 declarations. Scan checks every supplied term without inferring how the terms
-apply across the release. Standard CycloneDX license
-choices carry declarations and conclusions and take precedence whenever present.
+apply across the release. Standard CycloneDX license choices carry declarations
+and conclusions and take precedence whenever present.
 
 The property value is a JSON object encoded as a string, bounded to 64 KiB.
 It requires at least two distinct current SPDX IDs in `terms` and a descriptive
@@ -120,6 +120,43 @@ a single `githits:license_information` JSON object encoded as a string of at
 most 64 KiB. Missing, malformed or repeated information, or a blank explanation
 or one over 4,096 UTF-8 bytes, leaves the explanation absent. This display
 context never changes the policy result.
+
+### Evidence for unresolved findings
+
+When Scan cannot resolve a component's license for policy, it shows the evidence
+that the document supplies for that occurrence. Observed license names and IDs
+from CycloneDX `evidence.licenses` appear separately from evaluated choices.
+`githits:license_information` supplies the explanation and its limitations.
+Scan labels publisher, repository, provider, contextual and stored-label
+limitations, and displays the supplied messages. License applicability and
+interpretation remain with the producer.
+
+The default view shows the observed terms, a supplied reason, and one location.
+It prioritizes the repository reason, followed by publisher, provider and other
+limitations. A pinned declaration reference takes priority for a repository
+reason, and a publisher reference takes priority for a publisher reason. When
+a repository selection found no files, the default also shows the provider's
+separate response if available. Use `--details` to see every retained limitation
+and location. A limitation that repeats the explanation appears once with
+its source. If no reason is available for a missing release license, the
+report says so. JSON retains both the explanation and attributed limitations.
+
+License external references carry readable locations. Scan also retains recorded
+repository files without links and the selected repository revision when the
+capture contains no files. The structured path and commit identify a shared
+location across the two carriers. A matching repository file can supply a
+missing link or detected term. A source header's declared expression stays
+with its file, including compound expressions. Publisher references marked unread retain that
+label. Displayed links use safe HTTP(S) URLs with an optional pinned `id` query.
+Repository attributions can also carry a source line anchor.
+
+Optional details cannot affect a policy decision or supply a Git exception
+identity. Unusable details are omitted independently. Scan bounds each supplied
+detail array to 64 rows, string-encoded detail objects to 64 KiB, and individual
+text fields to 4,096 UTF-8 bytes. Human previews retain the existing abbreviation
+notice. Schema-1 JSON preserves the retained facts under
+`unresolved_license_evidence` whenever there is usable detail. The finding's
+existing `reason` and `expression` still describe the policy decision.
 
 ### Exceptions
 
@@ -223,7 +260,7 @@ Progress goes to stderr; JSON suppresses progress while generated runs retain th
 final upload summary on stderr. Offline mode still announces
 “checking licenses...” for human output and never constructs an HTTP client.
 
-`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` adds violation component references and package URLs; JSON always retains these fields.
+`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` includes component identities and full unresolved evidence. JSON always retains these fields.
 
 ## Verification
 
