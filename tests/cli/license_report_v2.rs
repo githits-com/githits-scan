@@ -78,6 +78,54 @@ fn license_report_v2_shows_both_zig_repository_source_conclusions() {
 }
 
 #[test]
+fn license_report_v2_distinguishes_conan_recipe_terms_from_checked_files() {
+    let report = serde_json::json!({
+        "schema_version":2,
+        "inventory":{"completeness":"recorded_lockfile_inventory","notices":[],"coverage":[]},
+        "components":[{
+            "name":"bzip2","version":"1.0.8","type":"library","record_kind":"locked_package",
+            "source_kind":"LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "inputs":{"manifest_paths":[],"lockfile_paths":["conan.lock"]},
+            "licenses":[{"license":{"name":"bzip2-1.0.8"}}],"observed_licenses":[],
+            "external_references":[],
+            "license_evidence":{
+                "source":"repository_declared","origin_scope":"conan_recipe",
+                "applicability_reason":"source_files_not_assessed","artifact_verification":"not_checked",
+                "raw":"bzip2-1.0.8","status":"unrecognized","syntax":"spdx",
+                "issues":[{"code":"unknown_identifier","identifier":"bzip2-1.0.8"}]
+            }
+        }]
+    });
+    let text = stdout(&run(&report, &["--quiet"]));
+    assert!(
+        text.contains("bzip2-1.0.8 (Conan recipe, source files not checked)"),
+        "{text}"
+    );
+    let details = stdout(&run(&report, &["--quiet", "--details"]));
+    for expected in [
+        "declared in the repository",
+        "Conan recipe",
+        "source files were not checked",
+        "unrecognized license identifier (bzip2-1.0.8)",
+        "conan.lock",
+    ] {
+        assert!(details.contains(expected), "{details}");
+    }
+    for raw in [
+        "unrecognized evidence",
+        "source_files_not_assessed",
+        "conan_recipe",
+        "unknown_identifier",
+    ] {
+        assert!(!details.contains(raw), "{details}");
+    }
+    assert_eq!(
+        run(&report, &["--json"]).stdout,
+        serde_json::to_vec(&report).expect("JSON")
+    );
+}
+
+#[test]
 fn license_report_v2_replays_compact_details_and_exact_json() {
     let repo = repository(&[]);
     let file = repo.path().join("report.json");

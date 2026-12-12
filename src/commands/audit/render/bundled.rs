@@ -130,9 +130,11 @@ fn coverage(
         }
     }
     if !coverage.unchecked_formats.is_empty() {
-        writeln!(
+        let formats = format_names(&coverage.unchecked_formats);
+        line(
+            &format!("The service could not verify which archives were selected for {formats}."),
+            "  ",
             out,
-            "  Some lockfile formats did not provide enough evidence to verify which archives were selected."
         )?;
     }
     let described: BTreeSet<_> = coverage
@@ -180,14 +182,47 @@ fn coverage(
             )?;
         }
     }
-    for gap in &coverage.gaps {
-        gap_line(gap, details, out)?;
+    for gaps in coverage.gaps.chunk_by(same_gap) {
+        gap_line(gaps, details, out)?;
     }
     Ok(())
 }
 
-fn gap_line(gap: &Gap, details: bool, out: &mut dyn Write) -> io::Result<()> {
-    let mut row = safe(&gap.coordinate.to_string());
+fn format_names(values: &[String]) -> String {
+    values
+        .iter()
+        .map(|value| match value.as_str() {
+            "LOCKFILE_FORMAT_BUN_TEXT" => "Bun",
+            "LOCKFILE_FORMAT_DENO" => "Deno",
+            "LOCKFILE_FORMAT_YARN_CLASSIC" => "Yarn Classic",
+            "LOCKFILE_FORMAT_YARN_BERRY" => "Yarn Berry",
+            "gradle" => "Gradle",
+            _ => "an unrecognized lockfile format",
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn same_gap(a: &Gap, b: &Gap) -> bool {
+    a.reason == b.reason
+        && a.message == b.message
+        && a.next_step == b.next_step
+        && a.check == b.check
+        && a.retry_at == b.retry_at
+        && a.platform == b.platform
+        && a.artifact_path == b.artifact_path
+        && a.artifact_digest == b.artifact_digest
+}
+
+fn gap_line(gaps: &[Gap], details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let gap = &gaps[0];
+    let mut row = gaps
+        .iter()
+        .map(|g| safe(&g.coordinate.to_string()))
+        .collect::<Vec<_>>()
+        .join(", ");
     if let Some(value) = &gap.platform {
         let _ = write!(row, " ({})", platform(value));
     }
@@ -210,6 +245,13 @@ fn gap_line(gap: &Gap, details: bool, out: &mut dyn Write) -> io::Result<()> {
         }
     }
     if !gap.next_step.trim().is_empty() {
+        if gap.reason == "gradle_jar_checksum_unrecorded" {
+            line(
+                "Scan does not upload Gradle verification metadata. Use the Audit API with the lockfile.",
+                "    ",
+                out,
+            )?;
+        }
         line(&safe(&gap.next_step), "    ", out)?;
     }
     if let Some(retry) = &gap.retry_at {

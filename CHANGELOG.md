@@ -73,7 +73,8 @@ that section describe 0.2.0 only; use the README for current commands and the
   requirements and shows which constraints and affected ranges to check.
 - **Repository license provenance** - License report details explain when the
   conclusion applies to a dependency's repository source, including the MIT
-  conclusions for the pinned Zig dependencies.
+  conclusions for the pinned Zig dependencies. Scan identifies Conan recipe
+  declarations when the service did not check the source files.
 - **Locked source builds** - Replace yanked Serde lockfile entries with
   version 1.0.230.
 

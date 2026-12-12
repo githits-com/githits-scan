@@ -84,7 +84,10 @@ archives. These are informational coverage limits.
 Partial or unconfirmed checks and specific unanswered checks are actionable gaps.
 The report retains the service's gap explanation, suggested step and retry time
 when supplied. Rendering uses the completed job's evidence for both live and offline
-output. Advisory lookups and archive inspection are outside Scan's command flow.
+output. Adjacent gaps with identical checks, archive evidence and instructions
+share one explanation. When a missing Gradle JAR checksum calls for verification
+metadata, the upload instruction applies to the Audit API. Scan does not collect
+that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
