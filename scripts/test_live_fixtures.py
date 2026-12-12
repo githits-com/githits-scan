@@ -134,6 +134,28 @@ class ProjectionTests(unittest.TestCase):
                 document["remediation"]["recommendations"].append(proposal)
                 reports.audit(document, 1, expected)
 
+    def test_archive_matches_count_only_unignored_advisories_and_remain_visible(self):
+        document = audit_document()
+        expected = {"manifests": ["Cargo.toml"]}
+        group = {"artifact_path": "runtime.tgz", "advisory_ids": ["A", "B"],
+                 "ignored_advisories": [{"id": "A", "reason": "exception"}]}
+        document["bundled"] = {"groups": [group], "coverage": {"checked_artifacts": []}}
+        snapshot = reports.audit(document, 1, expected)
+        self.assertEqual(snapshot["observations"]["bundled"], document["bundled"])
+        with self.assertRaises(reports.Regression):
+            reports.audit(document, 0, expected)
+        group["ignored_advisories"].append({"id": "B", "reason": "exception"})
+        reports.audit(document, 0, expected)
+        with self.assertRaises(reports.Regression):
+            reports.audit(document, 1, expected)
+
+    def test_archive_coverage_is_visible_even_without_matches(self):
+        document = audit_document()
+        document["bundled"] = {"groups": [], "coverage": {"unchecked_formats": ["npm"]}}
+        document["incomplete"] = True
+        snapshot = reports.audit(document, 0, {"manifests": ["Cargo.toml"]})
+        self.assertEqual(snapshot["observations"]["bundled"], document["bundled"])
+
     def test_new_native_coverage_gap_is_stable_drift(self):
         complete = audit_document()
         partial = deepcopy(complete)
@@ -147,6 +169,26 @@ class ProjectionTests(unittest.TestCase):
             changed = runner.compare("fd", old, new, False)
         self.assertTrue(changed)
         self.assertIn("fd audit stable changed", output.getvalue())
+
+    def test_advisory_gap_groups_preserve_coverage_and_keep_reasons_visible(self):
+        document = audit_document()
+        document["incomplete"] = True
+        document["actionable_incomplete"] = True
+        group = {"check": "vulnerabilities", "status": "non_affecting", "actionable": True,
+                 "files": ["Cargo.lock"], "reason": "source not assessed", "packages": ["crates:one@1.0.0"]}
+        document["issues"] = [group]
+        expected = {"manifests": ["Cargo.toml"]}
+        before = reports.audit(document, 1, expected)
+        document["issues"].append({**group, "reason": "applicability unproved", "packages": ["crates:two@1.0.0"]})
+        split = reports.audit(document, 1, expected)
+        self.assertEqual(before["stable"], split["stable"])
+        self.assertEqual(len(split["stable"]["gaps"]), 1)
+        self.assertCountEqual(
+            [(row["packages"], row["reason"]) for row in split["observations"]["advisory_coverage_gaps"]],
+            [(["crates:one@1.0.0"], "source not assessed"), (["crates:two@1.0.0"], "applicability unproved")],
+        )
+        document["issues"][1]["files"] = ["other/Cargo.lock"]
+        self.assertNotEqual(before["stable"], reports.audit(document, 1, expected)["stable"])
 
     def test_lock_only_audit_and_explicit_unassessed_gap(self):
         document = audit_document(dependencies=2)
@@ -308,6 +350,10 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(len(first["stable"]["components"]), 2)
         self.assertEqual(len(first["stable"]["relationships"]), 1)
 
+        document["metadata"] = {"component": document["components"].pop()}
+        self.assertEqual(reports.sbom(document, 0, expected), second)
+        document["components"].append(document.pop("metadata")["component"])
+
         for node, group in zip(document["components"], ["default", "develop"]):
             node["properties"].append({
                 "name": "githits:context",
@@ -391,6 +437,23 @@ class ProjectionTests(unittest.TestCase):
         self.assertNotEqual(available["observations"], not_eligible["observations"])
         component["licenses"] = [{"expression": "BSD-3-Clause"}]
         self.assertNotEqual(reports.license_report(document, 0, expected)["stable"], not_eligible["stable"])
+
+        component["license_evidence"] = {
+            "source": "repository_detected", "origin_scope": "repository_package", "status": "absent",
+            "applicability_reason": "repository_source_license", "artifact_verification": "not_checked",
+        }
+        repository_lookup = reports.license_report(document, 0, expected)
+        component["metadata_status"] = "available"
+        del component["metadata_reason"]
+        component["license_evidence"] = {
+            "source": "registry_declared", "lookup_basis": "registry_name_version",
+            "applicability_reason": "repository_source_license", "artifact_verification": "not_checked",
+        }
+        registry_lookup = reports.license_report(document, 0, expected)
+        self.assertEqual(repository_lookup["stable"], registry_lookup["stable"])
+        self.assertNotEqual(repository_lookup["observations"], registry_lookup["observations"])
+        component["license_evidence"]["applicability_reason"] = "absent_declaration"
+        self.assertNotEqual(reports.license_report(document, 0, expected)["stable"], registry_lookup["stable"])
 
 
 class RunnerTests(unittest.TestCase):

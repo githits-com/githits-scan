@@ -96,10 +96,13 @@ fn audit_bundled_only_is_conditional_and_details_keep_evidence() {
         "Archive digest: sha512:synthetic-linux",
         "Archive member: package/bin/build-other",
         "Lockfile: package-lock.json (libc: glibc, future-libc)",
-        "Submitted component observation: component-example",
+        "The submitted component identifies this archive.",
     ] {
         assert!(text.contains(expected), "{expected}: {text}");
     }
+    assert!(!text.contains("component-example"));
+    assert!(!text.contains("The archive was inspected."));
+    assert!(prose(&stdout(&compact)).contains("Check which archive your deployment installs"));
     let facts = document(&show(&report, &["--json"]), 1);
     assert_eq!(facts["summary"]["vulnerabilities"], 0);
     assert_eq!(facts["remediation"]["status"], "not_needed");
@@ -196,13 +199,19 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
             .contains("No bundled advisory matches were reported for the checked archives")
     );
     report["bundled"]["coverage"]["checked_artifacts"][0]["status"] = "unsupported".into();
-    report["bundled"]["coverage"]["unchecked_formats"] = json!(["future-lockfile-format"]);
+    report["bundled"]["coverage"]["unchecked_formats"] = json!([
+        "LOCKFILE_FORMAT_DENO",
+        "LOCKFILE_FORMAT_YARN_BERRY",
+        "future-lockfile-format"
+    ]);
     let ignored_limit = document(&show(&report, &["--json"]), 0);
     assert_eq!(ignored_limit["incomplete"], true);
     assert_eq!(ignored_limit["actionable_incomplete"], false);
     let compact = stdout(&show(&report, &["--quiet"]));
     assert!(compact.contains("The service does not support checking 1 archive in this report"));
     assert!(!compact.contains("build-fixture-linux-x64-2.0.0.tgz"));
+    assert!(prose(&compact).contains("Deno, Yarn Berry, an unrecognized lockfile format"));
+    assert!(!compact.contains("LOCKFILE_FORMAT") && !compact.contains("future-lockfile-format"));
     let details = prose(&stdout(&show(&report, &["--quiet", "--details"])));
     assert!(details.contains(
         "build-fixture-linux-x64-2.0.0.tgz): The service does not support checking this archive"
@@ -263,6 +272,48 @@ fn audit_combined_groups_stops_with_the_same_finding_scope() {
 }
 
 #[test]
+fn audit_bundled_gradle_identifies_the_api_upload_once_for_matching_gaps() {
+    let mut report = bundle_only();
+    let bundle = &mut report["bundled"];
+    bundle["groups"] = json!([]);
+    bundle["coverage"]["checked_artifacts"] = json!([]);
+    let gap = json!({
+        "coordinate":{"registry":"maven","name":"junit:junit","version":"4.12"},
+        "check":"shipped_components","reason":"gradle_jar_checksum_unrecorded",
+        "message":"The Gradle inputs do not identify one checksum for the selected default JAR.",
+        "next_step":"Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+        "retry_at":null
+    });
+    let mut second = gap.clone();
+    second["coordinate"]["name"] = "example:other".into();
+    bundle["coverage"]["gaps"] = json!([gap, second]);
+    for flags in [&["--quiet"][..], &["--quiet", "--details"][..]] {
+        let output = show(&report, flags);
+        assert_eq!(output.status.code(), Some(1));
+        let text = prose(&stdout(&output));
+        assert_eq!(
+            text.matches("verification-metadata.xml").count(),
+            1,
+            "{text}"
+        );
+        for expected in [
+            "junit:junit",
+            "example:other",
+            "Audit API",
+            "Scan does not upload",
+            "exact JAR checksum",
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+        assert!(!text.contains("gradle_jar_checksum_unrecorded"));
+    }
+    assert_eq!(
+        document(&show(&report, &["--json"]), 1)["bundled"],
+        report["bundled"]
+    );
+}
+
+#[test]
 fn audit_bundled_terminal_escapes_supplied_paths_and_advisory_ids() {
     let mut report = bundle_only();
     report["bundled"]["groups"][0]["artifact_path"] = "archives/fixture\u{1b}[2J.tgz".into();
@@ -271,13 +322,10 @@ fn audit_bundled_terminal_escapes_supplied_paths_and_advisory_ids() {
     let output = show(&report, &["--details", "--quiet", "--no-color"]);
     assert_eq!(output.status.code(), Some(1));
     let text = stdout(&output);
-    for escaped in [
-        "archives/fixture\\u{1b}[2J.tgz",
-        "binding\\u{202e}",
-        "BUNDLE-1\\nforged line",
-    ] {
+    for escaped in ["archives/fixture\\u{1b}[2J.tgz", "BUNDLE-1\\nforged line"] {
         assert!(text.contains(escaped), "{escaped}: {text}");
     }
+    assert!(!text.contains("binding\\u{202e}"));
     assert!(!text.contains(['\u{1b}', '\u{202e}']));
 }
 

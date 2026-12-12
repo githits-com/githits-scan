@@ -69,7 +69,9 @@ verified remediation count.
 
 Default text groups conditional advisories by archive and shipped component.
 `--details` shows every advisory ID and its archive and input evidence. `--json`
-and the `audit` facts in `--presentation-json` expose the typed groups and coverage.
+and the `audit` facts in `--presentation-json` expose the typed groups and coverage,
+including observation IDs and the complete list of inspected archives. Human
+output identifies the source of a match and avoids repeating successful checks.
 Scan applies the same exact-ID ignore policy to bundled and confirmed advisory
 findings. A credible unignored bundle match invokes the existing exit 1 policy.
 An ignored match stays visible with its reason and leaves coverage assessment
@@ -82,7 +84,10 @@ archives. These are informational coverage limits.
 Partial or unconfirmed checks and specific unanswered checks are actionable gaps.
 The report retains the service's gap explanation, suggested step and retry time
 when supplied. Rendering uses the completed job's evidence for both live and offline
-output. Advisory lookups and archive inspection are outside Scan's command flow.
+output. Adjacent gaps with identical checks, archive evidence and instructions
+share one explanation. When a missing Gradle JAR checksum calls for verification
+metadata, the upload instruction applies to the Audit API. Scan does not collect
+that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
@@ -706,6 +711,9 @@ advisory unsupported outcomes retain their separate gap behavior. Only native
 lifecycle facets define not-applicable coverage; outdated metadata has checked,
 unknown and not-collected outcomes.
 
+A package advisory result can coexist with incomplete checks of the release's
+source. Scan retains the advisory finding and the coverage gap independently.
+
 Empty findings and zero candidates
 never establish health. Headlines describe available evidence, not universally
 checked safety. Coverage reflects the service's accepted observations, not global
@@ -1102,6 +1110,9 @@ the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
 the size limit when the report records both omission and the size limit. Evidence
 absence in older reports supplies no inference that details were cut for size.
+The service retains each recommendation's search explanations as a collection.
+When one collection exceeds the remaining report budget, another recommendation
+can still retain its complete collection.
 Do not remove selected-plan qualifications merely because another search detail
 has the same reason code.
 

@@ -595,23 +595,22 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
             paths(&i.files)
         );
     }
-    let reason = if i.reason.is_empty() {
+    let reason = if i.reason.is_empty() && i.status == "unknown" {
+        ": the service supplied no explanation".into()
+    } else if i.reason.is_empty() {
         String::new()
     } else {
         format!(": {}", safe(&i.reason))
     };
-    let status = if i.status == "not_collected" {
-        "not collected"
-    } else {
-        &i.status
+    let title = match (i.check.as_str(), i.status.as_str()) {
+        ("vulnerabilities", "affected" | "non_affecting" | "unknown" | "incomplete") => {
+            "Vulnerability coverage".into()
+        }
+        (check, "unknown") => format!("Could not verify {}", safe(check)),
+        (check, "not_collected") => format!("{} not collected", safe(check)),
+        (check, status) => format!("{} {}", safe(check), safe(status)),
     };
-    writeln!(
-        out,
-        "  {} {}{reason}{}",
-        safe(&i.check),
-        safe(status),
-        paths(&i.files)
-    )?;
+    writeln!(out, "  {title}{reason}{}", paths(&i.files))?;
     native::missing_requests(&i.missing_requests, out)?;
     if !i.required_files.is_empty() {
         file_list("required files", &i.required_files, "    ", out)?;

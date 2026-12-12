@@ -1,6 +1,45 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "vcpkg.json"
+          ],
+          "packages": [
+            "vcpkg:fmt@12.2.1",
+            "vcpkg:zlib@1.4"
+          ],
+          "reason": "the service has no package-version advisory data for this registry",
+          "required_files": [],
+          "status": "unknown"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "vcpkg.json"
+          ],
+          "packages": [
+            "vcpkg:vcpkg-cmake-config@2026-07-21",
+            "vcpkg:vcpkg-cmake@2026-11-09"
+          ],
+          "reason": "the service did not assess the release's source for related advisories, the service has no package-version advisory data for this registry",
+          "required_files": [],
+          "status": "unknown"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 4 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "dependencies": 4,
       "duplicates": [],
       "exit": 1,
@@ -51,7 +90,7 @@
             "vcpkg.json"
           ],
           "required_files": [],
-          "status": "unsupported"
+          "status": "unknown"
         },
         {
           "actionable": true,
@@ -351,6 +390,15 @@
           "version": "12.2.1"
         },
         {
+          "name": "githits-scan-fixture",
+          "paths": [
+            "vcpkg.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
           "name": "vcpkg-cmake",
           "paths": [
             "vcpkg.json"
@@ -541,6 +589,15 @@
           ],
           "record_kind": "resolved_package",
           "type": "library"
+        },
+        {
+          "name": "githits-scan-fixture",
+          "paths": [
+            "vcpkg.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
         },
         {
           "name": "vcpkg-cmake",

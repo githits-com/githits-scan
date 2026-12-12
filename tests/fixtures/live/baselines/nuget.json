@@ -1,6 +1,19 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": []
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [
@@ -74,7 +87,7 @@
           "files": [
             "packages.lock.json"
           ],
-          "latest": "8.0.0",
+          "latest": "8.0.1",
           "package": "nuget:nuget.frameworks@5.7.0"
         }
       ],
@@ -508,6 +521,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "5.7.0"
+        },
+        {
+          "name": "packages.lock.json",
+          "paths": [
+            "packages.lock.json"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

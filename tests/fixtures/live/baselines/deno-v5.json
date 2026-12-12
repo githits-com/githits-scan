@@ -1,6 +1,21 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": [
+            "LOCKFILE_FORMAT_DENO"
+          ]
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [
@@ -317,6 +332,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_JSR",
           "type": "library",
           "version": "1.0.6"
+        },
+        {
+          "name": "deno.lock",
+          "paths": [
+            "deno.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         },
         {
           "name": "left-pad",

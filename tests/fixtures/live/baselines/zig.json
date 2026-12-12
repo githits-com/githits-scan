@@ -1,6 +1,28 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "build.zig.zon"
+          ],
+          "packages": [],
+          "reason": "the service has no package-version advisory data for this registry",
+          "required_files": [],
+          "status": "unsupported"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 2 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "dependencies": 2,
       "duplicates": [],
       "exit": 1,
@@ -331,6 +353,15 @@
           "record_kind": "resolved_package",
           "type": "library",
           "version": "207c34a16e4365edc20d92c7892f962b3bed46e8"
+        },
+        {
+          "name": "githits_scan_fixture",
+          "paths": [
+            "build.zig.zon"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "0.1.0"
         }
       ],
       "relationships": [
@@ -410,6 +441,15 @@
           ],
           "record_kind": "resolved_package",
           "type": "library"
+        },
+        {
+          "name": "githits_scan_fixture",
+          "paths": [
+            "build.zig.zon"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "0.1.0"
         }
       ],
       "resolutions": [

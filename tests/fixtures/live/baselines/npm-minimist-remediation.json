@@ -1,6 +1,30 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "packages": [
+            "npm:minimist@0.0.8"
+          ],
+          "reason": "a source needed for this check was unavailable, the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 1 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -83,7 +107,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -113,8 +137,25 @@
         }
       },
       "dependencies": 1,
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },
@@ -296,6 +337,16 @@
     "stable": {
       "completeness": "recorded_lockfile_inventory",
       "components": [
+        {
+          "name": "audit-live-minimist",
+          "paths": [
+            "package-lock.json",
+            "package.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
         {
           "name": "minimist",
           "paths": [

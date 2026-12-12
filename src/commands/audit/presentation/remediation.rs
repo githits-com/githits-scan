@@ -1286,7 +1286,7 @@ fn explanation(value: &str) -> String {
         "parent_exact_lookup_limit" => {
             "the service reached its limit for looking up metadata for packages that depend on this dependency".into()
         }
-        "introduction_not_recorded" => "how the dependency was introduced is not recorded".into(),
+        "introduction_not_recorded" => super::search::INTRODUCTION_NOT_RECORDED.into(),
         "unbound_request" => super::search::UNBOUND_REQUEST.into(),
         "unsupported_selector" => "dependency requirement could not be evaluated".into(),
         "release_existence_unverified" => "target release availability not verified".into(),

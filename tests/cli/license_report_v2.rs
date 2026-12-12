@@ -78,6 +78,54 @@ fn license_report_v2_shows_both_zig_repository_source_conclusions() {
 }
 
 #[test]
+fn license_report_v2_distinguishes_conan_recipe_terms_from_checked_files() {
+    let report = serde_json::json!({
+        "schema_version":2,
+        "inventory":{"completeness":"recorded_lockfile_inventory","notices":[],"coverage":[]},
+        "components":[{
+            "name":"bzip2","version":"1.0.8","type":"library","record_kind":"locked_package",
+            "source_kind":"LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "inputs":{"manifest_paths":[],"lockfile_paths":["conan.lock"]},
+            "licenses":[{"license":{"name":"bzip2-1.0.8"}}],"observed_licenses":[],
+            "external_references":[],
+            "license_evidence":{
+                "source":"repository_declared","origin_scope":"conan_recipe",
+                "applicability_reason":"source_files_not_assessed","artifact_verification":"not_checked",
+                "raw":"bzip2-1.0.8","status":"unrecognized","syntax":"spdx",
+                "issues":[{"code":"unknown_identifier","identifier":"bzip2-1.0.8"}]
+            }
+        }]
+    });
+    let text = stdout(&run(&report, &["--quiet"]));
+    assert!(
+        text.contains("bzip2-1.0.8 (Conan recipe, source files not checked)"),
+        "{text}"
+    );
+    let details = stdout(&run(&report, &["--quiet", "--details"]));
+    for expected in [
+        "declared in the repository",
+        "Conan recipe",
+        "source files were not checked",
+        "unrecognized license identifier (bzip2-1.0.8)",
+        "conan.lock",
+    ] {
+        assert!(details.contains(expected), "{details}");
+    }
+    for raw in [
+        "unrecognized evidence",
+        "source_files_not_assessed",
+        "conan_recipe",
+        "unknown_identifier",
+    ] {
+        assert!(!details.contains(raw), "{details}");
+    }
+    assert_eq!(
+        run(&report, &["--json"]).stdout,
+        serde_json::to_vec(&report).expect("JSON")
+    );
+}
+
+#[test]
 fn license_report_v2_replays_compact_details_and_exact_json() {
     let repo = repository(&[]);
     let file = repo.path().join("report.json");
@@ -107,7 +155,7 @@ fn license_report_v2_replays_compact_details_and_exact_json() {
         "8 reported occurrences",
         "library classification assumed from inventory",
         "recorded lockfiles and manifest resolution",
-        "dependency coverage: catalog-dependency 1.0.0 (inputs: native/vcpkg.json): unknown",
+        "dependency coverage: catalog-dependency 1.0.0 (inputs: native/vcpkg.json): the service could not determine all dependencies",
         "reason: transitive dependencies were not included",
         "notice: Recorded inventory, not an exact installed build; artifacts were not inspected.",
         "manifest: app/package.json",
@@ -197,7 +245,7 @@ fn license_report_v2_explains_recorded_deno_evidence() {
         "the service does not collect JSR registry metadata",
         "the registry has no registered package URL type",
         concat!(
-            "dependency coverage: deno.lock (inputs: deno.lock): unknown\n",
+            "dependency coverage: deno.lock (inputs: deno.lock): the service could not determine all dependencies\n",
             "    reason: The Deno lockfile does not identify which projects use inline imports."
         ),
         "lockfile without an associated manifest",
@@ -206,6 +254,8 @@ fn license_report_v2_explains_recorded_deno_evidence() {
     ] {
         assert!(text.contains(detail), "missing {detail}: {text}");
     }
+    assert!(!text.contains("lock_subject"));
+    assert!(text.contains("kind: lockfile entry"));
     assert!(!text.contains("deno_inline_import_ownership_unavailable"));
     assert!(!text.contains("LOCKED_PACKAGE_SOURCE_KIND_JSR"));
     assert!(!text.contains("generic_software_subject"));
@@ -385,7 +435,7 @@ fn license_report_v2_named_gaps_and_domain_outcomes_keep_their_owners() {
         "outcome: absent",
         "diagnostic: reason: required input was not supplied",
         "diagnostic: unrecognized evidence (retained in JSON)",
-        "dependency coverage: unresolved reference ghost: unknown",
+        "dependency coverage: unidentified component: the service could not determine all dependencies and supplied no reason",
         "license issue: unrecognized issue (retained in JSON)",
     ] {
         assert!(text.contains(expected), "missing {expected}:\n{text}");

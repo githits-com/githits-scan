@@ -218,7 +218,7 @@ archive offline. When replaying, omit the repository path, `--config`,
 Audit requests report v5 automatically to show native lifecycle warnings and compact
 fix guidance from a single job. Reports can include potentially applicable advisories
 for code shipped in an exact package archive. Use `--details` to see the advisory IDs,
-archive digest, member files and source bindings. Scan exits 1 for an unignored match
+archive digest, member files and associated lockfiles. Scan exits 1 for an unignored match
 so you can check which archive you installed. These conditional matches stay separate
 from confirmed vulnerabilities and fix guidance.
 

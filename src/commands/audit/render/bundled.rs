@@ -23,7 +23,7 @@ pub(in crate::commands::audit) fn write(
         )?;
         writeln!(
             out,
-            "  These advisories apply only if you install the identified archive."
+            "  Check which archive your deployment installs. Only matches for that archive apply."
         )?;
         for group in &bundled.groups {
             match_line(group, details, out)?;
@@ -51,7 +51,7 @@ fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::R
         let _ = write!(row, " ({} ignored)", group.ignored_advisories.len());
     }
     if group.attribution_unverified {
-        row.push_str(" (archive binding or advisory count unverified)");
+        row.push_str(" (Scan could not verify the archive source or advisory count)");
     }
     line(&row, "  ", out)?;
     if details {
@@ -74,8 +74,8 @@ fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
         }
         writeln!(out)?;
     }
-    for id in g.component_observation_ids.iter().flatten() {
-        writeln!(out, "    Submitted component observation: {}", safe(id))?;
+    if !group.attribution_unverified && g.scope == "selected_component" {
+        writeln!(out, "    The submitted component identifies this archive.")?;
     }
     for id in &g.advisory_ids {
         write!(out, "    Advisory: {}", safe(id))?;
@@ -99,9 +99,7 @@ fn coverage(
 ) -> io::Result<()> {
     let coverage = &bundle.coverage;
     let no_matches = bundle.groups.is_empty();
-    if !bundle.coverage_incomplete
-        && !(details && (no_matches || !coverage.checked_artifacts.is_empty()))
-    {
+    if !(bundle.coverage_incomplete || details && no_matches) {
         return Ok(());
     }
     writeln!(out, "\n{}", palette.bold("Bundled component checks"))?;
@@ -132,9 +130,11 @@ fn coverage(
         }
     }
     if !coverage.unchecked_formats.is_empty() {
-        writeln!(
+        let formats = format_names(&coverage.unchecked_formats);
+        line(
+            &format!("The service could not verify which archives were selected for {formats}."),
+            "  ",
             out,
-            "  Some lockfile formats did not provide enough evidence to verify which archives were selected."
         )?;
     }
     let described: BTreeSet<_> = coverage
@@ -157,7 +157,7 @@ fn coverage(
             artifact.artifact_digest.as_str(),
         );
         let explanation = match artifact.status.as_str() {
-            "checked" if details => "The archive was inspected.",
+            "checked" if details && no_matches => "The archive was inspected.",
             "partial" if described.contains(&archive) => continue,
             "partial" => {
                 "The service reported an unfinished archive check without explaining what remained unchecked."
@@ -182,14 +182,47 @@ fn coverage(
             )?;
         }
     }
-    for gap in &coverage.gaps {
-        gap_line(gap, details, out)?;
+    for gaps in coverage.gaps.chunk_by(same_gap) {
+        gap_line(gaps, details, out)?;
     }
     Ok(())
 }
 
-fn gap_line(gap: &Gap, details: bool, out: &mut dyn Write) -> io::Result<()> {
-    let mut row = safe(&gap.coordinate.to_string());
+fn format_names(values: &[String]) -> String {
+    values
+        .iter()
+        .map(|value| match value.as_str() {
+            "LOCKFILE_FORMAT_BUN_TEXT" => "Bun",
+            "LOCKFILE_FORMAT_DENO" => "Deno",
+            "LOCKFILE_FORMAT_YARN_CLASSIC" => "Yarn Classic",
+            "LOCKFILE_FORMAT_YARN_BERRY" => "Yarn Berry",
+            "gradle" => "Gradle",
+            _ => "an unrecognized lockfile format",
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn same_gap(a: &Gap, b: &Gap) -> bool {
+    a.reason == b.reason
+        && a.message == b.message
+        && a.next_step == b.next_step
+        && a.check == b.check
+        && a.retry_at == b.retry_at
+        && a.platform == b.platform
+        && a.artifact_path == b.artifact_path
+        && a.artifact_digest == b.artifact_digest
+}
+
+fn gap_line(gaps: &[Gap], details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let gap = &gaps[0];
+    let mut row = gaps
+        .iter()
+        .map(|g| safe(&g.coordinate.to_string()))
+        .collect::<Vec<_>>()
+        .join(", ");
     if let Some(value) = &gap.platform {
         let _ = write!(row, " ({})", platform(value));
     }
@@ -212,6 +245,13 @@ fn gap_line(gap: &Gap, details: bool, out: &mut dyn Write) -> io::Result<()> {
         }
     }
     if !gap.next_step.trim().is_empty() {
+        if gap.reason == "gradle_jar_checksum_unrecorded" {
+            line(
+                "Scan does not upload Gradle verification metadata. Use the Audit API with the lockfile.",
+                "    ",
+                out,
+            )?;
+        }
         line(&safe(&gap.next_step), "    ", out)?;
     }
     if let Some(retry) = &gap.retry_at {

@@ -242,11 +242,11 @@ def sbom(document, _code, expected):
 
     entries, relationships, references = [], [], {}
     component_tree(rows(document, "components"), references, entries, relationships)
-    assertions(expected["witnesses"], entries)
-
     metadata = typed(document, "metadata", dict, {})
     if "component" in metadata:
-        component_tree([typed(metadata, "component", dict)], references, [], relationships)
+        component_tree([typed(metadata, "component", dict)], references, entries, relationships)
+    assertions(expected["witnesses"], entries)
+
     for dependency in rows(document, "dependencies", optional=True):
         ref = typed(dependency, "ref", str)
         for key in ("dependsOn", "provides"):
@@ -397,9 +397,20 @@ def license_coverage(inventory, subjects):
 def revision_only_license_metadata(identities):
     observed = []
     for identity in identities:
-        # A display version can come from a locked source revision even when
-        # the registry cannot resolve a version coordinate for license lookup.
+        if not (
+            identity.get("record_kind") == "locked_package"
+            and identity.get("source_kind") == "LOCKED_PACKAGE_SOURCE_KIND_OTHER"
+            and identity.get("source_revision")
+            and identity.get("version") == identity["source_revision"]
+        ):
+            continue
         evidence = identity.get("license_evidence")
+        # Either lookup can qualify the same source-license conclusion for the locked revision.
+        repository_conclusion = (
+            isinstance(evidence, dict)
+            and evidence.get("applicability_reason") == "repository_source_license"
+            and evidence.get("source") in ("registry_declared", "repository_detected")
+        )
         lookup_only = (
             identity.get("metadata_reason") == "missing_coordinate" and evidence is None
         ) or (
@@ -407,21 +418,16 @@ def revision_only_license_metadata(identities):
             and evidence.get("applicability_reason") == "absent_declaration"
             and evidence.get("artifact_verification") == "not_checked"
         )
-        if (
-            identity.get("record_kind") == "locked_package"
-            and identity.get("source_kind") == "LOCKED_PACKAGE_SOURCE_KIND_OTHER"
-            and identity.get("source_revision")
-            and identity.get("version") == identity["source_revision"]
-            and not identity["licenses"]
-            and not identity["observed_licenses"]
-            and lookup_only
-        ):
-            evidence = {
-                key: identity.pop(key) for key in ("metadata_status", "metadata_reason", "license_evidence")
-                if key in identity
-            }
-            if evidence:
-                observed.append({"subject": occurrence_subject(identity, True), **evidence})
+        empty_lookup = lookup_only and not identity["licenses"] and not identity["observed_licenses"]
+        if not (repository_conclusion or empty_lookup):
+            continue
+        metadata = {
+            key: identity.pop(key) for key in ("metadata_status", "metadata_reason", "license_evidence")
+            if key in identity
+        }
+        if repository_conclusion:
+            identity["license_evidence"] = fields(evidence, "applicability_reason", "artifact_verification")
+        observed.append({"subject": occurrence_subject(identity, True), **metadata})
     return sorted_rows(observed)
 
 
@@ -543,6 +549,30 @@ def check_remediation(document, findings, code, expected):
     raise Regression(f"No qualified upgrade for {package} in {path} addresses {', '.join(sorted(advisories))}")
 
 
+def audit_gaps(issues):
+    stable = []
+    advisory_details = []
+    seen_advisory_gaps = set()
+    for issue in issues:
+        gap = {
+            **fields(issue, "check", "status", "actionable"),
+            "files": strings(issue, "files", optional=True),
+            "required_files": strings(issue, "required_files", optional=True),
+        }
+        if issue.get("check") == "vulnerabilities":
+            advisory_details.append({
+                **gap, **fields(issue, "reason"),
+                "packages": strings(issue, "packages", optional=True),
+            })
+            # Scan groups these issues by reason. Several groups can describe the same coverage gap.
+            key = json.dumps(gap, sort_keys=True)
+            if key in seen_advisory_gaps:
+                continue
+            seen_advisory_gaps.add(key)
+        stable.append(gap)
+    return sorted_rows(stable), sorted_rows(advisory_details)
+
+
 def audit(document, code, expected):
     if document.get("schema_version") != 2:
         raise BadReport("Expected audit report schema 2")
@@ -577,14 +607,23 @@ def audit(document, code, expected):
         )
     else:
         expect(dependencies > 0, "Audit did not account for any dependencies")
+    bundled = typed(document, "bundled", dict, {})
+    groups = rows(bundled, "groups") if "bundled" in document else []
+    unignored_bundle = any(
+        set(strings(group, "advisory_ids")) - {
+            typed(ignore, "id", str) for ignore in rows(group, "ignored_advisories", optional=True)
+        }
+        for group in groups if not group.get("attribution_unverified")
+    )
     has_findings = (
         any(not row.get("ignored") for row in findings) or outdated or native_findings or warnings
-        or duplicates or mismatches
+        or duplicates or mismatches or unignored_bundle
     )
     expect(code == int(bool(has_findings or actionable)), "Audit exit disagrees with the report")
     if "remediation" in expected:
         check_remediation(document, findings, code, expected["remediation"])
 
+    gaps, advisory_details = audit_gaps(issues)
     stable = {
         "incomplete": incomplete,
         "actionable_incomplete": actionable,
@@ -596,11 +635,7 @@ def audit(document, code, expected):
             }
             for key in ("deprecation", "withdrawal", "registry_archival", "repository_archival")
         },
-        "gaps": sorted_rows({
-            **fields(issue, "check", "status", "actionable"),
-            "files": strings(issue, "files", optional=True),
-            "required_files": strings(issue, "required_files", optional=True),
-        } for issue in issues),
+        "gaps": gaps,
         "native_gaps": sorted_rows({
             **fields(row, "check", "status", "reason"),
             "paths": strings(row, "paths"),
@@ -631,6 +666,10 @@ def audit(document, code, expected):
             "remaining_findings": audit_findings(row, "remaining_findings"),
         } for row in rows(typed(document, "remediation", dict, {}), "recommendations", optional=True)),
     }
+    if "bundled" in document:
+        observations["bundled"] = bundled
+    if advisory_details:
+        observations["advisory_coverage_gaps"] = advisory_details
     if expected.get("locked"):
         stable["dependencies"] = observations.pop("dependencies")
     platform = rows(document, "composer_platform", optional=True)

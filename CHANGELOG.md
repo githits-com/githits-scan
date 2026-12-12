@@ -13,6 +13,77 @@ pre-public baseline, not a supported installation target. Historical flags in
 that section describe 0.2.0 only; use the README for current commands and the
 0.3.0 migration notes when updating pre-public automation.
 
+## [0.8.0] - 2026-12-08
+
+### Added
+
+- **Combined audit and bundled advisories** - Live audits request version 5 to
+  show lifecycle warnings and fix guidance together. Check which archive your
+  deployment installs before acting on a bundled advisory. Unignored matches
+  can cause exit 1. Use `--details` for advisory IDs and archive evidence.
+  Replay raw version 4 or 5 results and saved analyses from versions 3–5.
+- **Verified Cargo workspace updates** - Audit names the member manifest and
+  dependency pin to edit, the exact releases that would enter the audited
+  dependency groups in `Cargo.lock`, and their advisory results. When the
+  service cannot verify an edit, audit shows what blocked the check.
+- **Checked requirements for joint audit updates** - Show the proposed requester
+  release, its recorded requirement, and the proposed dependency version that
+  satisfies it in the named file. Preserve the supplied checks in JSON and saved
+  analysis for replay.
+- **Checked Go audit fixes** - Audit shows the exact module upgrade and any
+  required `go` directive edit, the module releases the project would select,
+  and their advisory results. Competing edits are flagged.
+- **Project verification for audit changes** - Audit shows the service's
+  verification of selected changes and rejected candidates, including the exact
+  edits, checked paths and contexts, and supplied next steps.
+- **Composer platform evidence** - Audit explains incompatible PHP requirements
+  and gives a runtime check when the lockfile has no declared target. Detailed
+  and JSON reports retain the requesting packages and constraints.
+- **Deno lockfiles** - Detect `deno.lock` versions 3–5 and use their recorded npm
+  and JSR inventory in SBOMs, audits, license reports and dependency diffs.
+  Omitted URL imports and unavailable JSR advisory checks are informational.
+  Review scan scope and saved SBOM baselines when upgrading a repository that
+  contains `deno.lock`.
+
+### Changed
+
+- **Qualified license terms** - Releases with missing license declarations,
+  including Go modules, can pass when policy allows every qualified SPDX term.
+  Denials name the rejected IDs and show where the evidence was found.
+- **Audit remediation progress** - Audit shows when the service is checking
+  remediation options.
+- **Rust API migration** - Handle `api::jobs::Phase::Remediating` and
+  `catalog::Ecosystem::Deno` in exhaustive matches. `Ecosystem::ALL` now
+  includes 17 entries.
+- **Published 0.7.0 installation examples** - Pin the Cargo installation and
+  CI examples to the published crates.io 0.7.0 release.
+
+### Fixed
+
+- **Incomplete upgrade guidance** - Audit shows the advisory context and the
+  candidate's conflicting requirements. When the report has specific evidence
+  for that release and requester, audit uses it to explain the search result.
+  Detailed output identifies when the report lacks the route that introduced
+  a dependency or when a new dependency was left unchecked.
+- **Advisory coverage explanations** - Audit explains when the service could
+  not assess a release's source for related advisories, had incomplete or
+  unavailable sources, or lacks package-version advisory data for a registry.
+- **Composer advisory blocks** - Audit names the manifest, blocked release and
+  advisory count. It explains when the remaining releases cannot satisfy project
+  requirements and shows which constraints and affected ranges to check.
+- **Repository license provenance** - License report details explain when the
+  conclusion applies to a dependency's repository source, including the MIT
+  conclusions for the pinned Zig dependencies. Scan identifies Conan recipe
+  declarations when the service did not check the source files.
+- **Locked source builds** - Replace yanked Serde lockfile entries with
+  version 1.0.230.
+
+### Security
+
+- **JSON parsing dependency** - Lock `serde_json` 1.0.157 to address
+  [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) and
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

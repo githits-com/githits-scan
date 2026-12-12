@@ -1,6 +1,75 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [
+            {
+              "artifact_digest": "sha256:dc383c07b76109f368f6106eee2b593b04a011ea4d55f652c6ca24a754d1cdd1",
+              "artifact_path": "/packages/ba/06/a07f096c664aeb9f01624f858c3add0a4e913d6c96257acb4fce61e7de14/certifi-2024.2.2-py3-none-any.whl",
+              "coordinate": {
+                "name": "certifi",
+                "registry": "pypi",
+                "version": "2024.2.2"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:753f10e867343b4511128c6ed8c82f7bec3bd026875576dfd88483c5c73b2fd8",
+              "artifact_path": "/packages/40/26/f35951c45070edc957ba40a5b1db3cf60a9dbb1b350c2d5bef03e01e61de/charset_normalizer-3.3.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+              "coordinate": {
+                "name": "charset-normalizer",
+                "registry": "pypi",
+                "version": "3.3.2"
+              },
+              "platform": "linux-x64",
+              "status": "checked"
+            },
+            {
+              "artifact_digest": "sha256:82fee1fc78add43492d3a1898bfa6d8a904cc97d8427f683ed8e798d07761aa0",
+              "artifact_path": "/packages/e5/3e/741d8c82801c347547f8a2a06aa57dbb1992be9e948df2ea0eda2c8b79e8/idna-3.7-py3-none-any.whl",
+              "coordinate": {
+                "name": "idna",
+                "registry": "pypi",
+                "version": "3.7"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:fc06670dd0ed212426dfeb94fc1b983d917c4f9847c863f313c9dfaaffb7c23c",
+              "artifact_path": "/packages/c3/20/748e38b466e0819491f0ce6e90ebe4184966ee304fe483e2c414b0f4ef07/requests-2.32.2-py3-none-any.whl",
+              "coordinate": {
+                "name": "requests",
+                "registry": "pypi",
+                "version": "2.32.2"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:450b20ec296a467077128bff42b73080516e71b56ff59a60a02bef2232c4fa9d",
+              "artifact_path": "/packages/a2/73/a68704750a7679d0b6d3ad7aa8d4da8e14e151ae82e6fee774e6e0d05ec8/urllib3-2.2.1-py3-none-any.whl",
+              "coordinate": {
+                "name": "urllib3",
+                "registry": "pypi",
+                "version": "2.2.1"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            }
+          ],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": []
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -31,7 +100,7 @@
           "files": [
             "poetry.lock"
           ],
-          "latest": "3.20",
+          "latest": "3.22",
           "package": "pypi:idna@3.7"
         },
         {
@@ -286,7 +355,7 @@
             "poetry.lock"
           ],
           "package": "pypi:urllib3@2.2.1",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-34jh-p97f-mpxf",
@@ -302,7 +371,7 @@
             "poetry.lock"
           ],
           "package": "pypi:urllib3@2.2.1",
-          "severity": "CVSS_V3 7.5"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-48p4-8xcf-vxj5",
@@ -318,7 +387,7 @@
             "poetry.lock"
           ],
           "package": "pypi:idna@3.7",
-          "severity": "CVSS_V3 5.3"
+          "severity": "CVSS_V4 6.9"
         },
         {
           "advisory": "GHSA-6q48-6c7w-9gw2",
@@ -358,7 +427,7 @@
             "poetry.lock"
           ],
           "package": "pypi:urllib3@2.2.1",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-pq67-6m6q-mj2v",
@@ -374,7 +443,7 @@
             "poetry.lock"
           ],
           "package": "pypi:urllib3@2.2.1",
-          "severity": "CVSS_V3 5.3"
+          "severity": "CVSS_V4 8.2"
         },
         {
           "advisory": "GHSA-vxq7-64xx-v4gw",
@@ -382,7 +451,7 @@
             "poetry.lock"
           ],
           "package": "pypi:urllib3@2.2.1",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
         }
       ]
     },
