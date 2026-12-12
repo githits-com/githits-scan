@@ -1,46 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "poetry.lock"
-          ],
-          "packages": [
-            "pypi:certifi@2024.2.2",
-            "pypi:idna@3.7",
-            "pypi:requests@2.32.2",
-            "pypi:urllib3@2.2.1"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "poetry.lock"
-          ],
-          "packages": [
-            "pypi:charset-normalizer@3.3.2"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 5 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "bundled": {
         "coverage": {
           "checked_artifacts": [
@@ -542,31 +502,6 @@
           "files": [
             "pyproject.toml"
           ],
-          "required_files": [],
-          "status": "incomplete"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "poetry.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "poetry.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

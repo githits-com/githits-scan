@@ -1,48 +1,6 @@
 {
   "audit": {
     "observations": {
-      "advisory_coverage_gaps": [
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "rebar.lock"
-          ],
-          "packages": [
-            "hex:certifi@2.9.0",
-            "hex:metrics@1.0.1",
-            "hex:mimerl@1.2.0",
-            "hex:parse_trans@3.3.1",
-            "hex:unicode_util_compat@0.7.0"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "rebar.lock"
-          ],
-          "packages": [
-            "hex:idna@6.1.1",
-            "hex:ssl_verify_fun@1.1.6"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "packages": [],
-          "reason": "the service completed 0 of 7 package checks",
-          "required_files": [],
-          "status": "incomplete"
-        }
-      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -246,31 +204,6 @@
           ],
           "required_files": [],
           "status": "unknown"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "rebar.lock"
-          ],
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "rebar.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [],
-          "required_files": [],
-          "status": "incomplete"
         }
       ],
       "incomplete": true,

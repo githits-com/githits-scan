@@ -9,41 +9,9 @@
             "pdm.lock"
           ],
           "packages": [
-            "pypi:certifi@2025.1.31",
-            "pypi:idna@2.7",
-            "pypi:pytest@3.2.5",
-            "pypi:setuptools@39.2.0",
-            "pypi:urllib3@1.26.20"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "pdm.lock"
-          ],
-          "packages": [
-            "pypi:chardet@3.0.4",
-            "pypi:charset-normalizer@2.0.12",
-            "pypi:colorama@0.3.9"
-          ],
-          "reason": "a source provided incomplete information for this check",
-          "required_files": [],
-          "status": "non_affecting"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "pdm.lock"
-          ],
-          "packages": [
             "pypi:py@1.4.34"
           ],
-          "reason": "a source provided incomplete information for this check, the service did not assess the release's source for related advisories",
+          "reason": "the service did not assess the release's source for related advisories",
           "required_files": [],
           "status": "affected"
         },
@@ -56,7 +24,7 @@
           "packages": [
             "pypi:requests@2.27.1"
           ],
-          "reason": "a source provided incomplete information for this check, the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
           "required_files": [],
           "status": "affected"
         },
@@ -65,7 +33,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "the service completed 0 of 10 package checks",
+          "reason": "the service completed 8 of 10 package checks",
           "required_files": [],
           "status": "incomplete"
         }
@@ -883,15 +851,6 @@
           ],
           "required_files": [],
           "status": "affected"
-        },
-        {
-          "actionable": true,
-          "check": "vulnerabilities",
-          "files": [
-            "pdm.lock"
-          ],
-          "required_files": [],
-          "status": "non_affecting"
         },
         {
           "actionable": true,
