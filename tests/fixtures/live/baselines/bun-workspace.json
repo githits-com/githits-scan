@@ -1,6 +1,21 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": [
+            "LOCKFILE_FORMAT_BUN_TEXT"
+          ]
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [
@@ -71,7 +86,7 @@
       },
       "dependencies": 1,
       "gaps": [],
-      "incomplete": false,
+      "incomplete": true,
       "native_gaps": []
     }
   },

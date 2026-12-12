@@ -1,6 +1,30 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Gemfile.lock"
+          ],
+          "packages": [
+            "rubygems:rake@13.2.1"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 1 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -58,6 +82,22 @@
           "files": [
             "Gemfile"
           ],
+          "required_files": [],
+          "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Gemfile.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

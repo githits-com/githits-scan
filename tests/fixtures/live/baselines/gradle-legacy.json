@@ -1,6 +1,96 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gradle/dependency-locks/compileClasspath.lockfile"
+          ],
+          "packages": [
+            "maven:org.springframework:spring-beans@5.0.5.RELEASE",
+            "maven:org.springframework:spring-core@5.0.5.RELEASE"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gradle/dependency-locks/compileClasspath.lockfile"
+          ],
+          "packages": [
+            "maven:org.springframework:spring-jcl@5.0.5.RELEASE"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 3 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-beans",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            },
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-core",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            },
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-jcl",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            }
+          ],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": [
+            "gradle"
+          ]
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -243,6 +333,31 @@
           "files": [
             "gradle/dependency-locks/compileClasspath.lockfile"
           ],
+          "required_files": [],
+          "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gradle/dependency-locks/compileClasspath.lockfile"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gradle/dependency-locks/compileClasspath.lockfile"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
           "required_files": [],
           "status": "incomplete"
         }

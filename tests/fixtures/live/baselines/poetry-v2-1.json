@@ -9,9 +9,18 @@
             "poetry.lock"
           ],
           "packages": [
-            "pypi:click@8.1.8"
+            "pypi:atomicwrites@1.4.1",
+            "pypi:attrs@25.1.0",
+            "pypi:colorama@0.4.6",
+            "pypi:itsdangerous@2.2.0",
+            "pypi:markupsafe@3.0.2",
+            "pypi:more-itertools@10.6.0",
+            "pypi:packaging@24.2",
+            "pypi:pluggy@0.13.1",
+            "pypi:ruff@0.8.3",
+            "pypi:wcwidth@0.2.13"
           ],
-          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "reason": "a source provided incomplete information for this check",
           "required_files": [],
           "status": "non_affecting"
         },
@@ -22,9 +31,38 @@
             "poetry.lock"
           ],
           "packages": [
+            "pypi:click@8.1.8"
+          ],
+          "reason": "a source provided incomplete information for this check, the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "packages": [
+            "pypi:flask@1.0.3",
+            "pypi:jinja2@3.1.5",
+            "pypi:pytest@5.4.3",
+            "pypi:werkzeug@3.1.3"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "packages": [
             "pypi:py@1.11.0"
           ],
-          "reason": "the service did not assess the release's source for related advisories",
+          "reason": "a source provided incomplete information for this check, the service did not assess the release's source for related advisories",
           "required_files": [],
           "status": "non_affecting"
         },
@@ -33,11 +71,190 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "14 of 16 packages checked",
+          "reason": "the service completed 0 of 16 package checks",
           "required_files": [],
           "status": "incomplete"
         }
       ],
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [
+            {
+              "artifact_digest": "sha256:c75a69e28a550a7e93789579c22aa26b0f5b83b75dc4e08fe092980051e1090a",
+              "artifact_path": "/packages/fc/30/d4986a882011f9df997a55e6becd864812ccfcd821d64aac8570ee39f719/attrs-25.1.0-py3-none-any.whl",
+              "coordinate": {
+                "name": "attrs",
+                "registry": "pypi",
+                "version": "25.1.0"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:63c132bbbed01578a06712a2d1f497bb62d9c1c0d329b7903a866228027263b2",
+              "artifact_path": "/packages/7e/d4/7ebdbd03970677812aac39c869717059dbb71a4cfc033ca6e5221787892c/click-8.1.8-py3-none-any.whl",
+              "coordinate": {
+                "name": "click",
+                "registry": "pypi",
+                "version": "8.1.8"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+              "artifact_path": "/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "colorama",
+                "registry": "pypi",
+                "version": "0.4.6"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:e7d32475d1de5facaa55e3958bc4ec66d3762076b074296aa50ef8fdc5b9df61",
+              "artifact_path": "/packages/9a/74/670ae9737d14114753b8c8fdf2e8bd212a05d3b361ab15b44937dfd40985/Flask-1.0.3-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "flask",
+                "registry": "pypi",
+                "version": "1.0.3"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef",
+              "artifact_path": "/packages/04/96/92447566d16df59b2a776c0fb82dbc4d9e07cd95062562af01e408583fc4/itsdangerous-2.2.0-py3-none-any.whl",
+              "coordinate": {
+                "name": "itsdangerous",
+                "registry": "pypi",
+                "version": "2.2.0"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:aba0f4dc9ed8013c424088f68a5c226f7d6097ed89b246d7749c2ec4175c6adb",
+              "artifact_path": "/packages/bd/0f/2ba5fbcd631e3e88689309dbe978c5769e883e4b84ebfe7da30b43275c5a/jinja2-3.1.5-py3-none-any.whl",
+              "coordinate": {
+                "name": "jinja2",
+                "registry": "pypi",
+                "version": "3.1.5"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:a123e330ef0853c6e822384873bef7507557d8e4a082961e1defa947aa59ba84",
+              "artifact_path": "/packages/f1/a4/aefb044a2cd8d7334c8a47d3fb2c9f328ac48cb349468cc31c20b539305f/MarkupSafe-3.0.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+              "coordinate": {
+                "name": "markupsafe",
+                "registry": "pypi",
+                "version": "3.0.2"
+              },
+              "platform": "linux-x64",
+              "status": "checked"
+            },
+            {
+              "artifact_digest": "sha256:6eb054cb4b6db1473f6e15fcc676a08e4732548acd47c708f0e179c2c7c01e89",
+              "artifact_path": "/packages/23/62/0fe302c6d1be1c777cab0616e6302478251dfbf9055ad426f5d0def75c89/more_itertools-10.6.0-py3-none-any.whl",
+              "coordinate": {
+                "name": "more-itertools",
+                "registry": "pypi",
+                "version": "10.6.0"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759",
+              "artifact_path": "/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/packaging-24.2-py3-none-any.whl",
+              "coordinate": {
+                "name": "packaging",
+                "registry": "pypi",
+                "version": "24.2"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:966c145cd83c96502c3c3868f50408687b38434af77734af1e9ca461a4081d2d",
+              "artifact_path": "/packages/a0/28/85c7aa31b80d150b772fbe4a229487bc6644da9ccb7e427dd8cc60cb8a62/pluggy-0.13.1-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "pluggy",
+                "registry": "pypi",
+                "version": "0.13.1"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:607c53218732647dff4acdfcd50cb62615cedf612e72d1724fb1a0cc6405b378",
+              "artifact_path": "/packages/f6/f0/10642828a8dfb741e5f3fbaac830550a518a775c7fff6f04a007259b0548/py-1.11.0-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "py",
+                "registry": "pypi",
+                "version": "1.11.0"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:5c0db86b698e8f170ba4582a492248919255fcd4c79b1ee64ace34301fb589a1",
+              "artifact_path": "/packages/9f/f3/0a83558da436a081344aa6c8b85ea5b5f05071214106036ce341b7769b0b/pytest-5.4.3-py3-none-any.whl",
+              "coordinate": {
+                "name": "pytest",
+                "registry": "pypi",
+                "version": "5.4.3"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:d7c65bc0cadce32255e93c57d57ecc2cca23149edd52714c0c5d6fa11ec328cd",
+              "artifact_path": "/packages/4e/84/affcb30bacb94f6036a128ad5de0e29f543d3f67ee42b490b17d68e44b8a/ruff-0.8.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+              "coordinate": {
+                "name": "ruff",
+                "registry": "pypi",
+                "version": "0.8.3"
+              },
+              "platform": "linux-x64",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:3da69048e4540d84af32131829ff948f1e022c1c6bdb8d6102117aac784f6859",
+              "artifact_path": "/packages/fd/84/fd2ba7aafacbad3c4201d395674fc6348826569da3c0937e75505ead3528/wcwidth-0.2.13-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "wcwidth",
+                "registry": "pypi",
+                "version": "0.2.13"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:54b78bf3716d19a65be4fceccc0d1d7b89e608834989dfae50ea87564639213e",
+              "artifact_path": "/packages/52/24/ab44c871b0f07f491e5d2ad12c9bd7358e527510618cb1b803a88e986db1/werkzeug-3.1.3-py3-none-any.whl",
+              "coordinate": {
+                "name": "werkzeug",
+                "registry": "pypi",
+                "version": "3.1.3"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            }
+          ],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": []
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -47,7 +264,7 @@
           "files": [
             "poetry.lock"
           ],
-          "latest": "0.17.6",
+          "latest": "0.17.7",
           "package": "pypi:ruff@0.8.3"
         },
         {
@@ -130,6 +347,69 @@
       ],
       "recommendations": [
         {
+          "addressed_findings": [],
+          "changes": [],
+          "checks": {
+            "advisories": "not_assessed",
+            "availability_source": "not_assessed",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "limited",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "unverified",
+            "requirements": "not_assessed",
+            "withdrawal": "unknown"
+          },
+          "outcome": "indeterminate",
+          "remaining_findings": [
+            {
+              "advisory": "GHSA-6w46-j5rx-g56g",
+              "files": [
+                "poetry.lock"
+              ],
+              "package": "pypi:pytest@5.4.3"
+            }
+          ],
+          "subject": "pypi:pytest@5.4.3"
+        },
+        {
+          "addressed_findings": [],
+          "changes": [],
+          "checks": {
+            "advisories": "not_assessed",
+            "availability_source": "not_assessed",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "not_assessed",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "unverified",
+            "requirements": "not_assessed",
+            "withdrawal": "unknown"
+          },
+          "outcome": "indeterminate",
+          "remaining_findings": [
+            {
+              "advisory": "GHSA-68rp-wp8r-4726",
+              "files": [
+                "poetry.lock"
+              ],
+              "package": "pypi:flask@1.0.3"
+            },
+            {
+              "advisory": "GHSA-m2qf-hxjv-5gpq",
+              "files": [
+                "poetry.lock"
+              ],
+              "package": "pypi:flask@1.0.3"
+            }
+          ],
+          "subject": "pypi:flask@1.0.3"
+        },
+        {
           "addressed_findings": [
             {
               "advisory": "GHSA-29vq-49wr-vm6x",
@@ -192,91 +472,6 @@
         {
           "addressed_findings": [
             {
-              "advisory": "GHSA-68rp-wp8r-4726",
-              "files": [
-                "poetry.lock"
-              ],
-              "package": "pypi:flask@1.0.3"
-            },
-            {
-              "advisory": "GHSA-m2qf-hxjv-5gpq",
-              "files": [
-                "poetry.lock"
-              ],
-              "package": "pypi:flask@1.0.3"
-            }
-          ],
-          "changes": [
-            {
-              "from_version": "1.0.3",
-              "name": "flask",
-              "paths": [
-                "poetry.lock"
-              ],
-              "registry": "pypi",
-              "strategy": "unknown",
-              "target_version": "3.1.3"
-            }
-          ],
-          "checks": {
-            "advisories": "non_affecting",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "not_assessed",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "blocked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "proposed",
-          "remaining_findings": [],
-          "subject": "pypi:flask@1.0.3"
-        },
-        {
-          "addressed_findings": [
-            {
-              "advisory": "GHSA-6w46-j5rx-g56g",
-              "files": [
-                "poetry.lock"
-              ],
-              "package": "pypi:pytest@5.4.3"
-            }
-          ],
-          "changes": [
-            {
-              "from_version": "5.4.3",
-              "name": "pytest",
-              "paths": [
-                "poetry.lock"
-              ],
-              "registry": "pypi",
-              "strategy": "unknown",
-              "target_version": "9.0.3"
-            }
-          ],
-          "checks": {
-            "advisories": "non_affecting",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "limited",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "blocked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "proposed",
-          "remaining_findings": [],
-          "subject": "pypi:pytest@5.4.3"
-        },
-        {
-          "addressed_findings": [
-            {
               "advisory": "GHSA-cpwx-vrp4-4pq7",
               "files": [
                 "poetry.lock"
@@ -322,7 +517,7 @@
             "poetry.lock"
           ],
           "package": "pypi:werkzeug@3.1.3",
-          "severity": "SEVERITY_LABEL 6"
+          "severity": "CVSS_V4 6.3"
         },
         {
           "advisory": "GHSA-68rp-wp8r-4726",
@@ -346,7 +541,7 @@
             "poetry.lock"
           ],
           "package": "pypi:werkzeug@3.1.3",
-          "severity": "CVSS_V3 5.3"
+          "severity": "CVSS_V4 6.3"
         },
         {
           "advisory": "GHSA-cpwx-vrp4-4pq7",
@@ -362,7 +557,7 @@
             "poetry.lock"
           ],
           "package": "pypi:werkzeug@3.1.3",
-          "severity": "SEVERITY_LABEL 6"
+          "severity": "CVSS_V4 6.3"
         },
         {
           "advisory": "GHSA-hgf8-39gv-g3f2",
@@ -370,7 +565,7 @@
             "poetry.lock"
           ],
           "package": "pypi:werkzeug@3.1.3",
-          "severity": "SEVERITY_LABEL 6"
+          "severity": "CVSS_V4 6.3"
         },
         {
           "advisory": "GHSA-m2qf-hxjv-5gpq",
@@ -431,6 +626,15 @@
           ],
           "required_files": [],
           "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "poetry.lock"
+          ],
+          "required_files": [],
+          "status": "affected"
         },
         {
           "actionable": true,

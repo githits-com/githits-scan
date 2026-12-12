@@ -9,9 +9,13 @@
             "pdm.lock"
           ],
           "packages": [
-            "pypi:py@1.4.34"
+            "pypi:certifi@2025.1.31",
+            "pypi:idna@2.7",
+            "pypi:pytest@3.2.5",
+            "pypi:setuptools@39.2.0",
+            "pypi:urllib3@1.26.20"
           ],
-          "reason": "the service did not assess the release's source for related advisories",
+          "reason": "a source provided incomplete information for this check",
           "required_files": [],
           "status": "affected"
         },
@@ -22,10 +26,37 @@
             "pdm.lock"
           ],
           "packages": [
-            "pypi:requests@2.27.1",
-            "pypi:setuptools@39.2.0"
+            "pypi:chardet@3.0.4",
+            "pypi:charset-normalizer@2.0.12",
+            "pypi:colorama@0.3.9"
           ],
-          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "packages": [
+            "pypi:py@1.4.34"
+          ],
+          "reason": "a source provided incomplete information for this check, the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "packages": [
+            "pypi:requests@2.27.1"
+          ],
+          "reason": "a source provided incomplete information for this check, the service could not verify whether the package release includes the component affected by the upstream advisory",
           "required_files": [],
           "status": "affected"
         },
@@ -34,11 +65,135 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "7 of 10 packages checked",
+          "reason": "the service completed 0 of 10 package checks",
           "required_files": [],
           "status": "incomplete"
         }
       ],
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [
+            {
+              "artifact_digest": "sha256:ca78db4565a652026a4db2bcdf68f2fb589ea80d0be70e03929ed730746b84fe",
+              "artifact_path": "/packages/38/fc/bce832fd4fd99766c04d1ee0eead6b0ec6486fb100ae5e74c1d91292b982/certifi-2025.1.31-py3-none-any.whl",
+              "coordinate": {
+                "name": "certifi",
+                "registry": "pypi",
+                "version": "2025.1.31"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:fc323ffcaeaed0e0a02bf4d117757b98aed530d9ed4531e3e15460124c106691",
+              "artifact_path": "/packages/bc/a9/01ffebfb562e4274b6487b4bb1ddec7ca55ec7510b22e4c51f14098443b8/chardet-3.0.4-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "chardet",
+                "registry": "pypi",
+                "version": "3.0.4"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:6881edbebdb17b39b4eaaa821b438bf6eddffb4468cf344f09f89def34a8b1df",
+              "artifact_path": "/packages/06/b3/24afc8868eba069a7f03650ac750a778862dc34941a4bebeb58706715726/charset_normalizer-2.0.12-py3-none-any.whl",
+              "coordinate": {
+                "name": "charset-normalizer",
+                "registry": "pypi",
+                "version": "2.0.12"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:463f8483208e921368c9f306094eb6f725c6ca42b0f97e313cb5d5512459feda",
+              "artifact_path": "/packages/db/c8/7dcf9dbcb22429512708fe3a547f8b6101c0d02137acbd892505aee57adf/colorama-0.3.9-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "colorama",
+                "registry": "pypi",
+                "version": "0.3.9"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:156a6814fb5ac1fc6850fb002e0852d56c0c8d2531923a51032d1b70760e186e",
+              "artifact_path": "/packages/4b/2a/0276479a4b3caeb8a8c1af2f8e4355746a97fab05a372e4a2c6a6b876165/idna-2.7-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "idna",
+                "registry": "pypi",
+                "version": "2.7"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:2ccb79b01769d99115aa600d7eed99f524bf752bba8f041dc1c184853514655a",
+              "artifact_path": "/packages/53/67/9620edf7803ab867b175e4fd23c7b8bd8eba11cb761514dcd2e726ef07da/py-1.4.34-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "py",
+                "registry": "pypi",
+                "version": "1.4.34"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:241d7e7798d79192a123ceaf64c602b4d233eacf6d6e42ae27caa97f498b7dc6",
+              "artifact_path": "/packages/ef/41/d8a61f1b2ba308e96b36106e95024977e30129355fd12087f23e4b9852a1/pytest-3.2.5-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "pytest",
+                "registry": "pypi",
+                "version": "3.2.5"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:f22fa1e554c9ddfd16e6e41ac79759e17be9e492b3587efa038054674760e72d",
+              "artifact_path": "/packages/2d/61/08076519c80041bc0ffa1a8af0cbd3bf3e2b62af10435d269a9d0f40564d/requests-2.27.1-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "requests",
+                "registry": "pypi",
+                "version": "2.27.1"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:8fca9275c89964f13da985c3656cb00ba029d7f3916b37990927ffdf264e7926",
+              "artifact_path": "/packages/7f/e1/820d941153923aac1d49d7fc37e17b6e73bfbd2904959fffbad77900cf92/setuptools-39.2.0-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "setuptools",
+                "registry": "pypi",
+                "version": "39.2.0"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            },
+            {
+              "artifact_digest": "sha256:0ed14ccfbf1c30a9072c7ca157e4319b70d65f623e91e7b32fadb2853431016e",
+              "artifact_path": "/packages/33/cf/8435d5a7159e2a9c83a95896ed596f68cf798005fe107cc655b5c5c14704/urllib3-1.26.20-py2.py3-none-any.whl",
+              "coordinate": {
+                "name": "urllib3",
+                "registry": "pypi",
+                "version": "1.26.20"
+              },
+              "platform": "any",
+              "status": "unsupported"
+            }
+          ],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": []
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -83,7 +238,7 @@
           "files": [
             "pdm.lock"
           ],
-          "latest": "3.21",
+          "latest": "3.22",
           "package": "pypi:idna@2.7"
         },
         {
@@ -117,9 +272,79 @@
       ],
       "recommendations": [
         {
+          "addressed_findings": [],
+          "changes": [],
+          "checks": {
+            "advisories": "not_assessed",
+            "availability_source": "not_assessed",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "limited",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "unverified",
+            "requirements": "not_assessed",
+            "withdrawal": "unknown"
+          },
+          "outcome": "indeterminate",
+          "remaining_findings": [
+            {
+              "advisory": "CVE-2026-145817",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            },
+            {
+              "advisory": "GHSA-5rjg-fvgr-3xxf",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            },
+            {
+              "advisory": "GHSA-cx63-2mw6-8hw5",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            },
+            {
+              "advisory": "GHSA-h35f-9h28-mq5c",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            },
+            {
+              "advisory": "GHSA-r9hx-vwmv-q579",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            },
+            {
+              "advisory": "GHSA-xmj3-9gf7-h52w",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:setuptools@39.2.0"
+            }
+          ],
+          "subject": "pypi:setuptools@39.2.0"
+        },
+        {
           "addressed_findings": [
             {
               "advisory": "GHSA-2xpw-w6gg-jr37",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:urllib3@1.26.20"
+            },
+            {
+              "advisory": "GHSA-34jh-p97f-mpxf",
               "files": [
                 "pdm.lock"
               ],
@@ -196,73 +421,6 @@
           "outcome": "proposed",
           "remaining_findings": [],
           "subject": "pypi:urllib3@1.26.20"
-        },
-        {
-          "addressed_findings": [
-            {
-              "advisory": "GHSA-5rjg-fvgr-3xxf",
-              "files": [
-                "pdm.lock"
-              ],
-              "package": "pypi:setuptools@39.2.0"
-            },
-            {
-              "advisory": "GHSA-cx63-2mw6-8hw5",
-              "files": [
-                "pdm.lock"
-              ],
-              "package": "pypi:setuptools@39.2.0"
-            },
-            {
-              "advisory": "GHSA-h35f-9h28-mq5c",
-              "files": [
-                "pdm.lock"
-              ],
-              "package": "pypi:setuptools@39.2.0"
-            },
-            {
-              "advisory": "GHSA-r9hx-vwmv-q579",
-              "files": [
-                "pdm.lock"
-              ],
-              "package": "pypi:setuptools@39.2.0"
-            },
-            {
-              "advisory": "GHSA-xmj3-9gf7-h52w",
-              "files": [
-                "pdm.lock"
-              ],
-              "package": "pypi:setuptools@39.2.0"
-            }
-          ],
-          "changes": [
-            {
-              "from_version": "39.2.0",
-              "name": "setuptools",
-              "paths": [
-                "pdm.lock"
-              ],
-              "registry": "pypi",
-              "strategy": "unknown",
-              "target_version": "84.1.0"
-            }
-          ],
-          "checks": {
-            "advisories": "non_affecting",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "limited",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "unchecked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "proposed",
-          "remaining_findings": [],
-          "subject": "pypi:setuptools@39.2.0"
         },
         {
           "addressed_findings": [
@@ -491,12 +649,28 @@
       "retained_warnings": [],
       "vulnerabilities": [
         {
+          "advisory": "CVE-2026-145817",
+          "files": [
+            "pdm.lock"
+          ],
+          "package": "pypi:setuptools@39.2.0",
+          "severity": "CVSS_V4 5.7"
+        },
+        {
           "advisory": "GHSA-2xpw-w6gg-jr37",
           "files": [
             "pdm.lock"
           ],
           "package": "pypi:urllib3@1.26.20",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
+        },
+        {
+          "advisory": "GHSA-34jh-p97f-mpxf",
+          "files": [
+            "pdm.lock"
+          ],
+          "package": "pypi:urllib3@1.26.20",
+          "severity": "CVSS_V3 4.4"
         },
         {
           "advisory": "GHSA-38jv-5279-wg99",
@@ -504,7 +678,7 @@
             "pdm.lock"
           ],
           "package": "pypi:urllib3@1.26.20",
-          "severity": "CVSS_V3 7.5"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-5rjg-fvgr-3xxf",
@@ -520,7 +694,7 @@
             "pdm.lock"
           ],
           "package": "pypi:idna@2.7",
-          "severity": "CVSS_V3 5.3"
+          "severity": "CVSS_V4 6.9"
         },
         {
           "advisory": "GHSA-6q48-6c7w-9gw2",
@@ -584,7 +758,7 @@
             "pdm.lock"
           ],
           "package": "pypi:urllib3@1.26.20",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-h35f-9h28-mq5c",
@@ -632,7 +806,7 @@
             "pdm.lock"
           ],
           "package": "pypi:urllib3@1.26.20",
-          "severity": "CVSS_V3 5.3"
+          "severity": "CVSS_V4 8.2"
         },
         {
           "advisory": "GHSA-r9hx-vwmv-q579",
@@ -648,7 +822,7 @@
             "pdm.lock"
           ],
           "package": "pypi:urllib3@1.26.20",
-          "severity": "SEVERITY_LABEL 8"
+          "severity": "CVSS_V4 8.9"
         },
         {
           "advisory": "GHSA-xmj3-9gf7-h52w",
@@ -709,6 +883,15 @@
           ],
           "required_files": [],
           "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pdm.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
         },
         {
           "actionable": true,

@@ -1,6 +1,30 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Cargo.lock"
+          ],
+          "packages": [
+            "crates:itoa@1.0.18"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 0 of 1 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -19,7 +43,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -49,8 +73,25 @@
         }
       },
       "dependencies": 1,
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "Cargo.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },

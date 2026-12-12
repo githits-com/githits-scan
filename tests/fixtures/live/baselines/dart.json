@@ -11,7 +11,7 @@
           "packages": [
             "pub:meta@1.11.0"
           ],
-          "reason": "source_incomplete, the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "reason": "a source provided incomplete information for this check",
           "required_files": [],
           "status": "non_affecting"
         },
@@ -20,7 +20,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "3 of 4 packages checked",
+          "reason": "the service completed 3 of 4 package checks",
           "required_files": [],
           "status": "incomplete"
         }

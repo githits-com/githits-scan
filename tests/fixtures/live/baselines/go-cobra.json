@@ -9,10 +9,26 @@
             "go.mod"
           ],
           "packages": [
+            "go:github.com/cpuguy83/go-md2man/v2@v2.0.6",
+            "go:github.com/inconshreveable/mousetrap@v1.1.0",
+            "go:github.com/russross/blackfriday/v2@v2.1.0",
+            "go:github.com/spf13/pflag@v1.0.9"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "go.mod"
+          ],
+          "packages": [
             "go:gopkg.in/check.v1@v0.0.0-20161208181325-20d25e280405",
             "go:gopkg.in/yaml.v3@v3.0.1"
           ],
-          "reason": "the service did not assess the release's source for related advisories",
+          "reason": "a source provided incomplete information for this check, the service did not assess the release's source for related advisories",
           "required_files": [],
           "status": "non_affecting"
         },
@@ -21,7 +37,7 @@
           "check": "vulnerabilities",
           "files": [],
           "packages": [],
-          "reason": "4 of 6 packages checked",
+          "reason": "the service completed 0 of 6 package checks",
           "required_files": [],
           "status": "incomplete"
         }
