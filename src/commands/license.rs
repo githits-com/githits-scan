@@ -57,7 +57,7 @@ pub struct Request<'a> {
     pub exclude: &'a [String],
     /// Emit JSON instead of the human report.
     pub json: bool,
-    /// Include component identities and full unresolved license evidence.
+    /// Show component identities, all license sources and supplied limitations.
     pub details: bool,
     /// Suppress progress and success diagnostics.
     pub quiet: bool,
@@ -350,15 +350,10 @@ fn write_human(
     shortened |= write_exceptions(report, out, palette)?;
     if details {
         shortened |= write_component_details(report, occurrences, out)?;
-    } else if report
-        .violations
-        .iter()
-        .filter_map(|violation| violation.unresolved_license_evidence.as_ref())
-        .any(evidence::has_more)
-    {
+    } else if report.violations.iter().any(evidence::has_more) {
         writeln!(
             out,
-            "\nUse --details for all reported locations and limitations."
+            "\nUse --details to review all sources, links and limitations."
         )?;
     }
     if shortened {
@@ -605,8 +600,8 @@ fn write_violation_group(
             violation,
             distinguish,
             context,
-            package_width,
-            license_width,
+            (package_width, license_width),
+            details,
             out,
             palette,
         )?;
@@ -652,8 +647,8 @@ fn write_violation(
     violation: &license::Violation,
     distinguish: bool,
     context: Option<&str>,
-    package_width: usize,
-    license_width: usize,
+    (package_width, license_width): (usize, usize),
+    details: bool,
     out: &mut dyn Write,
     palette: Palette,
 ) -> std::io::Result<bool> {
@@ -662,19 +657,26 @@ fn write_violation(
     let denial = violation.license_policy_evidence.as_ref();
     let unresolved = violation.unresolved_license_evidence.as_ref();
     let reason = match (violation.reason, denial, unresolved) {
-        (_, Some(_), _) => "not allowed (reported license terms)",
-        (license::Reason::NoLicense, _, None) => "no release license or explanation in the SBOM",
-        (reason, _, _) => reason.describe(),
+        (_, Some(denial), _) => display::Text::parts(
+            ["not on allowlist: ", &denial.rejected_ids.join(", ")],
+            display::DETAIL,
+        ),
+        (license::Reason::NoLicense, _, None) => display::Text::new(
+            "no release license or explanation in the SBOM",
+            display::DETAIL,
+        ),
+        (reason, _, _) => display::Text::new(reason.describe(), display::DETAIL),
     };
     writeln!(
         out,
         "  {:<package_width$}  {:<license_width$}  {}",
         id.text.value,
         text.value,
-        palette.warning(reason)
+        palette.warning(&reason.value)
     )?;
     display::continuation(out, &id)?;
-    let shortened = id.text.shortened
+    let shortened = reason.shortened
+        || id.text.shortened
         || text.shortened
         || id
             .continuation
@@ -689,7 +691,7 @@ fn write_violation(
         )?;
     }
     if let Some(denial) = denial {
-        return Ok(shortened | evidence::write_denial(denial, text.shortened, out)?);
+        return Ok(shortened | evidence::write_denial(denial, text.shortened, details, out)?);
     } else if text.shortened {
         display::field(
             out,

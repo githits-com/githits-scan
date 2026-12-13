@@ -98,6 +98,10 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
     assert!(finding.get("license_policy_evidence").is_none());
     let details = &finding["unresolved_license_evidence"];
     assert_eq!(details["observed_licenses"], serde_json::json!(["GPL-3.0"]));
+    assert_eq!(
+        details["explanation"],
+        "License files were inspected, but the release license remains unresolved."
+    );
     assert_eq!(details["limitations"][1]["code"], "unrecognized_terms");
     assert_eq!(details["limitations"][1]["source"], "repository");
     assert_eq!(details["locations"].as_array().expect("locations").len(), 4);
@@ -126,7 +130,7 @@ fn license_check_offline_explains_unresolved_observations_and_locations() {
             "Repository declaration evidence: https://example.invalid/repo/blob/{}/README.md",
             "a".repeat(40)
         ),
-        "Use --details for all reported locations and limitations.",
+        "Use --details to review all sources, links and limitations.",
     ] {
         assert!(human.contains(phrase), "missing {phrase:?} in {human}");
     }
@@ -434,7 +438,7 @@ fn license_check_offline_distinguishes_file_observations_from_policy_terms() {
             .join(" ");
         assert_eq!(text.matches(explanation).count(), 1, "{text}");
         for phrase in [
-            "Rejected SPDX IDs: Apache-2.0",
+            "not on allowlist: Apache-2.0",
             "standard MIT AND Apache-2.0 not allowed",
             "open - release license unresolved",
             "Source header:",
@@ -454,7 +458,10 @@ fn license_check_offline_distinguishes_file_observations_from_policy_terms() {
     let open = rows.iter().find(|row| row["name"] == "open").expect("open");
     assert_eq!(open["reason"], "no_license");
     assert!(open["expression"].is_null());
-    let location = &open["unresolved_license_evidence"]["locations"][0];
+    let unresolved = &open["unresolved_license_evidence"];
+    assert!(unresolved.get("explanation").is_none());
+    assert_eq!(unresolved["limitations"], information["limitations"]);
+    let location = &unresolved["locations"][0];
     assert_eq!(location["kind"], "repository_source_header");
     assert_eq!(location["declared_expression"], "MIT OR Apache-2.0");
     assert_eq!(location["path"], "src/main.c");
@@ -517,19 +524,32 @@ fn license_check_offline_keeps_scoped_terms_separate_from_release_expressions() 
             .collect::<Vec<_>>()
             .join(" ");
         assert!(
-            text.contains(&format!("Rejected SPDX IDs: {rejected}")),
+            text.contains(&format!("not on allowlist: {rejected}")),
             "{text}"
         );
         assert!(
             text.contains(&format!("License evidence: {explanation}")),
             "{text}"
         );
+        assert!(
+            text.contains("Review sources: LICENSE (GPL-3.0-only), src/main.c (Apache-2.0)"),
+            "{text}"
+        );
+        assert!(!text.contains("https://"));
+        assert_eq!(text.matches("Use --details").count(), 1);
+        let full = evaluate(&bom, &policy, &["--details"]);
+        assert_eq!(full.status.code(), Some(1));
+        let full = stdout(&full)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(!full.contains("Use --details"));
         for reference in evidence["references"].as_array().expect("references") {
             let label = reference["label"].as_str().expect("label");
             let url = reference["url"].as_str().expect("url");
             assert!(
-                text.contains(&format!("Evidence location: {label} Source URL: {url}")),
-                "{text}"
+                full.contains(&format!("Evidence location: {label} Source URL: {url}")),
+                "{full}"
             );
         }
         for internal in [
@@ -541,6 +561,59 @@ fn license_check_offline_keeps_scoped_terms_separate_from_release_expressions() 
             assert!(!text.contains(internal), "{text}");
         }
     }
+}
+
+#[test]
+fn license_check_offline_previews_sources_without_inferring_which_term_they_support() {
+    use serde_json::json;
+
+    let policy = "version = 1\n[licenses]\nallow = ['MIT']";
+    for count in [3, 64] {
+        let references = (1..=count)
+            .map(|n| json!({"label":format!("file-{n}.txt")}))
+            .collect::<Vec<_>>();
+        let bom = policy_evidence_bom(&json!({
+            "basis":"archive_inspection","terms":["MIT","Apache-2.0"],"references":references
+        }));
+        let summary = evaluate(&bom, policy, &[]);
+        let text = stdout(&summary);
+        assert!(
+            text.contains(&format!(
+                "Review sources (2 of {count}): file-1.txt, file-2.txt"
+            )),
+            "{text}"
+        );
+        assert!(!text.contains("file-3.txt"));
+        assert_eq!(text.matches("Use --details").count(), 1);
+
+        let details = evaluate(&bom, policy, &["--details"]);
+        let full = stdout(&details);
+        assert_eq!(full.matches("Evidence location: ").count(), count);
+        assert!(full.contains(&format!("file-{count}.txt")));
+        assert!(!full.contains("Use --details"));
+
+        let output = evaluate(&bom, policy, &["--json"]);
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
+        assert_eq!(
+            report["violations"][0]["license_policy_evidence"]["references"],
+            json!(references)
+        );
+    }
+}
+
+#[test]
+fn license_check_offline_keeps_both_source_previews_when_one_label_is_long() {
+    let label = "archive/".repeat(40);
+    let bom = policy_evidence_bom(&serde_json::json!({
+        "basis":"archive_inspection","terms":["MIT","Apache-2.0"],
+        "references":[{"label":label},{"label":"src/header.c (Apache-2.0)"}]
+    }));
+    let output = evaluate(&bom, "version = 1\n[licenses]\nallow = ['MIT']", &[]);
+    let text = stdout(&output);
+    assert!(text.contains("Review sources: archive/"), "{text}");
+    assert!(text.contains("src/header.c (Apache-2.0)"), "{text}");
+    assert!(text.contains("use --json for full values"), "{text}");
+    assert!(!text.contains(&label));
 }
 
 #[test]
@@ -599,7 +672,7 @@ fn license_check_offline_evaluates_the_same_detection_property_across_ecosystems
     let output = evaluate(
         &bom,
         "version = 1\n[licenses]\nallow = [\"Apache-2.0\"]\n",
-        &["--quiet"],
+        &["--quiet", "--details"],
     );
     assert_eq!(output.status.code(), Some(1));
     let human = stdout(&output);
@@ -658,9 +731,8 @@ fn license_check_offline_explains_rejected_provider_detections_without_a_url() {
     for text in [
         "example v1.0.0",
         "Apache-2.0, BSD-3-Clause",
-        "not allowed (reported license terms)",
-        "Rejected SPDX IDs: BSD-3-Clause",
-        &format!("Evidence location: {location}"),
+        "not on allowlist: BSD-3-Clause",
+        &format!("Review source: {location}"),
     ] {
         assert!(human.contains(text), "missing {text:?} in {human}");
     }
@@ -711,9 +783,12 @@ fn license_check_offline_shows_the_detection_link_and_expands_long_term_lists() 
     let output = evaluate(&bom, policy, &["--quiet"]);
     assert_eq!(output.status.code(), Some(1));
     let human = stdout(&output);
+    assert!(
+        human.contains(&format!("not on allowlist: {}", terms[1..].join(", "))),
+        "{human}"
+    );
     for (prefix, value) in [
         ("    Reported SPDX IDs", terms.join(", ")),
-        ("    Rejected SPDX IDs", terms[1..].join(", ")),
         ("      Source URL", url),
     ] {
         let line = format!("{prefix}: {value}");

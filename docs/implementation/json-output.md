@@ -53,6 +53,8 @@ come from the catalog. Arrays retain discovery's deterministic path order.
   `observed_licenses: [string]`, optional `explanation`,
   `limitations: [{code, source, message}]` and
   `locations: [{kind, path?, commit_sha?, url?, detected_license?, declared_expression?}]`.
+  When the explanation repeats a limitation message, only the attributed
+  limitation carries that text. This applies to unresolved findings only.
   Location kinds are `repository_file`, `repository_declaration`,
   `repository_source_header`, `repository_attribution`, `repository_inspection`,
   `publisher_reference` (unread) and `license_reference`. A header's

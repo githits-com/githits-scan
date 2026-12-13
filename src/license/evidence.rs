@@ -15,7 +15,7 @@ const MAX_TEXT_BYTES: usize = 4096;
 pub struct UnresolvedLicenseEvidence {
     /// Original observed terms in CycloneDX `evidence.licenses`.
     pub observed_licenses: Vec<String>,
-    /// The service's explanation for this occurrence, when present.
+    /// The service's explanation, omitted when a limitation already carries it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
     /// Supplied limitations, retaining their attribution.
@@ -110,6 +110,13 @@ pub(super) fn unresolved(component: &Value) -> Option<UnresolvedLicenseEvidence>
         explanation,
         limitations,
     } = information(component);
+    // Prefer the attributed message when both fields say the same thing.
+    // Qualified denials carry no limitations and always retain their explanation.
+    let explanation = explanation.filter(|text| {
+        !limitations
+            .iter()
+            .any(|limit| limit.message.trim() == text.trim())
+    });
     let locations = locations(component);
     (explanation.is_some()
         || !observed_licenses.is_empty()

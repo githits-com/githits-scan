@@ -19,7 +19,7 @@ pub(super) fn write_unresolved(
     if !details {
         return Ok(shortened | write_unresolved_license_summary(evidence, out)?);
     }
-    if let Some(explanation) = distinct_explanation(evidence) {
+    if let Some(explanation) = &evidence.explanation {
         shortened |= display::field(out, "    License evidence: ", explanation, true)?;
     }
     for limitation in &evidence.limitations {
@@ -82,19 +82,17 @@ fn write_unresolved_license_summary(
     Ok(shortened)
 }
 
-// The same producer message can be both the overview and an attributed limitation.
-fn distinct_explanation(evidence: &license::UnresolvedLicenseEvidence) -> Option<&str> {
-    evidence.explanation.as_deref().filter(|text| {
-        !evidence
-            .limitations
-            .iter()
-            .any(|limit| limit.message.trim() == text.trim())
-    })
-}
-
-pub(super) fn has_more(evidence: &license::UnresolvedLicenseEvidence) -> bool {
+pub(super) fn has_more(violation: &license::Violation) -> bool {
+    if let Some(denial) = &violation.license_policy_evidence {
+        let references = &denial.evidence.references;
+        return references.len() > 2
+            || (references.len() == 2 && references.iter().any(|r| r.url.is_some()));
+    }
+    let Some(evidence) = &violation.unresolved_license_evidence else {
+        return false;
+    };
     evidence.locations.len() > 1
-        || (distinct_explanation(evidence).is_some() && !evidence.limitations.is_empty())
+        || (evidence.explanation.is_some() && !evidence.limitations.is_empty())
         || evidence.limitations.len()
             > 1 + usize::from(no_file_provider_response(evidence).is_some())
 }
@@ -186,6 +184,7 @@ fn write_license_location(
 pub(super) fn write_denial(
     denial: &license::PolicyEvidenceDenial,
     terms_shortened: bool,
+    details: bool,
     out: &mut dyn Write,
 ) -> std::io::Result<bool> {
     let evidence = &denial.evidence;
@@ -198,17 +197,34 @@ pub(super) fn write_denial(
             false,
         )?;
     }
-    shortened |= display::field(
-        out,
-        "    Rejected SPDX IDs: ",
-        &denial.rejected_ids.join(", "),
-        false,
-    )?;
     if let Some(explanation) = &denial.explanation {
         shortened |= display::field(out, "    License evidence: ", explanation, true)?;
     }
+    // References support the whole set. Their order does not map them to rejected IDs.
+    if !details && let [first, second, rest @ ..] = evidence.references.as_slice() {
+        let prefix = if rest.is_empty() {
+            "    Review sources: ".to_owned()
+        } else {
+            format!("    Review sources (2 of {}): ", evidence.references.len())
+        };
+        let first = display::Text::new(&first.label, display::DETAIL);
+        let second = display::Text::new(&second.label, display::DETAIL);
+        let width = prefix.len() + first.value.chars().count() + 2 + second.value.chars().count();
+        let separator = if width <= display::WRAP_WIDTH {
+            ", "
+        } else {
+            "\n      "
+        };
+        writeln!(out, "{prefix}{}{separator}{}", first.value, second.value)?;
+        return Ok(shortened || first.shortened || second.shortened);
+    }
+    let label = if details {
+        "    Evidence location: "
+    } else {
+        "    Review source: "
+    };
     for reference in &evidence.references {
-        shortened |= display::field(out, "    Evidence location: ", &reference.label, false)?;
+        shortened |= display::field(out, label, &reference.label, false)?;
         if let Some(url) = &reference.url {
             shortened |= display::field(out, "      Source URL: ", url, false)?;
         }

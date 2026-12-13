@@ -106,8 +106,12 @@ missing-license finding in place. This includes the earlier flat shape and
 IDs outside this Scan version's SPDX catalog.
 
 If the policy excludes any reported ID, Scan reports `not_allowed` and applies
-the existing exception rules. Human output lists the terms and rejected IDs,
-and displays each source label and available link. Schema-1 JSON preserves the
+the existing exception rules. The policy row names the IDs outside the
+allowlist. With one source, Scan shows its label and available link. With
+several, it previews the first two labels in document order and shows the
+total if more remain. Use `--details` for every label and available link.
+The preview order does not associate a particular ID with a file.
+Schema-1 JSON preserves the
 basis, terms in document order, rejected IDs and full references under
 `license_policy_evidence`. A rejection based on these terms always has a null
 `expression`. Requiring every ID to pass the allowlist does not establish an
@@ -139,7 +143,8 @@ a repository selection found no files, the default also shows the provider's
 separate response if available. Use `--details` to see every retained limitation
 and location. A limitation that repeats the explanation appears once with
 its source. If no reason is available for a missing release license, the
-report says so. JSON retains both the explanation and attributed limitations.
+report says so. JSON retains the attributed limitation and omits the optional
+explanation when the texts match after trimming surrounding whitespace.
 
 License external references carry readable locations. Scan also retains recorded
 repository files without links and the selected repository revision when the
@@ -260,7 +265,7 @@ Progress goes to stderr; JSON suppresses progress while generated runs retain th
 final upload summary on stderr. Offline mode still announces
 “checking licenses...” for human output and never constructs an HTTP client.
 
-`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` includes component identities and full unresolved evidence. JSON always retains these fields.
+`-o/--output FILE` writes the human or JSON verdict (`-` means stdout). `-q/--quiet` suppresses generation/checking progress and upload summaries, retaining the verdict and warnings. `--details` includes component identities, all license sources and supplied limitations. JSON always retains these fields.
 
 ## Verification
 
