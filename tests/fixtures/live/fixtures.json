@@ -1880,5 +1880,81 @@
         ]
       }
     }
+  },
+  {
+    "id": "maven",
+    "ecosystem": "maven",
+    "local": "tests/fixtures/sbom/maven",
+    "files": {
+      "app/pom.xml": "488227bc2854ccea8b477d4782354d9875b727ac04d6398c174932970b54bdf9",
+      "bom/pom.xml": "accbfce36aac226a645c13e293c5d2478f54cf20018834e4badf7f86444475c5",
+      "pom.xml": "4ef4781e8304656bdbba49768dee69c32846d3c3b5258e332e335a55b6daa226"
+    },
+    "upload_paths": [
+      "app/pom.xml",
+      "bom/pom.xml",
+      "pom.xml"
+    ],
+    "checks": {
+      "sbom": {
+        "completeness": "resolved_manifest_inventory",
+        "witnesses": [
+          {
+            "name": "junit:junit",
+            "version": "4.13.2",
+            "paths": [
+              "app/pom.xml"
+            ]
+          },
+          {
+            "name": "org.hamcrest:hamcrest-core",
+            "version": "1.3",
+            "paths": [
+              "app/pom.xml"
+            ]
+          }
+        ],
+        "declarations": [
+          {
+            "name": "junit",
+            "manifest_path": "app/pom.xml",
+            "declared_requirement": "4.13.2"
+          }
+        ]
+      },
+      "audit": {
+        "manifests": [
+          "app/pom.xml",
+          "bom/pom.xml",
+          "pom.xml"
+        ]
+      },
+      "license_report": {
+        "completeness": "resolved_manifest_inventory",
+        "witnesses": [
+          {
+            "name": "junit:junit",
+            "version": "4.13.2",
+            "paths": [
+              "app/pom.xml"
+            ]
+          },
+          {
+            "name": "org.hamcrest:hamcrest-core",
+            "version": "1.3",
+            "paths": [
+              "app/pom.xml"
+            ]
+          }
+        ],
+        "declarations": [
+          {
+            "name": "junit",
+            "manifest_path": "app/pom.xml",
+            "declared_requirement": "4.13.2"
+          }
+        ]
+      }
+    }
   }
 ]

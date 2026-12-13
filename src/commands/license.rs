@@ -290,7 +290,7 @@ fn write_human(
     let completeness = report
         .completeness
         .as_deref()
-        .map(|v| display::Text::new(&display::completeness(v), display::DETAIL));
+        .map(|v| display::Text::new(crate::commands::evidence::completeness(v), display::DETAIL));
     let mut headline = if report.components == 0 {
         "no components evaluated (no license coverage established)".to_owned()
     } else if report.violations.is_empty() {

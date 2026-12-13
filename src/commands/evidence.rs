@@ -48,6 +48,7 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "incomplete_native_declarations" => "dependency declarations are incomplete",
         "incomplete_dependency_list" => "dependency list is incomplete",
         "unresolved_manifest_activation" => "dependency activation could not be determined",
+        "unresolved_requirement" => "no version could be resolved for the dependency requirement",
         "missing_requirement" => "dependency requirement could not be determined",
         "unsupported_dependency" => "dependency not supported by this check",
         "unsupported_dependency_facets" => "dependency attributes not supported by this check",
@@ -66,4 +67,15 @@ pub(super) fn reason(value: &str) -> Option<&'static str> {
         "dependency_list_unavailable" => "dependency list unavailable",
         _ => return None,
     })
+}
+
+pub(super) fn completeness(value: &str) -> &'static str {
+    match value {
+        "partial_manifest_inventory" => "incomplete dependency resolution",
+        "resolved_manifest_inventory" => "resolved from manifests",
+        "recorded_lockfile_inventory" => "recorded lockfile inventory",
+        "mixed_dependency_inventory" => "recorded and resolved dependencies",
+        "not reported" => "not reported",
+        _ => "unrecognized inventory evidence (retained in JSON)",
+    }
 }

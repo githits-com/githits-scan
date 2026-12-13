@@ -68,7 +68,7 @@ pub(super) fn write(
             palette.bold(&format!(
                 "{} (inventory: {}); informational, not a policy check",
                 plural(rows.len(), "reported occurrence"),
-                display::completeness(basis)
+                crate::commands::evidence::completeness(basis)
             ))
         )?;
     } else {

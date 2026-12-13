@@ -94,6 +94,13 @@ the distinct parser inputs for pnpm, Yarn, Poetry, Swift and Conan. The
 catalog's offline test requires a definition and baseline for each lockfile
 rule and each ecosystem.
 
+The [synthetic Maven project](../../tests/fixtures/sbom/maven/) supplies a
+parent that imports a local BOM. The child declares JUnit without a version.
+The fixture checks the managed version and transitive Hamcrest attribution
+in the SBOM and license report, plus audit coverage for all three POMs.
+The [Maven resolution test](package-file-catalog.md#maven-resolution) also
+checks the dependency edge and the effect of omitting the BOM.
+
 The [authored inputs](../../tests/fixtures/live/inputs/) exercise shapes that
 need a small, controlled project. npm 11.20 generated the workspace and
 shrinkwrap cases, Bun 1.4.5 generated the text workspace lock and pnpm

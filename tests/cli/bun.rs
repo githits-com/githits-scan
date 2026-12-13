@@ -62,7 +62,7 @@ fn bun_default_generate_uploads_raw_text_and_deduplicated_companions() {
         stderr(&output)
             .contains("uploaded 4 lockfiles and 2 manifests (app/package.json, package.json)\n")
     );
-    assert!(stderr(&output).contains("inventory: recorded_lockfile_inventory;"));
+    assert!(stderr(&output).contains("inventory: recorded lockfile inventory;"));
     assert_eq!(requests.len(), 3);
     let request = String::from_utf8_lossy(&requests[0]);
     assert_eq!(

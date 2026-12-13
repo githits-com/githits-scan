@@ -397,7 +397,7 @@ fn sbom_generate_writes_the_document_to_stdout_and_the_summary_to_stderr() {
     assert_eq!(
         stderr(&output),
         format!(
-            "scanning repository...\npreparing upload...\nsubmitting 1 lockfile and 1 manifest...\nSBOM ready; downloading...\nuploaded 1 lockfile and 1 manifest (Cargo.toml)\ninventory: recorded_lockfile_inventory; wrote {} bytes to stdout\n",
+            "scanning repository...\npreparing upload...\nsubmitting 1 lockfile and 1 manifest...\nSBOM ready; downloading...\nuploaded 1 lockfile and 1 manifest (Cargo.toml)\ninventory: recorded lockfile inventory; wrote {} bytes to stdout\n",
             document.len()
         )
     );

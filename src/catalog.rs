@@ -9,7 +9,7 @@
 //! The lockfile names follow documented families or qualified live support. Each
 //! lockfile names the manifest that owns it, which the service combines with it to
 //! add project metadata and declared dependencies. Go modules have supplemental
-//! checksum and workspace evidence; vcpkg and Zig have manifests only. See
+//! checksum and workspace evidence; Maven, vcpkg and Zig have manifests only. See
 //! `docs/implementation/package-file-catalog.md` for provenance and the deliberate
 //! omissions.
 
@@ -40,6 +40,8 @@ pub enum Ecosystem {
     /// Gradle dependency locking: cataloged Gradle lockfiles. Build scripts
     /// are separate manifest evidence, not automatic lockfile companions.
     Gradle,
+    /// Maven projects, parent POMs and imported BOMs: `pom.xml`.
+    Maven,
     /// NuGet: `packages.lock.json` with `*.csproj`.
     DotNet,
     /// Dart and Flutter: `pubspec.lock` with `pubspec.yaml`.
@@ -68,13 +70,14 @@ pub enum Ecosystem {
 
 impl Ecosystem {
     /// Every ecosystem, in the order the documentation lists them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Rust,
         Self::JavaScript,
         Self::Deno,
         Self::Python,
         Self::Swift,
         Self::Gradle,
+        Self::Maven,
         Self::DotNet,
         Self::Dart,
         Self::Php,
@@ -99,6 +102,7 @@ impl Ecosystem {
             Self::Python => "python",
             Self::Swift => "swift",
             Self::Gradle => "gradle",
+            Self::Maven => "maven",
             Self::DotNet => "dotnet",
             Self::Dart => "dart",
             Self::Php => "php",
@@ -123,6 +127,7 @@ impl Ecosystem {
             Self::Python => "Python",
             Self::Swift => "Swift",
             Self::Gradle => "Gradle",
+            Self::Maven => "Maven",
             Self::DotNet => ".NET",
             Self::Dart => "Dart",
             Self::Php => "PHP",
@@ -384,6 +389,7 @@ const RULES: &[Rule] = &[
     },
     manifest("build.gradle", Ecosystem::Gradle),
     manifest("build.gradle.kts", Ecosystem::Gradle),
+    manifest("pom.xml", Ecosystem::Maven),
     lockfile(
         "packages.lock.json",
         Ecosystem::DotNet,
@@ -511,9 +517,6 @@ pub fn unsupported_hint(path: &Path) -> Option<&'static str> {
         "requirements.txt" => Some(
             "use a supported Python lockfile (uv, Poetry, PDM or Pipenv), or pyproject.toml for manifest resolution",
         ),
-        "pom.xml" => {
-            Some("githits-scan does not upload Maven manifests; see README: What gets uploaded")
-        }
         _ => None,
     }
 }
@@ -655,6 +658,7 @@ mod tests {
             ("Package.swift", Ecosystem::Swift),
             ("build.gradle", Ecosystem::Gradle),
             ("build.gradle.kts", Ecosystem::Gradle),
+            ("pom.xml", Ecosystem::Maven),
             ("App.csproj", Ecosystem::DotNet),
             ("pubspec.yaml", Ecosystem::Dart),
             ("composer.json", Ecosystem::Php),
@@ -721,7 +725,9 @@ mod tests {
             "build.zig",
             "vcpkg-configuration.json",
             "conanfile.txt",
-            "pom.xml",
+            "POM.xml",
+            "settings.xml",
+            "project.pom",
             "requirements.txt",
             "Pipfile",
             "Cartfile.resolved",

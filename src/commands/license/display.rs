@@ -25,18 +25,6 @@ pub(super) fn warn_incomplete(
     Ok(incomplete)
 }
 
-pub(super) fn completeness(value: &str) -> String {
-    let value = match value {
-        "partial_manifest_inventory" => "incomplete dependency resolution",
-        "resolved_manifest_inventory" => "resolved from manifests",
-        "recorded_lockfile_inventory" => "recorded lockfile inventory",
-        "mixed_dependency_inventory" => "recorded and resolved dependencies",
-        "not reported" => "not reported",
-        _ => "unrecognized inventory evidence (retained in JSON)",
-    };
-    Text::new(value, DETAIL).value
-}
-
 /// Human explanations of authored evidence codes; wire values remain in JSON.
 pub(super) fn evidence_code(value: &str) -> &'static str {
     match value {

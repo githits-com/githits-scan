@@ -111,7 +111,7 @@ fn quiet_sbom_keeps_partial_resolution_warning_without_changing_document_or_exit
         assert_eq!(output.stdout, document);
         assert_eq!(
             stderr(&output),
-            "warning: SBOM dependency resolution is incomplete (partial_manifest_inventory)\n"
+            "warning: SBOM dependency resolution is incomplete\n"
         );
         assert_eq!(server.requests().len(), 3);
     }
