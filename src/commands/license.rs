@@ -697,10 +697,15 @@ fn write_violation(
     }
     if let Some(denial) = denial {
         if reason.shortened {
-            evidence::write_rejected(&denial.rejected_ids, out)?;
+            evidence::write_ids("    Rejected SPDX IDs: ", &denial.rejected_ids, out)?;
         }
         return Ok(shortened
-            | evidence::write_denial(denial, text.shortened && !reason.shortened, details, out)?);
+            | evidence::write_denial(
+                denial,
+                text.shortened && (details || !reason.shortened),
+                details,
+                out,
+            )?);
     } else if text.shortened {
         display::field(
             out,

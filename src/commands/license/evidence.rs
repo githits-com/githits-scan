@@ -26,7 +26,7 @@ pub(super) fn write_unresolved(
         return Ok(shortened | write_unresolved_license_summary(evidence, out)?);
     }
     if let Some(explanation) = &evidence.explanation {
-        shortened |= display::field(out, "    License evidence: ", explanation, true)?;
+        shortened |= display::field(out, "    License evidence: ", prose(explanation), true)?;
     }
     for limitation in &evidence.limitations {
         shortened |= write_license_limitation(limitation, out)?;
@@ -75,7 +75,7 @@ fn write_unresolved_license_summary(
         display::field(
             out,
             "    License evidence: ",
-            evidence.explanation.as_deref().unwrap_or_default(),
+            prose(evidence.explanation.as_deref().unwrap_or_default()),
             true,
         )?
     };
@@ -99,6 +99,9 @@ pub(super) fn has_more(violation: &license::Violation) -> bool {
         return false;
     };
     evidence.locations.len() > 1
+        || evidence.locations.first().is_some_and(|location| {
+            prefer_link(location) && (location.path.is_some() || location.commit_sha.is_some())
+        })
         || (evidence.explanation.is_some() && !evidence.limitations.is_empty())
         || evidence.limitations.len()
             > 1 + usize::from(no_file_provider_response(evidence).is_some())
@@ -107,22 +110,27 @@ pub(super) fn has_more(violation: &license::Violation) -> bool {
 fn no_file_provider_response(
     evidence: &license::UnresolvedLicenseEvidence,
 ) -> Option<&license::LicenseLimitation> {
-    // A completed file selection and the provider response are separate observations.
-    if evidence
-        .locations
+    // A missing revision must not hide an independently reported provider outcome.
+    let repository = evidence
+        .limitations
         .iter()
-        .any(|location| location.kind == license::LicenseLocationKind::RepositoryInspection)
-        && evidence
-            .limitations
+        .find(|limit| limit.source == "repository")?;
+    let empty = repository.code == "no_matching_license_files"
+        || evidence
+            .locations
             .iter()
-            .any(|limitation| limitation.source == "repository")
-    {
-        return evidence
-            .limitations
-            .iter()
-            .find(|limitation| limitation.source == "provider");
+            .any(|location| location.kind == license::LicenseLocationKind::RepositoryInspection);
+    if !empty {
+        return None;
     }
-    None
+    evidence
+        .limitations
+        .iter()
+        .find(|limit| limit.source == "provider")
+}
+
+fn prefer_link(location: &license::LicenseEvidenceLocation) -> bool {
+    location.url.is_some() && location.kind != license::LicenseLocationKind::RepositoryInspection
 }
 
 fn write_license_limitation(
@@ -137,20 +145,16 @@ fn write_license_limitation(
         "stored_label" => "    Stored license label: ",
         _ => "    Limitation: ",
     };
-    let message = if limitation.source == "repository"
-        && limitation.code == "inspection_unavailable"
-        && limitation
-            .message
-            .starts_with("A release checkout outcome was first recorded at ")
-        && limitation
-            .message
-            .contains(": version_not_resolved: ref_not_found.")
+    display::field(out, label, prose(&limitation.message), true)
+}
+
+fn prose(message: &str) -> &str {
+    if message.starts_with("A release checkout outcome was first recorded at ")
+        && message.contains(": version_not_resolved: ref_not_found.")
     {
-        "A previous checkout could not find the requested revision. Its current availability is unverified."
-    } else {
-        &limitation.message
-    };
-    display::field(out, label, message, true)
+        return "A previous checkout could not find the requested revision. Its current availability is unverified.";
+    }
+    message
 }
 
 fn write_license_location(
@@ -169,7 +173,6 @@ fn write_license_location(
         LicenseLocationKind::PublisherReference => "    Publisher license reference (unread): ",
         LicenseLocationKind::LicenseReference => "    License reference: ",
     };
-    let prefer_link = compact && location.kind != LicenseLocationKind::RepositoryInspection;
     let text = match (location.path.as_deref(), location.commit_sha.as_deref()) {
         (Some(path), Some(commit)) => Some(format!("{path} at commit {commit}")),
         (Some(path), None) => Some(path.to_owned()),
@@ -177,7 +180,7 @@ fn write_license_location(
         (None, None) => None,
     };
     let url = location.url.as_deref();
-    let use_inline_link = (prefer_link || text.is_none()) && url.is_some();
+    let use_inline_link = compact && prefer_link(location) || text.is_none();
     let value = if use_inline_link {
         url
     } else {
@@ -209,7 +212,9 @@ pub(super) fn write_denial(
 ) -> std::io::Result<bool> {
     let evidence = &denial.evidence;
     let mut shortened = false;
-    if terms_shortened {
+    if terms_shortened && details {
+        write_ids("    Reported SPDX IDs: ", &evidence.terms, out)?;
+    } else if terms_shortened {
         shortened |= display::field(
             out,
             "    Reported SPDX IDs: ",
@@ -218,7 +223,7 @@ pub(super) fn write_denial(
         )?;
     }
     if let Some(explanation) = &denial.explanation {
-        shortened |= display::field(out, "    License evidence: ", explanation, true)?;
+        shortened |= display::field(out, "    License evidence: ", prose(explanation), true)?;
     }
     if details {
         for limitation in &denial.limitations {
@@ -257,10 +262,8 @@ pub(super) fn write_denial(
     Ok(shortened)
 }
 
-/// Rejected IDs are validated SPDX identifiers. Wrap between IDs so a long
-/// verdict never drops a rejected term or splits its spelling.
-pub(super) fn write_rejected(ids: &[String], out: &mut dyn Write) -> std::io::Result<()> {
-    let prefix = "    Rejected SPDX IDs: ";
+/// Only for validated SPDX IDs. Wrap between IDs without truncating the list.
+pub(super) fn write_ids(prefix: &str, ids: &[String], out: &mut dyn Write) -> std::io::Result<()> {
     write!(out, "{prefix}")?;
     let mut width = prefix.len();
     for (index, id) in ids.iter().enumerate() {

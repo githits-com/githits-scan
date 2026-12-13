@@ -238,6 +238,15 @@ fn license_check_offline_summary_keeps_both_no_file_inspection_outcomes() {
         assert!(human.contains("Source URL: https://example.invalid/repo"));
         assert!(!human.contains("Publisher capture is incomplete."));
 
+        let mut without_pin = bom.clone();
+        without_pin["components"][0]["properties"][0]["value"] =
+            json!({"files":[]}).to_string().into();
+        let summary = stdout(&evaluate(&without_pin, UNRESOLVED_POLICY, &[]));
+        assert!(
+            summary.contains(&format!("Provider: {provider}")),
+            "{summary}"
+        );
+
         let mut with_declaration = bom;
         with_declaration["components"][0]["externalReferences"] = json!([{
             "type":"license", "url":"https://example.invalid/repo/README.md",
@@ -449,7 +458,7 @@ fn license_check_offline_distinguishes_file_observations_from_policy_terms() {
             assert!(text.contains(phrase), "missing {phrase} in {text}");
         }
         assert!(!text.contains("relationship_unresolved"));
-        assert!(!text.contains("Use --details"));
+        assert_eq!(text.contains("Use --details"), flags.is_empty(), "{text}");
     }
     let output = evaluate(&bom, policy, &["--json"]);
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("report");
@@ -1542,6 +1551,10 @@ fn license_check_offline_explains_historical_checkout_failure_without_codes() {
         assert!(!text.contains("ref_not_found"));
     }
     assert!(stdout(&evaluate(&bom, UNRESOLVED_POLICY, &["--json"])).contains(message));
+    bom["components"][0]["properties"][0]["value"] =
+        json!({"explanation":message}).to_string().into();
+    let summary = stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[]));
+    assert!(!summary.contains("ref_not_found"), "{summary}");
 }
 
 #[test]
@@ -1632,9 +1645,23 @@ fn license_check_offline_never_loses_the_tail_of_a_long_rejected_list() {
     let (_, denied) = text
         .split_once("Rejected SPDX IDs: ")
         .expect("full rejection list");
-    let ids = denied.split_once("Evidence location:").expect("location").0;
+    let ids = denied.split_once("Reported SPDX IDs:").expect("location").0;
     assert_eq!(
         ids.split_whitespace().collect::<Vec<_>>().join(" "),
         terms[1..].join(", ")
+    );
+
+    let policy = "version = 1\n[licenses]\nallow = ['GPL-3.0-only']";
+    let text = stdout(&evaluate(&bom, policy, &["--details"]));
+    let reported = text
+        .split_once("Reported SPDX IDs: ")
+        .expect("all terms")
+        .1
+        .split_once("Evidence location:")
+        .expect("location")
+        .0;
+    assert_eq!(
+        reported.split_whitespace().collect::<Vec<_>>().join(" "),
+        terms.join(", ")
     );
 }

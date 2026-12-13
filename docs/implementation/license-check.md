@@ -110,7 +110,8 @@ IDs outside this Scan version's SPDX catalog.
 If the policy excludes any reported ID, Scan reports `not_allowed` and applies
 the existing exception rules. The policy row names the IDs outside the
 allowlist. Long rejected lists wrap between IDs so every rejection remains
-visible. With one source, Scan shows its label and available link. With
+visible. Detailed output wraps long reported ID lists in full as well.
+With one source, Scan shows its label and available link. With
 several, it previews the first two labels in document order and shows the
 total if more remain. Use `--details` for every label and available link.
 The expansion notice belongs to the verdict, including saved text, so a reader
@@ -146,8 +147,9 @@ It prioritizes the repository reason, followed by publisher, provider and other
 limitations. A pinned declaration reference takes priority for a repository
 reason, and a publisher reference takes priority for a publisher reason. When
 a repository selection found no files, the default also shows the provider's
-separate response if available. Use `--details` to see every retained limitation
-and location. A limitation that repeats the explanation appears once with
+separate response when supplied, even without a usable revision. Use `--details` to see every retained limitation
+and location. A compact link can stand in for the recorded file and revision.
+When that happens the report points to `--details`. A limitation that repeats the explanation appears once with
 its source. If no reason is available for a missing release license, the
 report says so. JSON retains the attributed limitation and omits the optional
 explanation when the texts match after trimming surrounding whitespace.
