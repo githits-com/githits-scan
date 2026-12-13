@@ -46,6 +46,8 @@ come from the catalog. Arrays retain discovery's deterministic path order.
   A denial based on qualified terms includes `license_policy_evidence` with a
   descriptive `basis`, `terms`, `rejected_ids` and `references: [{label, url?}]`.
   Optional `explanation` in that object describes the service's assessment.
+  Optional `limitations: [{code, source, message}]` gives additional reasons
+  without repeating the explanation.
   For these denials `expression` is null. Consumers that previously read a
   generated conjunction should use `terms` and `rejected_ids` instead.
   Standard license choices retain their existing expression semantics.
@@ -55,9 +57,10 @@ come from the catalog. Arrays retain discovery's deterministic path order.
   `locations: [{kind, path?, commit_sha?, url?, detected_license?, declared_expression?}]`.
   When the explanation repeats a limitation message, only the attributed
   limitation carries that text. This applies to unresolved findings only.
-  Location kinds are `repository_file`, `repository_declaration`,
+  `explanation_too_long: true` indicates an unresolved overview exceeded
+  the accepted length. Location kinds are `repository_file`, `repository_declaration`,
   `repository_source_header`, `repository_attribution`, `repository_inspection`,
-  `publisher_reference` (unread) and `license_reference`. A header's
+  `publisher_reference` (unread) and `license_reference`. A declaration or header's
   `declared_expression` applies only to its file. Observations and locations
   cannot establish a release expression or qualify terms for policy.
 - `exceptions_applied`: `{purl, reason, components: [package label]}` or

@@ -18,6 +18,9 @@ pub struct UnresolvedLicenseEvidence {
     /// The service's explanation, omitted when a limitation already carries it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
+    /// The supplied overview exceeded the accepted text length.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub explanation_too_long: bool,
     /// Supplied limitations, retaining their attribution.
     pub limitations: Vec<LicenseLimitation>,
     /// Readable or recorded source locations.
@@ -72,14 +75,15 @@ pub struct LicenseEvidenceLocation {
     /// Term recognized in this file, when the source reports one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detected_license: Option<String>,
-    /// Expression declared by this file's header, independent of the release.
+    /// Expression declared in this file, independent of the release.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared_expression: Option<String>,
 }
 
 pub(super) struct Information {
     pub(super) explanation: Option<String>,
-    limitations: Vec<LicenseLimitation>,
+    pub(super) limitations: Vec<LicenseLimitation>,
+    pub(super) explanation_too_long: bool,
 }
 
 pub(super) fn information(component: &Value) -> Information {
@@ -87,6 +91,8 @@ pub(super) fn information(component: &Value) -> Information {
         object_property(component, "githits:license_information").unwrap_or_default();
     Information {
         explanation: detail(&value, "explanation"),
+        explanation_too_long: string(&value, "explanation")
+            .is_some_and(|s| s.len() > MAX_TEXT_BYTES),
         limitations: items(&value["limitations"])
             .iter()
             .filter_map(LicenseLimitation::read)
@@ -108,23 +114,25 @@ pub(super) fn unresolved(component: &Value) -> Option<UnresolvedLicenseEvidence>
 
     let Information {
         explanation,
+        explanation_too_long,
         limitations,
     } = information(component);
     // Prefer the attributed message when both fields say the same thing.
-    // Qualified denials carry no limitations and always retain their explanation.
     let explanation = explanation.filter(|text| {
         !limitations
             .iter()
             .any(|limit| limit.message.trim() == text.trim())
     });
     let locations = locations(component);
-    (explanation.is_some()
+    (explanation_too_long
+        || explanation.is_some()
         || !observed_licenses.is_empty()
         || !limitations.is_empty()
         || !locations.is_empty())
     .then_some(UnresolvedLicenseEvidence {
         observed_licenses,
         explanation,
+        explanation_too_long,
         limitations,
         locations,
     })
@@ -141,8 +149,14 @@ impl LicenseLimitation {
 }
 
 fn locations(component: &Value) -> Vec<LicenseEvidenceLocation> {
-    let mut locations = items(&component["externalReferences"])
-        .iter()
+    // Only license references belong to this budget. Mixed CycloneDX lists
+    // can include many unrelated source, website and distribution links.
+    let mut locations = component["externalReferences"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|value| string(value, "type") == Some("license"))
+        .take(MAX_ROWS)
         .filter_map(LicenseEvidenceLocation::external)
         .collect::<Vec<_>>();
     let repository: Value =
@@ -184,9 +198,6 @@ fn locations(component: &Value) -> Vec<LicenseEvidenceLocation> {
 
 impl LicenseEvidenceLocation {
     fn external(value: &Value) -> Option<Self> {
-        if string(value, "type") != Some("license") {
-            return None;
-        }
         let attributes = string(value, "comment")
             .and_then(detail_object::<Value>)
             .unwrap_or_default();
@@ -228,7 +239,11 @@ impl LicenseEvidenceLocation {
             commit_sha: pin(attributes),
             url,
             detected_license: detail(attributes, "detected_license"),
-            declared_expression: if kind == LicenseLocationKind::RepositorySourceHeader {
+            declared_expression: if matches!(
+                kind,
+                LicenseLocationKind::RepositorySourceHeader
+                    | LicenseLocationKind::RepositoryDeclaration
+            ) {
                 detail(attributes, "declared_expression")
             } else {
                 None

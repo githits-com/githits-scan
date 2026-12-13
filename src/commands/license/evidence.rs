@@ -16,6 +16,12 @@ pub(super) fn write_unresolved(
         &evidence.observed_licenses.join(", "),
         false,
     )?;
+    if evidence.explanation_too_long {
+        writeln!(
+            out,
+            "    The supplied explanation exceeds Scan's length limit. See the original SBOM."
+        )?;
+    }
     if !details {
         return Ok(shortened | write_unresolved_license_summary(evidence, out)?);
     }
@@ -48,10 +54,8 @@ fn write_unresolved_license_summary(
                 _ => 3,
             });
     let source = limitation.map(|limitation| limitation.source.as_str());
-    let location = evidence
-        .locations
-        .iter()
-        .min_by_key(|location| match (source, location.kind) {
+    let location = evidence.locations.iter().min_by_key(|location| {
+        let priority = match (source, location.kind) {
             (Some("repository"), LicenseLocationKind::RepositoryDeclaration)
             | (Some("publisher"), LicenseLocationKind::PublisherReference) => 0,
             (
@@ -62,7 +66,9 @@ fn write_unresolved_license_summary(
                 | LicenseLocationKind::RepositoryInspection,
             ) => 1,
             _ => 2,
-        });
+        };
+        (priority, location.commit_sha.is_none())
+    });
     let mut shortened = if let Some(limitation) = limitation {
         write_license_limitation(limitation, out)?
     } else {
@@ -85,7 +91,8 @@ fn write_unresolved_license_summary(
 pub(super) fn has_more(violation: &license::Violation) -> bool {
     if let Some(denial) = &violation.license_policy_evidence {
         let references = &denial.evidence.references;
-        return references.len() > 2
+        return !denial.limitations.is_empty()
+            || references.len() > 2
             || (references.len() == 2 && references.iter().any(|r| r.url.is_some()));
     }
     let Some(evidence) = &violation.unresolved_license_evidence else {
@@ -130,7 +137,20 @@ fn write_license_limitation(
         "stored_label" => "    Stored license label: ",
         _ => "    Limitation: ",
     };
-    display::field(out, label, &limitation.message, true)
+    let message = if limitation.source == "repository"
+        && limitation.code == "inspection_unavailable"
+        && limitation
+            .message
+            .starts_with("A release checkout outcome was first recorded at ")
+        && limitation
+            .message
+            .contains(": version_not_resolved: ref_not_found.")
+    {
+        "A previous checkout could not find the requested revision. Its current availability is unverified."
+    } else {
+        &limitation.message
+    };
+    display::field(out, label, message, true)
 }
 
 fn write_license_location(
@@ -200,6 +220,11 @@ pub(super) fn write_denial(
     if let Some(explanation) = &denial.explanation {
         shortened |= display::field(out, "    License evidence: ", explanation, true)?;
     }
+    if details {
+        for limitation in &denial.limitations {
+            shortened |= write_license_limitation(limitation, out)?;
+        }
+    }
     // References support the whole set. Their order does not map them to rejected IDs.
     if !details && let [first, second, rest @ ..] = evidence.references.as_slice() {
         let prefix = if rest.is_empty() {
@@ -230,4 +255,24 @@ pub(super) fn write_denial(
         }
     }
     Ok(shortened)
+}
+
+/// Rejected IDs are validated SPDX identifiers. Wrap between IDs so a long
+/// verdict never drops a rejected term or splits its spelling.
+pub(super) fn write_rejected(ids: &[String], out: &mut dyn Write) -> std::io::Result<()> {
+    let prefix = "    Rejected SPDX IDs: ";
+    write!(out, "{prefix}")?;
+    let mut width = prefix.len();
+    for (index, id) in ids.iter().enumerate() {
+        if index > 0 && width + id.len() + 2 > display::WRAP_WIDTH {
+            write!(out, ",\n      ")?;
+            width = 6;
+        } else if index > 0 {
+            write!(out, ", ")?;
+            width += 2;
+        }
+        write!(out, "{id}")?;
+        width += id.len();
+    }
+    writeln!(out)
 }

@@ -662,7 +662,7 @@ fn write_violation(
             display::DETAIL,
         ),
         (license::Reason::NoLicense, _, None) => display::Text::new(
-            "no release license or explanation in the SBOM",
+            "no usable release license or explanation in the SBOM",
             display::DETAIL,
         ),
         (reason, _, _) => display::Text::new(reason.describe(), display::DETAIL),
@@ -672,26 +672,35 @@ fn write_violation(
         "  {:<package_width$}  {:<license_width$}  {}",
         id.text.value,
         text.value,
-        palette.warning(&reason.value)
+        palette.warning(if reason.shortened {
+            "terms outside allowlist"
+        } else {
+            &reason.value
+        })
     )?;
     display::continuation(out, &id)?;
-    let shortened = reason.shortened
-        || id.text.shortened
+    let shortened = id.text.shortened
         || text.shortened
         || id
             .continuation
             .as_ref()
             .is_some_and(|(_, value)| value.shortened);
     if violation.reason == license::Reason::NoLicense
-        && unresolved.is_some_and(|e| e.explanation.is_none() && e.limitations.is_empty())
+        && unresolved.is_some_and(|e| {
+            !e.explanation_too_long && e.explanation.is_none() && e.limitations.is_empty()
+        })
     {
         writeln!(
             out,
-            "    The SBOM does not explain why the release license is unresolved."
+            "    No usable explanation for the unresolved release license was supplied."
         )?;
     }
     if let Some(denial) = denial {
-        return Ok(shortened | evidence::write_denial(denial, text.shortened, details, out)?);
+        if reason.shortened {
+            evidence::write_rejected(&denial.rejected_ids, out)?;
+        }
+        return Ok(shortened
+            | evidence::write_denial(denial, text.shortened && !reason.shortened, details, out)?);
     } else if text.shortened {
         display::field(
             out,
@@ -828,7 +837,7 @@ reason = \"reviewed\"
 
   PACKAGE         LICENSE  REASON
   left-pad 1.3.0  WTFPL    not allowed
-  mystery 0.1.0   -        no release license or explanation in the SBOM
+  mystery 0.1.0   -        no usable release license or explanation in the SBOM
 
 Exceptions applied:
   pkg:cargo/ring: reviewed (ring 0.17.8)

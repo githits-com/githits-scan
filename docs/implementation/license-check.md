@@ -70,7 +70,9 @@ source text regardless of whether a policy check can interpret it.
 | Several license entries | Every entry must pass; conservative policy conjunction |
 | Well-formed but disallowed expression | `not_allowed` |
 
-For several entries, the derived check report parenthesizes each original entry
+When all entries repeat the same choice (for example a declaration and a
+conclusion), the report keeps its original spelling once. For distinct
+entries, the derived check report parenthesizes each original entry
 before joining with `AND`. `(MIT OR Apache-2.0) AND (GPL-3.0-only)` describes the
 check's all-entries rule, not a publisher-supplied expression. Single-entry text
 stays verbatim. `license report` instead preserves separate choices without
@@ -107,12 +109,14 @@ IDs outside this Scan version's SPDX catalog.
 
 If the policy excludes any reported ID, Scan reports `not_allowed` and applies
 the existing exception rules. The policy row names the IDs outside the
-allowlist. With one source, Scan shows its label and available link. With
+allowlist. Long rejected lists wrap between IDs so every rejection remains
+visible. With one source, Scan shows its label and available link. With
 several, it previews the first two labels in document order and shows the
 total if more remain. Use `--details` for every label and available link.
-The preview order does not associate a particular ID with a file.
-Schema-1 JSON preserves the
-basis, terms in document order, rejected IDs and full references under
+The expansion notice belongs to the verdict, including saved text, so a reader
+can tell which evidence the summary omits. The preview order does not associate
+a particular ID with a file. Schema-1 JSON preserves the basis, terms in
+document order, rejected IDs and full references under
 `license_policy_evidence`. A rejection based on these terms always has a null
 `expression`. Requiring every ID to pass the allowlist does not establish an
 SPDX conjunction. Use `rejected_ids` to identify what failed and retain the
@@ -123,7 +127,9 @@ it as `license_policy_evidence.explanation` when available. Scan reads it from
 a single `githits:license_information` JSON object encoded as a string of at
 most 64 KiB. Missing, malformed or repeated information, or a blank explanation
 or one over 4,096 UTF-8 bytes, leaves the explanation absent. This display
-context never changes the policy result.
+context never changes the policy result. Additional supplied limitations appear
+in `--details` and JSON. A limitation repeating the denial explanation is
+omitted to avoid duplicating that text.
 
 ### Evidence for unresolved findings
 
@@ -150,16 +156,20 @@ License external references carry readable locations. Scan also retains recorded
 repository files without links and the selected repository revision when the
 capture contains no files. The structured path and commit identify a shared
 location across the two carriers. A matching repository file can supply a
-missing link or detected term. A source header's declared expression stays
+missing link or detected term. A README or source header's declared expression stays
 with its file, including compound expressions. Publisher references marked unread retain that
 label. Displayed links use safe HTTP(S) URLs with an optional pinned `id` query.
 Repository attributions can also carry a source line anchor.
 
 Optional details cannot affect a policy decision or supply a Git exception
-identity. Unusable details are omitted independently. Scan bounds each supplied
-detail array to 64 rows, string-encoded detail objects to 64 KiB, and individual
+identity. Unusable details are omitted independently. Scan reads the first 64
+license references, excluding unrelated external references from this limit. It bounds other supplied detail arrays to
+64 rows, string-encoded detail objects to 64 KiB, and individual
 text fields to 4,096 UTF-8 bytes. Human previews retain the existing abbreviation
-notice. Schema-1 JSON preserves the retained facts under
+notice. If the overview exceeds the text limit, the unresolved finding
+points to the original SBOM. Historical checkout failures for a missing
+revision are explained in plain language, with the original message in JSON.
+Schema-1 JSON preserves the retained facts under
 `unresolved_license_evidence` whenever there is usable detail. The finding's
 existing `reason` and `expression` still describe the policy decision.
 

@@ -522,11 +522,11 @@ fn license_choice(entry: &Value) -> Option<(&str, bool)> {
 
 fn standard_expression(component: &Value) -> Option<String> {
     let entries = license_entries(component);
-    if entries.is_empty() {
-        return None;
-    }
-    if entries.len() == 1 {
-        return Some(entries[0].0.to_owned());
+    let first = entries.first()?;
+    // The same choice can be both declared and concluded. Preserve the
+    // original text once without simplifying any supplied SPDX expression.
+    if entries.iter().all(|entry| entry == first) {
+        return Some(first.0.to_owned());
     }
     Some(
         entries

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Policy, evidence, source};
+use super::{LicenseLimitation, Policy, evidence, source};
 
 const MAX_BASIS_BYTES: usize = 64;
 const MAX_REFERENCES: usize = 64;
@@ -66,6 +66,9 @@ pub struct PolicyEvidenceDenial {
     /// The producer's explanation of how the reported terms apply, when supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
+    /// Additional constraints on the reported evidence.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub limitations: Vec<LicenseLimitation>,
 }
 
 // Err means there is no usable extension. Ok(None) means every term was allowed.
@@ -89,10 +92,23 @@ pub(super) fn evaluate(
             rejected_ids.push(term.clone());
         }
     }
-    Ok((!rejected_ids.is_empty()).then(|| PolicyEvidenceDenial {
+    if rejected_ids.is_empty() {
+        return Ok(None);
+    }
+    let evidence::Information {
+        explanation,
+        mut limitations,
+        ..
+    } = evidence::information(component);
+    // Keep the relationship explanation in its established field on denials.
+    if let Some(text) = &explanation {
+        limitations.retain(|limit| limit.message.trim() != text.trim());
+    }
+    Ok(Some(PolicyEvidenceDenial {
         evidence,
         rejected_ids,
-        explanation: evidence::information(component).explanation,
+        explanation,
+        limitations,
     }))
 }
 

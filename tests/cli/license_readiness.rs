@@ -444,7 +444,7 @@ fn license_check_offline_distinguishes_file_observations_from_policy_terms() {
             "Source header:",
             "Declared in this file: MIT OR Apache-2.0",
             "Observed license terms: MIT",
-            "The SBOM does not explain why the release license is unresolved.",
+            "No usable explanation for the unresolved release license was supplied.",
         ] {
             assert!(text.contains(phrase), "missing {phrase} in {text}");
         }
@@ -1479,4 +1479,162 @@ fn license_setup_detect_readiness_escapes_paths_without_changing_json() {
         .expect("detect JSON");
     let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json");
     assert_eq!(value["manifest_only"][0]["path"], path);
+}
+#[test]
+fn license_check_offline_prefers_pinned_declarations_and_keeps_file_scope() {
+    use serde_json::json;
+    let mut bom = unresolved_license_bom();
+    let component = &mut bom["components"][0];
+    let refs = component["externalReferences"]
+        .as_array_mut()
+        .expect("references");
+    refs.insert(
+        0,
+        json!({"type":"license","url":"https://example.invalid/latest",
+        "comment":json!({"basis":"repository_declaration","path":"latest.md"}).to_string()}),
+    );
+    refs[3]["comment"] = json!({"basis":"repository_declaration","scope":"declaration",
+        "commit_sha":"a".repeat(40),"path":"README.md","declared_expression":"MIT OR ISC"})
+    .to_string()
+    .into();
+    let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[]));
+    assert!(text.contains("/README.md"), "{text}");
+    assert!(text.contains("Declared in this file: MIT OR ISC"), "{text}");
+    assert!(!text.contains("latest.md"));
+    let result = evaluate(&bom, UNRESOLVED_POLICY, &["--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).expect("report");
+    let v = &report["violations"][0];
+    assert_eq!(v["reason"], "no_license");
+    assert!(v["expression"].is_null());
+    assert_eq!(
+        v["unresolved_license_evidence"]["locations"][3]["declared_expression"],
+        "MIT OR ISC"
+    );
+}
+
+#[test]
+fn license_check_offline_counts_only_license_references_against_the_limit() {
+    use serde_json::json;
+    let mut refs = vec![json!({"type":"website","url":"https://example.invalid"}); 64];
+    refs.push(json!({"type":"license","url":"https://example.invalid/LICENSE"}));
+    let bom = json!({"bomFormat":"CycloneDX","components":[{"name":"example","externalReferences":refs}]});
+    assert!(
+        stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[])).contains("https://example.invalid/LICENSE")
+    );
+}
+
+#[test]
+fn license_check_offline_explains_historical_checkout_failure_without_codes() {
+    use serde_json::json;
+    let mut bom = unresolved_license_bom();
+    let message = "A release checkout outcome was first recorded at 2026-12-13T09:43:15Z: version_not_resolved: ref_not_found. This is historical inspection information, not current repository status.";
+    bom["components"][0]["properties"][0]["value"] = json!({"limitations":[
+        {"code":"inspection_unavailable","source":"repository","message":message}
+    ]})
+    .to_string()
+    .into();
+    for flags in [&[][..], &["--details"][..]] {
+        let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, flags));
+        assert!(
+            text.contains("A previous checkout could not find the requested revision."),
+            "{text}"
+        );
+        assert!(!text.contains("ref_not_found"));
+    }
+    assert!(stdout(&evaluate(&bom, UNRESOLVED_POLICY, &["--json"])).contains(message));
+}
+
+#[test]
+fn license_check_offline_distinguishes_oversized_explanation_from_missing() {
+    use serde_json::json;
+    let bom = json!({"bomFormat":"CycloneDX","components":[{"name":"example","properties":[
+        {"name":"githits:license_information","value":json!({"explanation":"x".repeat(4097)}).to_string()}
+    ]}]});
+    let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[]));
+    assert!(text.contains("explanation exceeds"), "{text}");
+}
+
+#[test]
+fn license_check_offline_reports_matching_declared_and_concluded_terms_once() {
+    use serde_json::json;
+    let bom = json!({"bomFormat":"CycloneDX","components":[{"name":"example","licenses":[
+        {"acknowledgement":"declared","expression":"CDLA-Permissive-2.0"},
+        {"acknowledgement":"concluded","expression":"CDLA-Permissive-2.0"}
+    ]}]});
+    let output = evaluate(&bom, UNRESOLVED_POLICY, &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output).matches("CDLA-Permissive-2.0").count(), 1);
+}
+
+#[test]
+fn license_check_offline_includes_distinct_qualified_limitations_in_details() {
+    use serde_json::json;
+    let mut bom = policy_evidence_bom(
+        &json!({"basis":"provider_detection","terms":["MIT","Apache-2.0"],"references":[{"label":"LICENSE"}]}),
+    );
+    let info = json!({"explanation":"The terms have different scopes.","limitations":[
+        {"code":"relationship_unresolved","source":"repository","message":"The terms have different scopes."},
+        {"code":"capture_incomplete","source":"publisher","message":"The publisher provided no declaration."}
+    ]});
+    bom["components"][0]["properties"]
+        .as_array_mut()
+        .expect("properties")
+        .push(json!({"name":"githits:license_information","value":info.to_string()}));
+    let policy = "version = 1\n[licenses]\nallow = ['MIT']";
+    let summary = stdout(&evaluate(&bom, policy, &[]));
+    assert!(!summary.contains("publisher provided"));
+    assert!(summary.contains("Use --details"));
+    let text = stdout(&evaluate(&bom, policy, &["--details"]));
+    assert_eq!(text.matches("The terms have different scopes.").count(), 1);
+    assert!(
+        text.contains("Publisher: The publisher provided no declaration."),
+        "{text}"
+    );
+    let result = evaluate(&bom, policy, &["--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).expect("report");
+    let denial = &report["violations"][0]["license_policy_evidence"];
+    assert_eq!(denial["explanation"], info["explanation"]);
+    assert_eq!(denial["limitations"], json!([info["limitations"][1]]));
+}
+
+#[test]
+fn license_check_offline_never_loses_the_tail_of_a_long_rejected_list() {
+    use serde_json::json;
+    let terms = [
+        "MIT",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "CC-BY-NC-SA-4.0",
+        "CC-BY-NC-ND-4.0",
+        "GPL-2.0-only",
+        "GPL-3.0-only",
+        "AGPL-3.0-only",
+        "AGPL-3.0-or-later",
+        "LGPL-2.1-only",
+        "LGPL-3.0-only",
+        "LGPL-3.0-or-later",
+        "EPL-1.0",
+        "EPL-2.0",
+        "MPL-2.0",
+        "CDLA-Permissive-2.0",
+        "CC-BY-SA-4.0",
+        "CC-BY-ND-4.0",
+        "CC-BY-4.0",
+        "EUPL-1.2",
+        "Zlib",
+    ];
+    let bom = policy_evidence_bom(
+        &json!({"basis":"archive","terms":terms,"references":[{"label":"LICENSE"}]}),
+    );
+    let policy = "version = 1\n[licenses]\nallow = ['MIT']";
+    let text = stdout(&evaluate(&bom, policy, &["--details"]));
+    let (_, denied) = text
+        .split_once("Rejected SPDX IDs: ")
+        .expect("full rejection list");
+    let ids = denied.split_once("Evidence location:").expect("location").0;
+    assert_eq!(
+        ids.split_whitespace().collect::<Vec<_>>().join(" "),
+        terms[1..].join(", ")
+    );
 }
