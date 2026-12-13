@@ -1545,7 +1545,12 @@ fn license_check_offline_explains_historical_checkout_failure_without_codes() {
     for flags in [&[][..], &["--details"][..]] {
         let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, flags));
         assert!(
-            text.contains("A previous checkout could not find the requested revision."),
+            text.contains("2026-12-13T09:43:15Z")
+                && text
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("requested revision was not found"),
             "{text}"
         );
         assert!(!text.contains("ref_not_found"));
@@ -1565,6 +1570,54 @@ fn license_check_offline_distinguishes_oversized_explanation_from_missing() {
     ]}]});
     let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[]));
     assert!(text.contains("explanation exceeds"), "{text}");
+}
+
+#[test]
+fn license_check_offline_discloses_oversized_qualified_explanation() {
+    use serde_json::json;
+    let mut bom = policy_evidence_bom(
+        &json!({"basis":"provider_detection","terms":["MIT","Apache-2.0"],"references":[{"label":"LICENSE"}]}),
+    );
+    bom["components"][0]["properties"].as_array_mut().expect("properties").push(
+        json!({"name":"githits:license_information","value":json!({"explanation":"x".repeat(4097)}).to_string()})
+    );
+    let policy = "version = 1\n[licenses]\nallow = ['MIT']";
+    for flags in [&[][..], &["--details"][..]] {
+        let output = evaluate(&bom, policy, flags);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stdout(&output).contains("explanation exceeds"));
+    }
+    let report: serde_json::Value =
+        serde_json::from_slice(&evaluate(&bom, policy, &["--json"]).stdout).expect("report");
+    let denial = &report["violations"][0]["license_policy_evidence"];
+    assert_eq!(denial["explanation_too_long"], true);
+    assert!(denial.get("explanation").is_none());
+    assert_eq!(denial["rejected_ids"], json!(["Apache-2.0"]));
+}
+
+#[test]
+fn license_check_offline_retains_first_64_detail_rows() {
+    use serde_json::json;
+    let limits = (0..65).map(|i|json!({"code":"inspection_unavailable","source":"repository","message":format!("Reason {i}.")})).collect::<Vec<_>>();
+    let files = (0..65)
+        .map(|i| json!({"path":format!("LICENSE-{i}")}))
+        .collect::<Vec<_>>();
+    let bom = json!({"bomFormat":"CycloneDX","components":[{"name":"example","properties":[
+        {"name":"githits:license_information","value":json!({"limitations":limits}).to_string()},
+        {"name":"githits:repository_source_license_evidence","value":json!({"files":files}).to_string()}
+    ]}]});
+    let text = stdout(&evaluate(&bom, UNRESOLVED_POLICY, &[]));
+    assert!(text.contains("Reason 0."), "{text}");
+    let report: serde_json::Value =
+        serde_json::from_slice(&evaluate(&bom, UNRESOLVED_POLICY, &["--json"]).stdout)
+            .expect("report");
+    let evidence = &report["violations"][0]["unresolved_license_evidence"];
+    assert_eq!(evidence["limitations"], json!(&limits[..64]));
+    assert_eq!(
+        evidence["locations"].as_array().expect("locations").len(),
+        64
+    );
+    assert_eq!(evidence["locations"][63]["path"], "LICENSE-63");
 }
 
 #[test]

@@ -124,13 +124,14 @@ SPDX conjunction. Use `rejected_ids` to identify what failed and retain the
 references together, since one location can support several terms.
 
 For these rejections Scan also displays the service's explanation and includes
-it as `license_policy_evidence.explanation` when available. Scan reads it from
-a single `githits:license_information` JSON object encoded as a string of at
-most 64 KiB. Missing, malformed or repeated information, or a blank explanation
-or one over 4,096 UTF-8 bytes, leaves the explanation absent. This display
-context never changes the policy result. Additional supplied limitations appear
-in `--details` and JSON. A limitation repeating the denial explanation is
-omitted to avoid duplicating that text.
+it as `license_policy_evidence.explanation` when available. Scan reads it from a
+single `githits:license_information` JSON object encoded as a string of at most
+64 KiB. Missing, malformed or repeated information, or a blank explanation or
+one over 4,096 UTF-8 bytes, leaves the explanation absent. For an overlong
+explanation, Scan points to the original SBOM and sets `explanation_too_long` in
+JSON. This display context never changes the policy result. Additional supplied
+limitations appear in `--details` and JSON. A limitation repeating the denial
+explanation is omitted to avoid duplicating that text.
 
 ### Evidence for unresolved findings
 
@@ -165,11 +166,12 @@ Repository attributions can also carry a source line anchor.
 
 Optional details cannot affect a policy decision or supply a Git exception
 identity. Unusable details are omitted independently. Scan reads the first 64
-license references, excluding unrelated external references from this limit. It bounds other supplied detail arrays to
-64 rows, string-encoded detail objects to 64 KiB, and individual
-text fields to 4,096 UTF-8 bytes. Human previews retain the existing abbreviation
-notice. If the overview exceeds the text limit, the unresolved finding
-points to the original SBOM. Historical checkout failures for a missing
+license references, excluding unrelated external references from this limit. It
+also reads the first 64 rows of each observed license, limitation and repository
+file array. Scan limits string-encoded detail objects to 64 KiB and individual
+text fields to 4,096 UTF-8 bytes. Human previews retain the existing
+abbreviation notice. If the overview exceeds the text limit, the unresolved
+finding points to the original SBOM. Historical checkout failures for a missing
 revision are explained in plain language, with the original message in JSON.
 Schema-1 JSON preserves the retained facts under
 `unresolved_license_evidence` whenever there is usable detail. The finding's

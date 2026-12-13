@@ -1325,7 +1325,7 @@ fn unresolved_evidence_omits_only_the_carrier_that_exceeds_its_bound() {
     component["properties"][0]["value"] = json!({"explanation":"A supplied cause."})
         .to_string()
         .into();
-    for (rows, retained) in [(64, 64), (65, 0)] {
+    for (rows, retained) in [(64, 64), (65, 64)] {
         component["evidence"]["licenses"] = (0..rows)
             .map(|index| json!({"license": {"name": format!("observed term {index}")}}))
             .collect::<Value>();

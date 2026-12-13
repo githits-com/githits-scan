@@ -66,6 +66,9 @@ pub struct PolicyEvidenceDenial {
     /// The producer's explanation of how the reported terms apply, when supplied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub explanation: Option<String>,
+    /// The supplied overview exceeded the accepted text length.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub explanation_too_long: bool,
     /// Additional constraints on the reported evidence.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub limitations: Vec<LicenseLimitation>,
@@ -98,7 +101,7 @@ pub(super) fn evaluate(
     let evidence::Information {
         explanation,
         mut limitations,
-        ..
+        explanation_too_long,
     } = evidence::information(component);
     // Keep the relationship explanation in its established field on denials.
     if let Some(text) = &explanation {
@@ -108,6 +111,7 @@ pub(super) fn evaluate(
         evidence,
         rejected_ids,
         explanation,
+        explanation_too_long,
         limitations,
     }))
 }

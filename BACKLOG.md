@@ -30,3 +30,13 @@ For unresolved findings, show the reported observations, reason and a matching
 source from `unresolved_license_evidence`. Preserve file-level terms and
 additional limitations in the full report. Verify the default warning and
 configured blocking behavior alongside qualified denials.
+
+## Release checkout explanations
+
+The service's historical checkout message embeds diagnostic codes for a
+missing revision. Scan translates the known pair in text while keeping the
+first-recorded timestamp and original JSON. Ask the service to supply plain
+language directly so other clients and future wording changes do not expose
+codes. Verify both a new report and a saved report explain what happened,
+when it was recorded and why current availability remains unverified.
+Retire the translation only when supported saved reports no longer need it.

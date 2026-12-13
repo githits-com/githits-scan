@@ -16,17 +16,12 @@ pub(super) fn write_unresolved(
         &evidence.observed_licenses.join(", "),
         false,
     )?;
-    if evidence.explanation_too_long {
-        writeln!(
-            out,
-            "    The supplied explanation exceeds Scan's length limit. See the original SBOM."
-        )?;
-    }
+    write_explanation_notice(evidence.explanation_too_long, out)?;
     if !details {
         return Ok(shortened | write_unresolved_license_summary(evidence, out)?);
     }
     if let Some(explanation) = &evidence.explanation {
-        shortened |= display::field(out, "    License evidence: ", prose(explanation), true)?;
+        shortened |= display::field(out, "    License evidence: ", &prose(explanation), true)?;
     }
     for limitation in &evidence.limitations {
         shortened |= write_license_limitation(limitation, out)?;
@@ -75,7 +70,7 @@ fn write_unresolved_license_summary(
         display::field(
             out,
             "    License evidence: ",
-            prose(evidence.explanation.as_deref().unwrap_or_default()),
+            &prose(evidence.explanation.as_deref().unwrap_or_default()),
             true,
         )?
     };
@@ -145,16 +140,26 @@ fn write_license_limitation(
         "stored_label" => "    Stored license label: ",
         _ => "    Limitation: ",
     };
-    display::field(out, label, prose(&limitation.message), true)
+    display::field(out, label, &prose(&limitation.message), true)
 }
 
-fn prose(message: &str) -> &str {
-    if message.starts_with("A release checkout outcome was first recorded at ")
-        && message.contains(": version_not_resolved: ref_not_found.")
-    {
-        return "A previous checkout could not find the requested revision. Its current availability is unverified.";
+// Saved reports can include this diagnostic pair in otherwise readable prose.
+// Preserve the service's timestamp, scope and any additional explanation.
+fn prose(message: &str) -> String {
+    message.replace(
+        "version_not_resolved: ref_not_found",
+        "the requested revision was not found",
+    )
+}
+
+fn write_explanation_notice(too_long: bool, out: &mut dyn Write) -> std::io::Result<()> {
+    if too_long {
+        writeln!(
+            out,
+            "    The supplied explanation exceeds Scan's length limit. See the original SBOM."
+        )?;
     }
-    message
+    Ok(())
 }
 
 fn write_license_location(
@@ -222,8 +227,9 @@ pub(super) fn write_denial(
             false,
         )?;
     }
+    write_explanation_notice(denial.explanation_too_long, out)?;
     if let Some(explanation) = &denial.explanation {
-        shortened |= display::field(out, "    License evidence: ", prose(explanation), true)?;
+        shortened |= display::field(out, "    License evidence: ", &prose(explanation), true)?;
     }
     if details {
         for limitation in &denial.limitations {

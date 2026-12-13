@@ -319,8 +319,7 @@ fn detail_object<T: serde::de::DeserializeOwned>(value: &str) -> Option<T> {
 fn bounded_items(value: &Value) -> Option<&[Value]> {
     value
         .as_array()
-        .filter(|items| items.len() <= MAX_ROWS)
-        .map(Vec::as_slice)
+        .map(|items| &items[..items.len().min(MAX_ROWS)])
 }
 
 fn items(value: &Value) -> &[Value] {
