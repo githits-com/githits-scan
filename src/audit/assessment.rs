@@ -147,6 +147,32 @@ pub(crate) struct BundledGroup {
     pub ignores: Vec<crate::config::AdvisoryIgnore>,
 }
 
+// Archive evidence uses the assessed release. Display and selection keep
+// the supplied target, including its original spelling and version.
+fn supplier_coordinate(usage: &crate::api::audit::components::Observation) -> String {
+    let Some(supplied) = &usage.version else {
+        return usage.target.clone();
+    };
+    let target = usage
+        .target
+        .strip_suffix(&format!("@{supplied}"))
+        .unwrap_or(&usage.target);
+    let version = usage.assessed_version.as_ref().unwrap_or(supplied);
+    let canonical = match target.split_once(':') {
+        Some(("pypi", name)) => {
+            let name = name
+                .split(['.', '-', '_'])
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("-");
+            format!("pypi:{}", name.to_ascii_lowercase())
+        }
+        Some(("nuget", _)) => target.to_ascii_lowercase(),
+        _ => target.to_owned(),
+    };
+    format!("{canonical}@{version}")
+}
+
 fn assess_bundled(
     facts: &Bundled,
     policy: &crate::config::Audit,
@@ -155,7 +181,12 @@ fn assess_bundled(
     let ids = components.map(|c| {
         c.rows
             .iter()
-            .map(|row| (row.observation.id.as_str(), row.observation.coordinate()))
+            .map(|row| {
+                (
+                    row.observation.id.as_str(),
+                    supplier_coordinate(&row.observation),
+                )
+            })
             .collect::<BTreeMap<_, _>>()
     });
     let groups = facts

@@ -53,8 +53,9 @@ Component findings cause exit 1 independently of dependency totals. Actionable
 service gaps and local package omissions set both incomplete flags and cause
 exit 1. Informational service gaps set only `incomplete`. No usable
 observations or an invalid document causes exit 2 without a submission.
-A missing or mismatched response is an execution failure before saving or
-writing output. See [upload rules](sbom-api-contract.md#component-inventory)
+If the service rejects Scan’s generated inventory or returns missing or
+mismatched observations, Scan exits 3 before saving or writing output.
+An invalid user-authored component manifest remains a usage error (exit 2). See [upload rules](sbom-api-contract.md#component-inventory)
 and [component JSON](json-output.md#component-audits).
 
 ## Command contract
@@ -138,7 +139,9 @@ advisory IDs. A lockfile group reports the input paths and any recorded libc
 variants. An imported selected-component group supplies observation IDs. Scan
 checks observation IDs against the supplying coordinate when component rows
 are present, verifies exact ID counts and retains the supplied facts when it
-cannot verify the attribution. Group matches are conditional on installation of the
+cannot verify the attribution. Archive matching uses the assessed version when
+available, case-insensitive NuGet names and normalized PyPI names. Display
+and explanation selectors keep the submitted spelling. Group matches are conditional on installation of the
 identified archive and contribute no confirmed package vulnerability, severity or
 verified remediation count.
 

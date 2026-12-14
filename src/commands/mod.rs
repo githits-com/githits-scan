@@ -269,7 +269,6 @@ impl Error {
             | Self::Document(_)
             | Self::DocumentTooLarge { .. }
             | Self::InvalidAnalysis { .. }
-            | Self::InventoryRejected { .. }
             | Self::InvalidInventory { .. }
             | Self::InvalidLicenseReport { .. }
             | Self::AnalysisExists { .. }
@@ -284,6 +283,7 @@ impl Error {
             | Self::Output(_)
             | Self::ReadDocument { .. }
             | Self::OutputFile { .. }
+            | Self::InventoryRejected { .. }
             | Self::SaveAnalysis { .. } => ErrorKind::Execution,
         }
     }

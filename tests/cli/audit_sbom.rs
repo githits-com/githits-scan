@@ -501,7 +501,7 @@ fn audit_sbom_generated_rejection() {
         .output()
         .expect("audit");
     let text = stderr(&output);
-    assert_eq!(output.status.code(), Some(2), "{text}");
+    assert_eq!(output.status.code(), Some(3), "{text}");
     assert!(
         text.contains("bom.json")
             && text.contains("req-components")
@@ -532,4 +532,46 @@ fn audit_sbom_bundle_identity_and_details() {
             && !text.contains("binding or advisory count unverified"),
         "{text}"
     );
+}
+
+#[test]
+fn audit_sbom_bundled_supplier_uses_assessed_release() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("report");
+    for (target, version, registry, name, assessed) in [
+        (
+            "pypi:opencv_python",
+            "4.8.0.76",
+            "pypi",
+            "opencv-python",
+            "4.8.0.76",
+        ),
+        (
+            "nuget:Newtonsoft.Json",
+            "13.0.3.0",
+            "nuget",
+            "newtonsoft.json",
+            "13.0.3",
+        ),
+        ("npm:minimist@v0.0.8", "v0.0.8", "npm", "minimist", "0.0.8"),
+    ] {
+        let mut r = combined(result(false, false));
+        let row = &mut r["components"]["rows"][0];
+        row["target"] = target.into();
+        row["version"] = version.into();
+        row["assessed_version"] = assessed.into();
+        r["bundled"] = crate::support::audit::bundled();
+        let group = &mut r["bundled"]["groups"][1];
+        group["component_observation_ids"] = json!(["item-1"]);
+        group["coordinate"] = json!({"registry":registry,"name":name,"version":assessed});
+        fs::write(&file, r.to_string()).expect("report");
+        let output = offline(&file, &["--json"]);
+        let facts: Value = serde_json::from_slice(&output.stdout).expect("json");
+        assert!(
+            facts["bundled"]["groups"][1]
+                .get("attribution_unverified")
+                .is_none(),
+            "{target}"
+        );
+    }
 }
