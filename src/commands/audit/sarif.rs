@@ -4,14 +4,14 @@ use std::io::{self, Write};
 
 use serde_json::{Value, json};
 
-use super::view::{BundledMatch, Finding, View};
+use super::view::{BundledMatch, View};
 use crate::api::upload::check_path;
 use crate::commands::safe;
 
 mod messages;
 use messages::{message, notice};
 
-/// Stream the advisory × file expansion, retaining only rule metadata and identities.
+/// Group borrowed findings and stream results without buffering the expanded report.
 pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
     out.write_all(br#"{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"results":["#)?;
     let mut run = Run {
@@ -21,15 +21,7 @@ pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
         seen: BTreeSet::new(),
         notes: messages::coverage(view)?,
     };
-    let guidance = messages::guidance(view, &mut run.notes);
-    for (index, finding) in view.vulnerabilities.iter().enumerate() {
-        package(
-            &mut run,
-            view,
-            finding,
-            guidance.get(&index).map_or(&[], Vec::as_slice),
-        )?;
-    }
+    packages(&mut run, view)?;
     if let Some(bundle) = &view.bundled {
         for group in &bundle.groups {
             bundled(&mut run, group)?;
@@ -54,49 +46,84 @@ struct Alert<'a> {
     level: &'static str,
 }
 
-fn package(
-    run: &mut Run<'_>,
-    view: &View,
-    f: &Finding,
-    guidance: &[std::rc::Rc<messages::Candidate<'_>>],
-) -> io::Result<()> {
-    let id = f.advisory.as_deref().unwrap_or_default();
-    let text = messages::package(f, id);
-    if let Some(ignore) = &f.ignore {
-        run.notes.push(notice(
-            "note",
-            &format!("Ignored {text} Reason: {}", safe(&ignore.reason)),
-        ));
-        return Ok(());
-    }
-    let score = f.severity_score.filter(|s| *s > 0.0 && *s <= 10.0);
-    let alert = Alert {
-        id,
-        package: &f.package,
-        archive: &[],
-        score,
-        level: if f.malicious || score.is_some_and(|s| s >= 7.0) {
-            "error"
-        } else {
-            "warning"
-        },
-    };
-    if f.files.is_empty() || id.trim().is_empty() {
-        run.notes.push(notice(
-            "warning",
-            &format!("Missing file or advisory identifier. {text}"),
-        ));
-        return Ok(());
-    }
-    for file in &f.files {
-        let tentative = !f.malicious && view.failed_composer_selection(file);
-        run.result(
-            &alert,
-            file,
-            &messages::for_file(&text, file, guidance, tentative),
-        )?;
+// Each GitHub rule has one severity. Keep the highest reported score for
+// this package and advisory, while each file keeps its own affected versions.
+#[derive(Default)]
+struct PackageRule<'a> {
+    score: Option<f64>,
+    files: BTreeMap<&'a str, Vec<usize>>,
+}
+
+fn packages(run: &mut Run<'_>, view: &View) -> io::Result<()> {
+    let guidance = messages::guidance(view, &mut run.notes);
+    for ((id, package), group) in package_rules(view, &mut run.notes) {
+        for (file, indices) in group.files {
+            let (level, text) = messages::package_alert(view, id, file, &indices, &guidance);
+            let alert = Alert {
+                id,
+                package,
+                archive: &[],
+                score: group.score,
+                level,
+            };
+            run.result(&alert, file, &text)?;
+        }
     }
     Ok(())
+}
+
+fn package_rules<'a>(
+    view: &'a View,
+    notes: &mut Vec<Value>,
+) -> BTreeMap<(&'a str, &'a str), PackageRule<'a>> {
+    let mut groups = BTreeMap::<_, PackageRule<'_>>::new();
+    for (index, f) in view.vulnerabilities.iter().enumerate() {
+        let id = f.advisory.as_deref().unwrap_or_default();
+        if let Some(ignore) = &f.ignore {
+            notes.push(notice(
+                "note",
+                &format!(
+                    "Ignored {} Reason: {}",
+                    messages::package(f, id),
+                    safe(&ignore.reason)
+                ),
+            ));
+            continue;
+        }
+        if f.files.is_empty() || id.trim().is_empty() {
+            notes.push(notice(
+                "warning",
+                &format!(
+                    "Missing file or advisory identifier. {}",
+                    messages::package(f, id)
+                ),
+            ));
+            continue;
+        }
+        if f.files.iter().any(|file| !valid_path(file)) {
+            notes.push(notice(
+                "warning",
+                &format!(
+                    "Invalid repository-relative location. {}",
+                    messages::package(f, id)
+                ),
+            ));
+        }
+        for file in f.files.iter().filter(|file| valid_path(file)) {
+            let rule = groups.entry((id, f.package_name.as_str())).or_default();
+            rule.score = rule
+                .score
+                .into_iter()
+                .chain(score(f))
+                .max_by(f64::total_cmp);
+            rule.files.entry(file).or_default().push(index);
+        }
+    }
+    groups
+}
+
+fn score(f: &super::view::Finding) -> Option<f64> {
+    f.severity_score.filter(|s| *s > 0.0 && *s <= 10.0)
 }
 
 fn bundled(run: &mut Run<'_>, group: &BundledMatch) -> io::Result<()> {

@@ -241,27 +241,94 @@ fn audit_sarif_limits_candidates_to_addressed_findings_and_files() {
 }
 
 #[test]
-fn audit_sarif_scopes_scores_to_package_advisories() {
+fn audit_sarif_preserves_triage_through_bumps_and_concurrent_versions() {
     let root = repo();
     let file = root.path().join("input.json");
     let mut report = fixture();
-    let mut other = report["findings"]["vulnerabilities"][0].clone();
+    let mut first = report["findings"]["vulnerabilities"][0].clone();
+    first["coordinate"]["name"] = "@team/demo".into();
+    let mut other = first.clone();
     other["coordinate"]["version"] = "2.0.0".into();
-    other["severity_score"] = Value::Null;
-    let first = report["findings"]["vulnerabilities"][0].clone();
-    report["summary"]["vulnerabilities"] = 2.into();
-    for pair in [json!([first, other]), json!([other, first])] {
-        report["findings"]["vulnerabilities"] = pair;
+    other["severity_score"] = 9.8.into();
+    other["fixed_in_versions"] = json!(["2.1.0"]);
+    let mut identity = None;
+    for rows in [
+        json!([first]),
+        json!([other]),
+        json!([first, other]),
+        json!([other, first]),
+    ] {
+        let count = rows.as_array().expect("rows").len();
+        report["summary"]["vulnerabilities"] = count.into();
+        report["findings"]["vulnerabilities"] = rows;
         write_legacy_analysis(&file, &report);
         let doc = document(&offline(&file, &["--sarif"]), 1);
         let run = &doc["runs"][0];
-        for result in run["results"].as_array().expect("results") {
-            let rule = &run["tool"]["driver"]["rules"]
-                [usize::try_from(result["ruleIndex"].as_u64().expect("index")).expect("rule")];
-            let scored = result["properties"]["package"] == "npm:demo@1.0.0";
-            assert_eq!(rule["properties"]["security-severity"] == "7.5", scored);
+        let results = run["results"].as_array().expect("results");
+        assert_eq!(results.len(), 1);
+        let result = &results[0];
+        let key = json!([result["ruleId"], result["partialFingerprints"]]);
+        assert_eq!(identity.get_or_insert_with(|| key.clone()), &key);
+        if count != 2 {
+            continue;
         }
+
+        let text = result["message"]["text"].as_str().expect("message");
+        for fragment in [
+            "npm:@team/demo@1.0.0",
+            "npm:@team/demo@2.0.0",
+            "1.1.0",
+            "2.1.0",
+        ] {
+            assert!(text.contains(fragment), "{text}");
+        }
+        assert_eq!(
+            run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+            "9.8"
+        );
     }
+}
+
+#[test]
+fn audit_sarif_scopes_highest_score_to_package_and_versions_to_file() {
+    let mut report = combined_decisions();
+    let mut other = report["findings"]["vulnerabilities"][0].clone();
+    other["coordinate"]["version"] = "2.0.0".into();
+    other["paths"] = json!(["web/package-lock.json", "package-lock.json"]);
+    other["severity_score"] = Value::Null;
+    let mut distinct = other.clone();
+    distinct["coordinate"]["name"] = "other".into();
+    distinct["paths"] = json!(["package-lock.json"]);
+    report["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("rows")
+        .extend([other, distinct]);
+    report["summary"]["vulnerabilities"] = 3.into();
+    let root = repo();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let run = &doc["runs"][0];
+    let results = run["results"].as_array().expect("results");
+    assert_eq!(results.len(), 3);
+    assert_eq!(results[0]["ruleId"], results[1]["ruleId"]);
+    assert_eq!(results[0]["level"], "error");
+    assert_eq!(results[1]["level"], "warning");
+    assert_eq!(
+        run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+        "7.5"
+    );
+    assert!(
+        run["tool"]["driver"]["rules"][1]["properties"]
+            .get("security-severity")
+            .is_none()
+    );
+    assert!(
+        results[0]["message"]["text"]
+            .as_str()
+            .expect("text")
+            .contains("Candidate for npm:demo@1.0.0")
+    );
+    assert!(!results[1].to_string().contains("demo@1.0.0"));
 }
 
 #[test]

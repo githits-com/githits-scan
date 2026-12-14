@@ -32,6 +32,9 @@ pub(super) fn package(f: &Finding, id: &str) -> String {
         "affected"
     };
     let mut text = format!("{} is {kind} ({}).", safe(&f.package), safe(id));
+    if let Some(severity) = f.human_severity() {
+        let _ = write!(text, " {}.", safe(&severity));
+    }
     if let Some(title) = &f.title {
         let _ = write!(text, " {}", safe(title.trim()));
         if !text.ends_with(['.', '?', '!']) {
@@ -99,12 +102,29 @@ impl Candidate<'_> {
     }
 }
 
-pub(super) fn for_file(
-    text: &str,
+pub(super) type Guidance<'a> = BTreeMap<usize, Vec<Rc<Candidate<'a>>>>;
+
+pub(super) fn package_alert(
+    view: &View,
+    id: &str,
     file: &str,
-    candidates: &[Rc<Candidate<'_>>],
-    tentative: bool,
-) -> String {
+    indices: &[usize],
+    guidance: &Guidance<'_>,
+) -> (&'static str, String) {
+    let mut rows = BTreeSet::new();
+    let mut error = false;
+    for index in indices {
+        let f = &view.vulnerabilities[*index];
+        let tentative = !f.malicious && view.failed_composer_selection(file);
+        let candidates = guidance.get(index).map_or(&[][..], Vec::as_slice);
+        rows.insert(for_file(&package(f, id), file, candidates, tentative));
+        error |= f.malicious || super::score(f).is_some_and(|s| s >= 7.0);
+    }
+    let level = if error { "error" } else { "warning" };
+    (level, rows.into_iter().collect::<Vec<_>>().join("\n"))
+}
+
+fn for_file(text: &str, file: &str, candidates: &[Rc<Candidate<'_>>], tentative: bool) -> String {
     let mut result = String::new();
     if tentative {
         result.push_str("Composer retained this candidate after selection failed. ");
@@ -121,10 +141,7 @@ pub(super) fn for_file(
 }
 
 // Joint guidance can cover several findings. Retain one explanation per record.
-pub(super) fn guidance<'a>(
-    view: &'a View,
-    notes: &mut Vec<Value>,
-) -> BTreeMap<usize, Vec<Rc<Candidate<'a>>>> {
+pub(super) fn guidance<'a>(view: &'a View, notes: &mut Vec<Value>) -> Guidance<'a> {
     let mut guidance = BTreeMap::<_, Vec<_>>::new();
     let State::Present(data) = &view.remediation else {
         return guidance;

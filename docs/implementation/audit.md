@@ -205,7 +205,9 @@ nor color settings change SARIF. The CLI exit policy and analysis archive stay
 unchanged. Omit the flag to return to text.
 
 GitHub displays only the first location. Scan emits a result for each distinct
-unignored advisory, package coordinate and input file. Conditional bundled
+unignored advisory, registry, package name and input file. A version bump that
+remains vulnerable keeps the same alert identity. Concurrent affected versions
+share one alert with separate guidance for each version. Conditional bundled
 matches also distinguish platform, archive path and digest, component and
 component version. Only verified lockfile bindings locate these results.
 Archive members and observation IDs are never treated as repository files.
@@ -214,10 +216,11 @@ root. Scan validates and percent-encodes paths without opening files. Line 1,
 column 1 anchors the alert to the file. The audit supplies no declaration line.
 A saved analysis cannot establish that a path still exists.
 
-Package rules pair the advisory with its exact coordinate so scores stay
-local to each affected release. Bundled rules use a separate advisory namespace.
-A stable
-`primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
+Package rules pair the advisory with the registry and package name. GitHub
+assigns severity to the rule, so Scan uses the highest valid score across
+its affected files and versions. Each file retains its own alert level and
+each version retains its reported severity in the message. Bundled rules use
+a separate advisory namespace. A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
 because findings describe whole files. Changes to ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at
 least 7 through 10 use `error`. Other results use `warning`. Only reported
