@@ -1,0 +1,25 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "metadata": {
+    "component": {"type": "container", "name": "sample-image"}
+  },
+  "components": [
+    {"type": "file", "name": "/app/index.js", "hashes": [
+      {"alg": "SHA-256", "content": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+    ]},
+    {"type": "operating-system", "name": "Example OS"},
+    {
+      "type": "application",
+      "name": "yarn.lock",
+      "properties": [
+        {"name": "aquasecurity:trivy:Class", "value": "lang-pkgs"},
+        {"name": "aquasecurity:trivy:Type", "value": "yarn"}
+      ],
+      "components": [
+        {"type": "library", "name": "minimist", "purl": "pkg:npm/minimist@0.0.8"}
+      ]
+    }
+  ]
+}

@@ -208,6 +208,8 @@ SBOM generation submits one job and writes the complete returned document.
 ```bash
 githits-scan audit
 githits-scan audit --details
+githits-scan audit --sbom bom.cdx.json
+githits-scan audit --sbom bom.spdx --save-analysis checks.json
 githits-scan audit --json -o audit.json
 githits-scan audit --presentation-json -o audit-presentation.json
 githits-scan audit --sarif -o audit.sarif
@@ -215,6 +217,24 @@ githits-scan audit . --json --save-analysis analysis.json > audit.json
 githits-scan audit --from-analysis analysis.json --details -o audit.txt
 githits-scan audit --from-analysis analysis.json --sarif -o audit.sarif
 ```
+
+Use `audit --sbom FILE` for a fresh online vulnerability check without the
+original checkout. Scan reads CycloneDX 1.7 JSON or SPDX 2.3 tag-value locally.
+It sends generated entry IDs, package or GitHub repository targets and versions
+to GitHits in one job. The original document, its path, comments and license
+data stay local. Package names may identify private projects. A successful job
+costs one monthly analysis unit and requires `GITHITS_API_TOKEN`.
+
+Each package needs a supported package URL (PURL) and a version in the URL or
+entry. Scan lists skipped packages and incomplete checks. Vulnerabilities,
+skipped packages and actionable gaps cause exit 1. An incomplete CycloneDX composition describes the
+scope of the document and does not by itself fail the check. If no entry can be submitted, Scan exits 2 before
+upload. JSON consumers should read `components.rows` and `skipped_components`.
+This mode checks the recorded inventory only. It cannot reconstruct dependency
+paths or check whether the SBOM describes everything installed. It does not
+read repository configuration or apply its advisory ignores. Use
+`license check --sbom` for offline license policy checks and `audit --from-analysis`
+to re-display a previous audit without a new charge.
 
 The default report leads with suggested updates and explains what blocks or
 qualifies other fixes. Use `--details` for advisory evidence, upgrade search,
@@ -234,6 +254,8 @@ writing anything, leaving a previous report untouched.
 Keep the audit exit code as your gate. Maintenance findings and coverage gaps
 can trigger exit 1 with no vulnerability alerts. Check the [SARIF run notices](docs/implementation/audit.md#sarif-for-github-code-scanning)
 for ignored advisories, missing file evidence and incomplete checks.
+Standalone SBOM audits have no repository paths. Their findings appear only
+in run notices. Do not upload them as a replacement for a repository scan.
 SARIF can contain private package names, file paths and ignore reasons.
 
 Audit requests report v5 automatically to show native lifecycle warnings and compact

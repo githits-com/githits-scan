@@ -51,6 +51,11 @@ pub mod config;
     reason = "shared coverage interpretation stays crate-private, like the audit interpreter"
 )]
 mod coverage;
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "shared document helpers remain internal to the audit and license readers"
+)]
+mod cyclonedx;
 pub mod discover;
 pub mod env;
 pub mod license;

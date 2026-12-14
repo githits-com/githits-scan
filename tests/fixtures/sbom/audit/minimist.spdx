@@ -1,0 +1,41 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: GitHits dependency inventory
+DocumentNamespace: urn:uuid:db866b1a-6fc3-44d4-8b45-f1bcc211868c
+Creator: Organization: GitHits
+Creator: Tool: githits-scan-0.7.0
+Created: 2026-12-14T10:41:33Z
+DocumentComment: <text>{"lifecycle":"pre-build","limitations":"Not an observed installation or compliance assertion. Development, optional and conditional dependencies are retained without evaluating target environments. Missing dependency coverage is unknown. Recorded hashes and license metadata do not verify published artifact bytes.","scope":"recorded_lockfile_inventory"}</text>
+
+PackageName: minimist
+SPDXID: SPDXRef-locked-example
+PackageVersion: 0.0.8
+PackageDownloadLocation: https://registry.npmjs.org/minimist/-/minimist-0.0.8.tgz
+PackageHomePage: https://github.com/minimistjs/minimist
+PackageSourceInfo: <text>{"descriptive_repositories":[{"basis":"package_metadata","value":"https://github.com/minimistjs/minimist"},{"basis":"registry_version_metadata","observed_version":"0.0.8","value":"git://github.com/substack/minimist.git"}],"download_basis":"lockfile_primary_artifact","purl_basis":"lockfile_default_registry"}</text>
+PackageChecksum: SHA512: 9a240ac391efe0d4b53ec836e75ee65787b875835a3b7fbe86302f2ce0332aa67ad6b1fc352d522bebdb7c1599e4f63f31efdb116854c2a3208445b915bf53ed
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/minimist@0.0.8
+PrimaryPackagePurpose: LIBRARY
+FilesAnalyzed: false
+PackageLicenseConcluded: MIT
+PackageLicenseDeclared: MIT
+PackageLicenseComments: <text>{"license_information":{"display_value":"MIT","explanation":"A license expression has been identified for the selected release.","identified_expression":"MIT","kind":"publisher_declaration","limitations":[],"scope":"release"},"license_origin_field":"license","license_origin_scope":"release","license_origin_source":"npm_manifest","license_source":"registry_declared","license_spdx_conclusion_basis":"publisher_release_metadata"}</text>
+PackageCopyrightText: NOASSERTION
+PackageSummary: <text>parse argument options</text>
+PackageComment: <text>{"dependency_coverage":{"state":"complete","reasons":[]},"descriptive_provenance":{"description":{"basis":"package_metadata"},"homepage":{"basis":"package_metadata"}},"lockfile_path":"package-lock.json","metadata_status":"available","record_kind":"locked_package"}</text>
+
+PackageName: audit-live-minimist
+SPDXID: SPDXRef-manifest-example
+PackageVersion: 1.0.0
+PackageDownloadLocation: NOASSERTION
+PrimaryPackagePurpose: LIBRARY
+FilesAnalyzed: false
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+PackageComment: <text>{"dependency_coverage":{"state":"complete","reasons":[]},"lockfile_paths":["package-lock.json"],"manifest_path":"package.json","record_kind":"manifest"}</text>
+
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-manifest-example
+Relationship: SPDXRef-locked-example RUNTIME_DEPENDENCY_OF SPDXRef-manifest-example
+RelationshipComment: <text>{"conditions":[{"basis":"recorded_context_union","context":{"declaration_basis":"manifest_lock_agreement"}}]}</text>

@@ -1,16 +1,16 @@
 use super::*;
-use crate::api::{ApiError, ProgressEvent, UploadSet, audit::Report};
+use crate::api::{ApiError, ProgressEvent, audit::Report};
 use crate::test_support::repository;
 
 struct Fake;
 impl AuditApi for Fake {
     fn audit(
         &self,
-        upload: UploadSet,
-        minimum_release_age_days: u16,
+        submission: crate::api::audit::Submission<'_>,
         _: &mut dyn FnMut(&ProgressEvent) -> std::io::Result<()>,
     ) -> Result<Report, ApiError> {
-        assert_eq!(minimum_release_age_days, 3);
+        let upload = submission.upload;
+        assert_eq!(submission.minimum_release_age_days, 3);
         assert_eq!(
             upload
                 .files()
@@ -35,6 +35,7 @@ fn audit_trait_boundary_curates_json_and_reports_selection_scope() {
     let request = Request {
         quiet: false,
         save_analysis: None,
+        sbom: None,
         root: repo.path(),
         config: None,
         no_check: false,
@@ -74,6 +75,7 @@ fn audit_scope_keeps_nested_manifests_with_the_selected_covering_lockfile() {
     let request = Request {
         quiet: false,
         save_analysis: None,
+        sbom: None,
         root: repo.path(),
         config: None,
         no_check: false,
@@ -114,6 +116,7 @@ fn audit_scope_names_only_selected_manifests_without_listing_excluded_files() {
     let request = Request {
         quiet: false,
         save_analysis: None,
+        sbom: None,
         root: repo.path(),
         config: None,
         no_check: false,

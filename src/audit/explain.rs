@@ -9,6 +9,7 @@ mod current;
 pub(crate) use current::{RecordedRequest, Requesters};
 
 pub(crate) struct Explanation<'a> {
+    pub components: Vec<usize>,
     pub finding_indices: BTreeSet<usize>,
     pub recommendation_indices: BTreeSet<usize>,
     pub recommendation_scopes: BTreeMap<usize, OccurrenceScope>,
@@ -67,15 +68,26 @@ pub(crate) fn select<'a>(report: &'a Report, package: &str) -> Option<Explanatio
         .filter(|(_, f)| f.coordinate.to_string() == package)
         .map(|(i, _)| i)
         .collect();
-    let first = *indices.first()?;
-    let finding = &body.findings.vulnerabilities[first];
+    let components = body
+        .components
+        .iter()
+        .flat_map(|c| &c.rows)
+        .enumerate()
+        .filter(|(_, r)| !r.findings.is_empty() && r.observation.coordinate() == package)
+        .map(|(i, _)| i)
+        .collect();
     let mut result = Explanation {
+        components,
         finding_indices: indices,
         recommendation_indices: BTreeSet::new(),
         recommendation_scopes: BTreeMap::new(),
         sources: Vec::new(),
         issues: BTreeSet::new(),
     };
+    let Some(&first) = result.finding_indices.first() else {
+        return (!result.components.is_empty()).then_some(result);
+    };
+    let finding = &body.findings.vulnerabilities[first];
     let Some(remediation) = &body.remediation else {
         result.issues.insert("remediation_unavailable");
         return Some(result);

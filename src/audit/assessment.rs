@@ -1,5 +1,5 @@
 //! Checks possible from compact evidence, without reconstructing an inventory.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Assessment, Summary, metadata_gap};
 use crate::api::audit::bundled::{Bundled, Group};
@@ -30,7 +30,7 @@ pub(crate) fn assess(
     let bundled = r
         .bundled
         .as_ref()
-        .map(|facts| assess_bundled(facts, policy));
+        .map(|facts| assess_bundled(facts, policy, r.components.as_ref()));
     if bundled
         .as_ref()
         .is_some_and(|b| b.groups.iter().any(|g| !g.attributed))
@@ -147,11 +147,52 @@ pub(crate) struct BundledGroup {
     pub ignores: Vec<crate::config::AdvisoryIgnore>,
 }
 
-fn assess_bundled(facts: &Bundled, policy: &crate::config::Audit) -> BundledAssessment {
+// Archive evidence uses the assessed release. Display and selection keep
+// the supplied target, including its original spelling and version.
+fn supplier_coordinate(usage: &crate::api::audit::components::Observation) -> String {
+    let Some(supplied) = &usage.version else {
+        return usage.target.clone();
+    };
+    let target = usage
+        .target
+        .strip_suffix(&format!("@{supplied}"))
+        .unwrap_or(&usage.target);
+    let version = usage.assessed_version.as_ref().unwrap_or(supplied);
+    let canonical = match target.split_once(':') {
+        Some(("pypi", name)) => {
+            let name = name
+                .split(['.', '-', '_'])
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("-");
+            format!("pypi:{}", name.to_ascii_lowercase())
+        }
+        Some(("nuget", _)) => target.to_ascii_lowercase(),
+        _ => target.to_owned(),
+    };
+    format!("{canonical}@{version}")
+}
+
+fn assess_bundled(
+    facts: &Bundled,
+    policy: &crate::config::Audit,
+    components: Option<&crate::api::audit::components::Components>,
+) -> BundledAssessment {
+    let ids = components.map(|c| {
+        c.rows
+            .iter()
+            .map(|row| {
+                (
+                    row.observation.id.as_str(),
+                    supplier_coordinate(&row.observation),
+                )
+            })
+            .collect::<BTreeMap<_, _>>()
+    });
     let groups = facts
         .groups
         .iter()
-        .map(|group| assess_group(group, policy))
+        .map(|group| assess_group(group, policy, ids.as_ref()))
         .collect();
     let c = &facts.coverage;
     let actionable_incomplete = !c.gaps.is_empty()
@@ -170,7 +211,11 @@ fn assess_bundled(facts: &Bundled, policy: &crate::config::Audit) -> BundledAsse
     }
 }
 
-fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
+fn assess_group(
+    group: &Group,
+    policy: &crate::config::Audit,
+    observations: Option<&BTreeMap<&str, String>>,
+) -> BundledGroup {
     let ids: BTreeSet<_> = group
         .advisory_ids
         .iter()
@@ -183,7 +228,7 @@ fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
         .collect();
     let attributed = ids.len() == group.advisory_ids.len()
         && ids.len() as u64 == group.advisory_count
-        && archive_group_bound(group);
+        && archive_group_bound(group, observations);
     BundledGroup {
         attributed,
         unignored: ids.len() - ignores.len(),
@@ -191,7 +236,7 @@ fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
     }
 }
 
-fn archive_group_bound(group: &Group) -> bool {
+fn archive_group_bound(group: &Group, submitted: Option<&BTreeMap<&str, String>>) -> bool {
     if [
         &group.coordinate.name,
         &group.coordinate.registry,
@@ -224,7 +269,16 @@ fn archive_group_bound(group: &Group) -> bool {
                     .len()
                     == inputs.len()
         }
-        "selected_component" => inputs.is_empty() && distinct_nonempty(observations),
+        "selected_component" => {
+            let supplier = group.coordinate.to_string();
+            inputs.is_empty()
+                && distinct_nonempty(observations)
+                && submitted.is_none_or(|ids| {
+                    observations
+                        .iter()
+                        .all(|id| ids.get(id.as_str()) == Some(&supplier))
+                })
+        }
         _ => false,
     }
 }

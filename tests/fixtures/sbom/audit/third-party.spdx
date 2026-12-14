@@ -1,0 +1,31 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: Third-party inventory
+DocumentNamespace: https://example.org/spdx/third-party-inventory
+Creator: Tool: inventory-example
+Created: 2026-01-01T00:00:00Z
+
+PackageName: minimist
+SPDXID: SPDXRef-minimist
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/minimist@0.0.8
+PackageComment: <text>private-note
+PackageName: fake
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/fake@2
+# More notes</text>
+
+PackageName: unnamed-source
+SPDXID: SPDXRef-local
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-minimist
+Relationship: SPDXRef-minimist DEPENDS_ON SPDXRef-local

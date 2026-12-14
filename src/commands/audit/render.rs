@@ -58,7 +58,13 @@ pub(super) fn write(
 ) -> io::Result<()> {
     header(view, out, palette)?;
     if let Some(components) = &view.components {
-        components::write(components, details, out, palette)?;
+        components::write(
+            components,
+            view.skipped_components.as_deref(),
+            details,
+            out,
+            palette,
+        )?;
     }
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
@@ -87,7 +93,13 @@ pub(super) fn write(
         remediation::write(view, details, out, palette)?;
     }
     if let Some(bundled) = &view.bundled {
-        bundled::write(bundled, details, out, palette)?;
+        bundled::write(
+            bundled,
+            view.skipped_components.is_some(),
+            details,
+            out,
+            palette,
+        )?;
     }
     native::mismatches(view, out, palette)?;
     lifecycle::write(view, details, out, palette)?;

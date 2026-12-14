@@ -137,7 +137,7 @@ type Context<'a> = (Vec<u8>, BTreeMap<Option<&'a str>, Vec<u8>>);
 
 fn context<'a>(run: &mut Run<'_>, row: &'a Row) -> io::Result<Context<'a>> {
     let mut label = Vec::new();
-    render::usage_label(row, &mut label)?;
+    render::usage_label(row, false, &mut label)?;
     let mut gaps = BTreeMap::<_, Vec<u8>>::new();
     for gap in &row.incomplete_checks {
         let mut detail = Vec::new();

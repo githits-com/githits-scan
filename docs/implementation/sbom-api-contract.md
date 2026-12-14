@@ -28,6 +28,25 @@ The API is pre-production: the `/v1` contract is not yet frozen and the SBOM ope
 - Each part carries raw UTF-8 file bytes (not base64) and a `filename` equal to the file's repository-relative path with forward slashes, for example `app/package.json`.
 - `kind=sbom` is required in the query or a non-file part; optional `format` may also be a part, and body fields take precedence. Unknown fields, missing filenames, duplicate fields and invalid values are a 400. Scan sends kind and format in the query.
 
+### Component inventory
+
+For `audit --sbom`, read at most 16,777,216 document bytes plus one byte to
+detect overflow. Submit one audit v5 job with one `files[]` part named
+`component.yml` containing schema version 1 and an ordered YAML list of
+generated IDs, compact targets and version strings. No original SBOM bytes
+are uploaded. The 5,242,880-byte per-file limit applies to the manifest and
+the service also limits expanded observations. Scan never splits a job to
+fit. One monthly analysis unit is reserved at admission, charged on success
+and released on failure. Per-package reads would require separate requests
+and paging and would not return a single replayable audit report.
+
+Standalone inventory requests omit the routine release-age setting because
+they supply no repository update policy. The API checks row order, ID,
+target and version against the submitted observations before any output.
+Shared audit assessment flags inconsistent component totals or duplicate IDs
+as incomplete evidence and preserves the report. These results are independent of dependency
+counts, which can all be zero.
+
 ### Upload limits
 
 | Limit | Value | Where the client enforces it |

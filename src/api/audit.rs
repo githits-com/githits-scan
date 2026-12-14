@@ -52,6 +52,38 @@ pub(crate) const SCHEMA_VERSION: u64 = 5;
 const LIFECYCLE_SCHEMA_VERSION: u64 = 3;
 pub(crate) const COMPACT_SCHEMA_VERSION: u64 = 4;
 
+/// A single upload and the evidence required to validate its result.
+pub struct Submission<'a> {
+    /// Validated files for this job.
+    pub upload: super::UploadSet,
+    /// Grace period for routine repository updates.
+    pub minimum_release_age_days: u16,
+    pub(super) observations: &'a [crate::audit::inventory::Observation],
+}
+
+impl<'a> Submission<'a> {
+    /// Audit repository files with the selected routine update policy.
+    #[must_use]
+    pub const fn repository(upload: super::UploadSet, minimum_release_age_days: u16) -> Self {
+        Self {
+            upload,
+            minimum_release_age_days,
+            observations: &[],
+        }
+    }
+
+    pub(crate) fn inventory(
+        entries: &'a [crate::audit::inventory::Observation],
+    ) -> Result<Self, super::UploadError> {
+        // Standalone observations have no repository update policy or routine updates.
+        Ok(Self {
+            upload: components::upload(entries)?,
+            minimum_release_age_days: 0,
+            observations: entries,
+        })
+    }
+}
+
 /// A decoded native audit response.
 #[derive(Debug)]
 pub struct Report {

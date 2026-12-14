@@ -21,6 +21,12 @@ pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
         indices: BTreeMap::new(),
         notes: messages::coverage(view)?,
     };
+    // A standalone inventory records no checkout paths, even when the
+    // service supplies lockfile metadata for an archive.
+    if let Some(skipped) = &view.skipped_components {
+        messages::inventory(view, skipped, &mut run.notes)?;
+        return run.finish(view);
+    }
     packages(&mut run, view)?;
     let manifest = components::manifest(view);
     if let Some(data) = &view.components {

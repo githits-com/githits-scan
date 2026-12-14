@@ -1,7 +1,7 @@
 //! Reader-facing alert text and notices that must not create active vulnerabilities.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::io;
+use std::io::{self, Write as _};
 use std::rc::Rc;
 
 use serde_json::{Value, json};
@@ -273,4 +273,47 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         notes.push(notice("note", &note));
     }
     Ok(notes)
+}
+
+pub(super) fn inventory(
+    view: &View,
+    skipped: &[crate::audit::inventory::Skipped],
+    notes: &mut Vec<Value>,
+) -> io::Result<()> {
+    let mut buffer = Vec::new();
+    render::components::write_skipped(skipped, true, &mut buffer)?;
+    if !buffer.is_empty() {
+        let level = if skipped.iter().any(|entry| entry.reason.actionable()) {
+            "warning"
+        } else {
+            "note"
+        };
+        notes.push(notice(level, String::from_utf8_lossy(&buffer).trim()));
+    }
+    for row in view.components.iter().flat_map(|data| &data.rows) {
+        if row.findings.is_empty() && row.incomplete_checks.is_empty() {
+            continue;
+        }
+        buffer.clear();
+        render::components::write_usage(row, true, true, &mut buffer)?;
+        let actionable = !row.findings.is_empty()
+            || row
+                .incomplete_checks
+                .iter()
+                .any(|gap| gap.actionable == Attention::Actionable);
+        notes.push(notice(
+            if actionable { "warning" } else { "note" },
+            String::from_utf8_lossy(&buffer).trim(),
+        ));
+    }
+    for group in view.bundled.iter().flat_map(|bundle| &bundle.groups) {
+        buffer.clear();
+        writeln!(
+            buffer,
+            "This advisory match applies only if you install the identified archive."
+        )?;
+        render::bundled::match_line(group, true, true, &mut buffer)?;
+        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+    }
+    Ok(())
 }

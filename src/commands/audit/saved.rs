@@ -13,7 +13,9 @@ pub(super) fn preflight(path: &Path) -> Result<(), Error> {
         Ok(_) => Err(Error::AnalysisExists {
             path: path.to_path_buf(),
         }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            super::super::destination::destination(path).map(|_| ())
+        }
         Err(source) => Err(Error::OutputFile {
             path: path.to_path_buf(),
             source,
@@ -26,14 +28,18 @@ pub(super) fn save(
     report: &Report,
     manifests: &[String],
     policy: &crate::config::Audit,
+    skipped: Option<&[crate::audit::inventory::Skipped]>,
 ) -> Result<(), Error> {
-    let bytes =
-        saved::encode(report, &manifests.iter().cloned().collect(), policy).map_err(|error| {
-            Error::SaveAnalysis {
-                path: path.to_path_buf(),
-                reason: error.to_string(),
-            }
-        })?;
+    let bytes = saved::encode(
+        report,
+        &manifests.iter().cloned().collect(),
+        policy,
+        skipped,
+    )
+    .map_err(|error| Error::SaveAnalysis {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
     let write = || {
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(&bytes)?;
@@ -59,10 +65,20 @@ pub(super) fn replay(
     palette: Palette,
 ) -> Result<Outcome, Error> {
     let analysis = load(request.file)?;
+    if let super::sbom::Output::File(output) = &request.output
+        && super::super::destination::aliases(request.file, output)?
+    {
+        return Err(Error::InvalidAnalysis {
+            path: request.file.to_owned(),
+            reason: "choose a different file for the report so it cannot overwrite the analysis"
+                .into(),
+        });
+    }
     let (mut result, outcome) = super::project(
         &analysis.report,
         analysis.selected_manifests.into_iter().collect(),
         &analysis.audit_policy,
+        analysis.skipped_components,
     );
     match request.mode {
         ReplayMode::Explain { package, json } => {
