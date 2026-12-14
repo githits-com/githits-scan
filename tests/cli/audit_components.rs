@@ -1,0 +1,413 @@
+//! Observed component selection, producer evidence, and offline audit parity.
+use super::*;
+use serde_json::{Value, json};
+
+const PATH: &str = "infra/githits-components.yml";
+const MANIFEST: &str =
+    "schema_version: 1\ncomponents:\n  - id: service\n    target: 'npm:example@1.2.3'\n";
+
+fn components_only() -> Value {
+    let mut report = combined(clean());
+    report["summary"]["dependencies"] = 0.into();
+    for check in ["vulnerabilities", "outdated"] {
+        report["coverage"][check]["candidates_count"] = 0.into();
+        report["coverage"][check]["checked_count"] = 0.into();
+    }
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("lifecycle facets")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(0, 0, 0, 0, 0, "npm");
+    }
+    report["components"] = json!({
+        "summary": {"observations":1,"findings":0,"gaps":0},
+        "rows":[{
+            "id":"service","target":"npm:example@1.2.3","version":"1.2.3",
+            "kind":null,"path":null,"findings":[],"incomplete_checks":[]
+        }]
+    });
+    report
+}
+
+fn with_finding(report: &mut Value) {
+    report["components"]["summary"]["findings"] = 1.into();
+    report["components"]["rows"][0]["findings"] = json!([{
+        "advisory_id":"GHSA-example","aliases":["CVE-2026-1234"],"related_advisory_ids":[],
+        "summary":"Improper request validation","severity_score":7.2,"severity_type":"CVSS_V3",
+        "scope":"package_version","fixed_in_versions":["1.2.4"],"verified_remedies":["1.2.5"],
+        "matched_ranges":["<1.2.4"],
+        "evidence":[{"advisory_id":"GHSA-example","source":"osv","kind":"package_version",
+            "advisory_url":"https://osv.dev/vulnerability/GHSA-example","future_key":"discard"}]
+    }]);
+}
+
+fn with_gap(report: &mut Value, check: &str, reason: &str) {
+    report["components"]["summary"]["gaps"] = 1.into();
+    report["components"]["rows"][0]["incomplete_checks"] = json!([{
+        "check":check,"reason":reason,"message":"The service could not check this advisory source.",
+        "next_step":"Verify the deployed version.","retry_at":null
+    }]);
+}
+
+fn json_output(output: &Output, code: i32) -> Value {
+    assert_eq!(output.status.code(), Some(code), "{}", stderr(output));
+    serde_json::from_slice(&output.stdout).expect("JSON output")
+}
+
+#[test]
+fn component_audit_sends_only_selected_bytes_under_the_wire_name() {
+    let r = repository(&[(PATH, MANIFEST), ("infra/component.yml", "unrelated")]);
+    let mock = server(&serde_json::to_vec(&components_only()).expect("result"));
+    let result = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 0);
+    assert_eq!(result["manifests"], json!([PATH]));
+    assert_eq!(result["summary"]["dependencies"], 0);
+    assert_eq!(result["incomplete"], false);
+    assert_eq!(result["components"]["rows"][0]["id"], "service");
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let post = String::from_utf8_lossy(&requests[0]);
+    assert!(post.contains("report_version=5&minimum_release_age_days=3"));
+    assert!(post.contains("filename=\"infra/component.yml\""));
+    assert!(post.contains(MANIFEST));
+    assert!(!post.contains("githits-components.yml"));
+    assert!(!post.contains("unrelated"));
+}
+
+#[test]
+fn component_audit_mixes_explicit_inventory_with_lockfiles() {
+    let config = format!(
+        "version=1\n[lockfiles]\ninclude=['package-lock.json']\nmanifests=['{PATH}']\nexclude=['infra/**']\n"
+    );
+    let r = repository(&[
+        (PATH, MANIFEST),
+        ("package-lock.json", "{}"),
+        ("githits-scan.toml", &config),
+    ]);
+    let mut report = components_only();
+    report["summary"] = clean()["summary"].clone();
+    report["coverage"] = clean()["coverage"].clone();
+    report["lifecycle"] = clean()["lifecycle"].clone();
+    report["bundled"] = crate::support::audit::bundled();
+    report["components"]["rows"][0]["id"] = "component-example".into();
+    with_finding(&mut report);
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let result = json_output(
+        &run(
+            r.path(),
+            Some(&mock.origin()),
+            &["--lockfiles-only", "--json"],
+        ),
+        1,
+    );
+    assert_eq!(result["summary"]["dependencies"], 2);
+    assert_eq!(result["summary"]["vulnerabilities"], 0);
+    assert_eq!(result["components"]["summary"]["observations"], 1);
+    assert_eq!(
+        result["components"]["rows"][0]["findings"][0]["scope"],
+        "package_version"
+    );
+    assert_eq!(result["bundled"], report["bundled"]);
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let post = String::from_utf8_lossy(&requests[0]);
+    assert!(post.contains("filename=\"package-lock.json\""));
+    assert!(post.contains("filename=\"infra/component.yml\""));
+    report["components"]["rows"][0]["findings"][0]["evidence"] = json!([]);
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let rendered = run(
+        r.path(),
+        Some(&mock.origin()),
+        &["--lockfiles-only", "--quiet"],
+    );
+    assert_eq!(rendered.status.code(), Some(1));
+    let text = stdout(&rendered);
+    assert!(text.contains("No confirmed dependency vulnerabilities were reported."));
+    assert!(text.contains("GHSA-example"));
+    assert!(!text.contains("do not account for the reported usages"));
+}
+
+#[test]
+fn component_detection_saves_audit_manifest_without_changing_dependency_preview() {
+    let r = repository(&[(PATH, MANIFEST), ("component.yml", "an Azure ML component")]);
+    let result = json_output(&detect(r.path(), &["--save", "--json"]), 0);
+    assert_eq!(result["upload_paths"], json!([]));
+    assert_eq!(result["audit_only_manifests"]["upload_path"], PATH);
+    assert_eq!(
+        result["audit_only_manifests"]["files"][0]["status"],
+        "included"
+    );
+    let config = fs::read_to_string(r.path().join("githits-scan.toml")).expect("saved config");
+    assert!(config.contains(&format!("\"{PATH}\"")));
+    assert!(!config.contains("\"component.yml\""));
+    let sbom = generate(
+        r.path(),
+        Some("test-token"),
+        Some("http://127.0.0.1:9"),
+        &[],
+    );
+    assert_eq!(sbom.status.code(), Some(1), "{}", stderr(&sbom));
+    assert!(!stderr(&sbom).contains("drift"));
+}
+
+#[test]
+fn component_detection_reports_duplicates_without_saving_or_erasing_native_preview() {
+    let r = repository(&[
+        (PATH, MANIFEST),
+        ("githits-components.yml", MANIFEST),
+        ("package-lock.json", "{}"),
+    ]);
+    let result = json_output(&detect(r.path(), &["--json"]), 2);
+    assert_eq!(result["upload_paths"], json!(["package-lock.json"]));
+    assert_eq!(
+        result["audit_only_manifests"]["files"]
+            .as_array()
+            .expect("files")
+            .len(),
+        2
+    );
+    assert!(
+        result["audit_only_manifests"]["upload_error"]
+            .as_str()
+            .expect("diagnostic")
+            .contains(PATH)
+    );
+    let save = detect(r.path(), &["--save"]);
+    assert_eq!(save.status.code(), Some(2));
+    assert!(!r.path().join("githits-scan.toml").exists());
+    let after_exclusion = json_output(&detect(r.path(), &["--json", "--exclude", "infra/**"]), 0);
+    assert_eq!(
+        after_exclusion["audit_only_manifests"]["upload_path"],
+        "githits-components.yml"
+    );
+}
+
+#[test]
+fn component_detection_keeps_the_selection_when_dependency_preview_fails() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    fs::write(r.path().join("package-lock.json"), [0xff]).expect("non-UTF-8 lockfile");
+    let report = json_output(&detect(r.path(), &["--json"]), 2);
+    let audit = &report["audit_only_manifests"];
+    assert_eq!(audit["selected_path"], PATH);
+    assert!(audit.get("upload_path").is_none());
+    assert_eq!(audit["upload_error"], "dependency upload preview failed");
+    let text = stdout(&detect(r.path(), &["--no-color"]));
+    assert!(text.contains(&format!("{PATH} (selected for audit)")));
+    assert!(text.contains("Audit upload preview unavailable"));
+}
+
+#[test]
+fn component_audit_rejects_duplicate_manifests_before_contacting_the_api() {
+    let r = repository(&[(PATH, MANIFEST), ("githits-components.yml", MANIFEST)]);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let origin = format!("http://{}", listener.local_addr().expect("address"));
+    let output = run(r.path(), Some(&origin), &["--json"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(
+        text.contains(&format!("githits-components.yml, {PATH}")),
+        "{text}"
+    );
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    assert_eq!(
+        listener.accept().expect_err("no HTTP request").kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn component_audit_lockfiles_only_skips_unlisted_components() {
+    let r = repository(&[(PATH, MANIFEST), ("package-lock.json", "{}")]);
+    let mock = server(&serde_json::to_vec(&clean()).expect("result"));
+    let result = json_output(
+        &run(
+            r.path(),
+            Some(&mock.origin()),
+            &["--lockfiles-only", "--json"],
+        ),
+        0,
+    );
+    assert!(result.get("components").is_none());
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let post = String::from_utf8_lossy(&requests[0]);
+    assert!(post.contains("filename=\"package-lock.json\""));
+    assert!(!post.contains("component.yml"));
+}
+
+#[test]
+fn component_audit_keeps_manifest_drift_and_filename_hint() {
+    let r = repository(&[
+        (PATH, MANIFEST),
+        ("githits-scan.toml", "version=1"),
+        ("githits-components.yaml", MANIFEST),
+    ]);
+    let output = run(r.path(), Some("http://127.0.0.1:9"), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stderr(&output);
+    assert!(text.contains("inventory drift"), "{text}");
+    assert!(text.contains(PATH), "{text}");
+    assert!(
+        text.contains("rename the file to githits-components.yml"),
+        "{text}"
+    );
+    let output = run(r.path(), Some("http://127.0.0.1:9"), &["--no-check"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!stderr(&output).contains("inventory drift"));
+}
+
+#[test]
+fn component_audit_uses_existing_attention_and_finding_policy() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    with_gap(
+        &mut report,
+        "repository_advisories",
+        "github_advisories_unavailable",
+    );
+    let online = |extra| {
+        let mock = server(&serde_json::to_vec(&report).expect("result"));
+        run(r.path(), Some(&mock.origin()), extra)
+    };
+    let result = json_output(&online(&["--json"]), 0);
+    assert_eq!(result["incomplete"], true);
+    assert_eq!(result["actionable_incomplete"], false);
+    assert_eq!(
+        result["components"]["rows"][0]["incomplete_checks"][0]["actionable"],
+        false
+    );
+    let text = stdout(&online(&["--quiet"]));
+    assert!(text.contains("could not check this advisory source"));
+    assert!(!text.contains("github_advisories_unavailable"));
+    with_gap(&mut report, "package_version", "exact_version_required");
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let result = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 1);
+    assert_eq!(result["actionable_incomplete"], true);
+}
+
+#[test]
+fn component_audit_replays_scoped_findings_and_preserves_authored_path() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    let archive = r.path().join("analysis.json");
+    let mut report = components_only();
+    with_finding(&mut report);
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let args = [
+        "--json",
+        "--save-analysis",
+        archive.to_str().expect("UTF-8"),
+    ];
+    let live = json_output(&run(r.path(), Some(&mock.origin()), &args), 1);
+    let contents: Value =
+        serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("archive JSON");
+    assert_eq!(contents["schema_version"], 3);
+    assert_eq!(contents["selected_manifests"], json!([PATH]));
+    let replay = json_output(&offline(&archive, &["--presentation-json"]), 1);
+    assert_eq!(replay["audit"]["components"], live["components"]);
+    assert_eq!(replay["audit"]["analysis"]["archive_schema_version"], 3);
+    let text = stdout(&offline(&archive, &["--details"]));
+    assert!(text.contains("Publisher-reported fixes: 1.2.4"));
+    assert!(text.contains("Versions verified against this advisory: 1.2.5"));
+    assert!(!text.contains("0 dependencies"));
+    assert!(!text.contains("package_version"));
+}
+
+#[test]
+fn component_audit_receives_typed_rejection_with_authored_filename() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    let mock = ScriptedServer::respond_with(vec![response("400 Bad Request",
+        &[("Content-Type","application/problem+json")],
+        br#"{"status":400,"code":"INVALID_COMPONENT_MANIFEST","detail":"Submit one valid component.yml","instance":"req-components"}"#)]);
+    let output = run(r.path(), Some(&mock.origin()), &["--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    let text = stderr(&output);
+    for expected in [
+        PATH,
+        "submitted as infra/component.yml",
+        "req-components",
+        "unique keys and component IDs",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+}
+
+#[test]
+fn component_audit_missing_or_malformed_result_keeps_existing_destination() {
+    let r = repository(&[(PATH, MANIFEST), ("audit.json", "keep this")]);
+    let path = r.path().join("audit.json");
+    let mut report = components_only();
+    for invalid in [Value::Null, json!({"summary":{},"rows":"bad"})] {
+        report["components"] = invalid;
+        if report["components"].is_null() {
+            report.as_object_mut().expect("report").remove("components");
+        }
+        let mock = server(&serde_json::to_vec(&report).expect("result"));
+        let output = run(
+            r.path(),
+            Some(&mock.origin()),
+            &["--json", "-o", path.to_str().expect("UTF-8")],
+        );
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+        assert_eq!(fs::read_to_string(&path).expect("destination"), "keep this");
+    }
+}
+
+#[test]
+fn component_audit_replays_an_action_with_unproved_artifact_scope() {
+    let mut report: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/go-remediation-v4.json"))
+            .expect("v4 fixture");
+    let mut now = components_only();
+    with_finding(&mut now);
+    with_gap(
+        &mut now,
+        "artifact_applicability",
+        "artifact_scope_unproved",
+    );
+    let row = &mut now["components"]["rows"][0];
+    row["target"] = "github:github/codeql-action@v3".into();
+    row["kind"] = "github_action".into();
+    row["path"] = "init".into();
+    row["version"] = Value::Null;
+    row["findings"][0]["scope"] = "repository_commit".into();
+    row["incomplete_checks"][0]["message"] =
+        "The service could not establish whether the selected action is affected.".into();
+    report["components"] = now["components"].take();
+    let r = repository(&[]);
+    let path = r.path().join("v4.json");
+    fs::write(&path, serde_json::to_vec(&report).expect("report")).expect("saved v4");
+    let rendered = offline(&path, &["--details"]);
+    assert_eq!(rendered.status.code(), Some(1));
+    let text = stdout(&rendered);
+    for expected in [
+        "[init]",
+        "applies to the observed source commit",
+        "selected action is affected",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    assert!(!text.contains("artifact_scope_unproved"));
+}
+
+#[test]
+fn component_audit_ignores_only_exact_ids_and_preserves_accounting_gaps() {
+    let config = format!(
+        "version=1\n[lockfiles]\nmanifests=['{PATH}']\n[[audit.ignore]]\nid='GHSA-example'\nreason='Reviewed for this deployment'\n"
+    );
+    let r = repository(&[(PATH, MANIFEST), ("githits-scan.toml", &config)]);
+    let mut report = components_only();
+    with_finding(&mut report);
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let document = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 0);
+    let finding = &document["components"]["rows"][0]["findings"][0];
+    assert_eq!(finding["ignored"], true);
+    assert_eq!(finding["ignore"]["reason"], "Reviewed for this deployment");
+    assert!(finding["evidence"][0].get("future_key").is_none());
+    report["components"]["summary"]["observations"] = 2.into();
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let document = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 1);
+    assert_eq!(document["actionable_incomplete"], true);
+    assert!(document["issues"].to_string().contains("reported usages"));
+}

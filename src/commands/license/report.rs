@@ -63,6 +63,7 @@ pub fn run(
         Source::File(path) => (read(path)?, None),
         Source::Generate(api) => {
             let options = upload::Options {
+                scope: crate::discover::Scope::Dependencies,
                 root: request.root,
                 config: request.config,
                 no_check: request.no_check,

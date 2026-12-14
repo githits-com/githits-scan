@@ -446,8 +446,7 @@ pub fn evaluate(
         }
         evaluation.statuses.insert(path.to_owned(), status);
     }
-    for manifest in &inventory.manifest_only {
-        let path = manifest.path.as_str();
+    for path in inventory.standalone_manifests() {
         manifests_found.insert(path);
         let unconfigured = if include_manifests {
             Status::Included

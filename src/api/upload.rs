@@ -219,7 +219,14 @@ pub fn estimate_body<'a>(entries: impl IntoIterator<Item = (&'a str, u64)>) -> u
 pub fn check_plan<'a>(
     entries: impl IntoIterator<Item = (&'a str, u64)>,
 ) -> Result<(), UploadError> {
-    let entries: Vec<(&str, u64)> = entries.into_iter().collect();
+    check_plan_paths(entries.into_iter().map(|(path, bytes)| (path, path, bytes)))
+}
+
+/// Validate actual multipart names, attributing errors to authored paths.
+pub(crate) fn check_plan_paths<'a>(
+    entries: impl IntoIterator<Item = (&'a str, &'a str, u64)>,
+) -> Result<(), UploadError> {
+    let entries: Vec<_> = entries.into_iter().collect();
     if entries.is_empty() {
         return Err(UploadError::NoFiles);
     }
@@ -228,8 +235,8 @@ pub fn check_plan<'a>(
             count: entries.len(),
         });
     }
-    for &(path, bytes) in &entries {
-        if let Err(reason) = check_path(path) {
+    for &(path, wire, bytes) in &entries {
+        if let Err(reason) = check_path(wire) {
             return Err(UploadError::InvalidPath {
                 path: path.to_owned(),
                 reason,
@@ -242,18 +249,26 @@ pub fn check_plan<'a>(
             });
         }
     }
-    let estimated = estimate_body(entries.iter().copied());
+    let estimated = estimate_body(entries.iter().map(|&(_, wire, bytes)| (wire, bytes)));
     if estimated > MAX_BODY_BYTES {
         let mut sorted = entries;
-        sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        sorted.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(b.0)));
         let largest = sorted
             .iter()
             .take(3)
-            .map(|(path, bytes)| format!("{path} ({bytes} bytes)"))
+            .map(|(path, _, bytes)| format!("{path} ({bytes} bytes)"))
             .collect();
         return Err(UploadError::BodyTooLarge { estimated, largest });
     }
     Ok(())
+}
+
+/// Keep the submitted audit manifest's directory and use the API's basename.
+pub(crate) fn component_filename(path: &str) -> String {
+    path.rsplit_once('/').map_or_else(
+        || "component.yml".to_owned(),
+        |(directory, _)| format!("{directory}/component.yml"),
+    )
 }
 
 /// Check one path against the filename rules.
@@ -384,6 +399,33 @@ mod tests {
             check_plan([("x", first), ("y", second + 1)]),
             Err(UploadError::BodyTooLarge { .. })
         ));
+    }
+
+    #[test]
+    fn component_plan_accounts_for_the_wire_name_and_reports_the_authored_path() {
+        let authored = "infra/githits-components.yml";
+        let wire = component_filename(authored);
+        assert_eq!(wire, "infra/component.yml");
+        let other_size = MAX_FILE_BYTES;
+        let overhead = estimate_body([("Cargo.lock", 0), (wire.as_str(), 0)]);
+        let component_size = MAX_BODY_BYTES - overhead - other_size;
+        let entries = |size| {
+            [
+                ("Cargo.lock", "Cargo.lock", other_size),
+                (authored, wire.as_str(), size),
+            ]
+        };
+        assert!(check_plan_paths(entries(component_size)).is_ok());
+        assert_eq!(
+            check_plan_paths(entries(component_size + 1)),
+            Err(UploadError::BodyTooLarge {
+                estimated: MAX_BODY_BYTES + 1,
+                largest: vec![
+                    format!("Cargo.lock ({other_size} bytes)"),
+                    format!("{authored} ({} bytes)", component_size + 1),
+                ],
+            })
+        );
     }
 
     #[test]

@@ -130,6 +130,8 @@ impl From<String> for FileStatus {
 pub enum Code {
     /// 400: the request shape was wrong.
     ValidationError,
+    /// 400: the observed component manifest is invalid.
+    InvalidComponentManifest,
     /// 401: no valid bearer token.
     AuthenticationRequired,
     /// 403: the token's account may not use the operation.
@@ -190,6 +192,7 @@ impl Code {
     pub fn as_str(&self) -> &str {
         match self {
             Self::ValidationError => "VALIDATION_ERROR",
+            Self::InvalidComponentManifest => "INVALID_COMPONENT_MANIFEST",
             Self::AuthenticationRequired => "AUTHENTICATION_REQUIRED",
             Self::Forbidden => "FORBIDDEN",
             Self::AccountInactive => "ACCOUNT_INACTIVE",
@@ -228,6 +231,9 @@ impl Code {
             }
             Self::ValidationError | Self::UnsupportedMediaType => {
                 "this is a client bug; report it with the request id"
+            }
+            Self::InvalidComponentManifest => {
+                "check for one schema-version-1 YAML document with unique keys and component IDs and consistent target and version fields"
             }
             Self::AuthenticationRequired => {
                 "set GITHITS_API_TOKEN to a valid token from https://app.githits.com/settings/tokens"
@@ -291,6 +297,7 @@ impl From<String> for Code {
     fn from(value: String) -> Self {
         match value.as_str() {
             "VALIDATION_ERROR" => Self::ValidationError,
+            "INVALID_COMPONENT_MANIFEST" => Self::InvalidComponentManifest,
             "AUTHENTICATION_REQUIRED" => Self::AuthenticationRequired,
             "FORBIDDEN" => Self::Forbidden,
             "ACCOUNT_INACTIVE" => Self::AccountInactive,

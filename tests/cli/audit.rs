@@ -9,6 +9,8 @@ mod audit_bundled;
 mod audit_cargo_workspace;
 #[path = "audit_compact_replay.rs"]
 mod audit_compact_replay;
+#[path = "audit_components.rs"]
+mod audit_components;
 #[path = "audit_composer_advisory.rs"]
 mod audit_composer_advisory;
 #[path = "audit_composer_platform.rs"]

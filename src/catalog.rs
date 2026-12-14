@@ -506,6 +506,16 @@ pub fn classify(relative_path: &Path) -> Option<Classification> {
         })
 }
 
+/// Match the authored audit-only manifest independently of package ecosystems.
+pub(crate) fn is_component_manifest(path: &Path) -> bool {
+    path.file_name().and_then(|name| name.to_str()) == Some("githits-components.yml")
+}
+
+pub(crate) fn component_manifest_hint(path: &Path) -> Option<&'static str> {
+    (path.file_name().and_then(|name| name.to_str()) == Some("githits-components.yaml"))
+        .then_some("rename the file to githits-components.yml to include it in audit")
+}
+
 /// Explain a recognized package format that Scan does not yet upload.
 /// Matching follows the same installed-dependency exclusions as supported evidence.
 #[must_use]

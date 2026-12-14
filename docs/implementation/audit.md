@@ -15,6 +15,30 @@ unique manifest paths selected for upload in `manifests` (`Manifests:` in
 `--details` text). Deliberately omitted files are not listed: results describe the selected
 scope, not every file discovered in the repository.
 
+### Observed component manifests
+
+Audit discovers the exact filename `githits-components.yml` as standalone
+manifest evidence. The regular inventory, ignore and exclusion rules apply.
+Select one such file per run, on its own or with dependency inputs. Audit
+uploads the full YAML using the same relative directory and multipart
+basename `component.yml`. Selection, diagnostics and saved reports use
+the authored filename. The name distinguishes the inventory from unrelated
+component YAML. The service validates [ComponentManifestV1](https://api.githits.dev/v1/openapi.json).
+
+Audit v5 returns component usages with their own findings, evidence and
+incomplete checks. Package versions and repository commits have different
+scopes. Unconfirmed action and workflow applicability remains visible.
+Publisher fix nominations stay separate from versions checked against a
+specific advisory. The same exact-ID ignore policy applies. A finding or
+actionable gap can exit 1. Known service coverage limits such as uncollected
+GitHub advisory evidence remain visible when they are the only gap and
+exit 0. Findings, gaps and usage counts remain separate from package totals.
+
+Saved Scan analyses with component evidence use archive format 3, which
+requires a component-aware reader. Dependency-only archives continue to
+use format 2. Use a component-aware Scan for direct v4 or v5 result replay
+when the report contains component evidence.
+
 Human output omits empty finding totals and keeps package warnings distinct.
 Default text uses Suggested updates and Needs a decision for qualified fixes.
 Detailed text groups them under Fix guidance. Both modes show manifest/lock
@@ -787,7 +811,7 @@ advisory, native lifecycle, maintenance or disagreement findings still cause exi
 factual incomplete status. Unavailable Git bindings remain unknown; no Git source
 is treated as a checked registry release or an empty dependency graph. Standard
 producer caveats stay in help/docs; these result-specific coverage notes are always
-visible. Producer notice inventories are ignored. Saved archive schema 2 retains
+visible. Producer notice inventories are ignored. Saved analyses retain
 the consumed producer fields. Replay applies the same interpretation.
 
 Composer advisory selection groups observed candidate blocks and resolver coverage by
@@ -987,7 +1011,7 @@ The optional `summary.manifest_lock_mismatches` count is checked against the lis
 a disagreement marks the report unverified/incomplete, not a decoding failure.
 Empty attribution paths or a recorded null/empty requirement also mark consumed
 new rows unverified. These optional evidence fields may be absent in native v3 reports.
-Audit and explanation JSON use schema 2. Saved analyses use format 2 with
+Audit and explanation JSON use schema 2. Saved analyses use format 2 or 3 with
 producer report 3, 4 or 5. Replay retains the findings, and vulnerability explanation still selects a component from the full
 analysis without hiding its overall outcome.
 

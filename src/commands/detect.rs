@@ -87,34 +87,16 @@ pub fn run(
     };
     let inventory = discover::scan_filtered(
         request.root,
+        discover::Scope::Audit,
         config::directory_filter(config.as_ref(), request.exclude)?,
     )?;
-    let mut saved = None;
-    if request.drift == DriftPolicy::Accept {
-        let (include, manifests) = desired_lists(
-            &inventory,
-            config.as_ref(),
-            request.include_manifests,
-            request.exclude,
-        )?;
-        let persist_exclude = if request.exclude.is_empty() {
-            None
-        } else {
-            Some(config::merge_exclude_patterns(
-                config
-                    .as_ref()
-                    .map_or(&[], |config| config.exclude.as_slice()),
-                request.exclude,
-            ))
-        };
-        saved = Some(config::save(
-            &path,
-            &include,
-            &manifests,
-            persist_exclude.as_deref(),
-        )?);
+    let saved = if request.drift == DriftPolicy::Accept {
+        let saved = save_inventory(&path, &inventory, config.as_ref(), request)?;
         config = config::load(&path)?;
-    }
+        Some(saved)
+    } else {
+        None
+    };
     let evaluation = config::inventory_evaluation(
         config.as_ref(),
         request.exclude,
@@ -129,8 +111,22 @@ pub fn run(
         config.as_ref(),
         request.exclude,
     );
+    let (audit_path, audit_error) = match super::upload::selected_component(
+        &inventory,
+        evaluation.as_ref(),
+        request.include_manifests,
+    ) {
+        Ok(Some(component)) => {
+            let error = preview.as_ref().ok().and_then(|native| {
+                super::upload::preview_component(request.root, component, native).err()
+            });
+            (Some(component.0), error)
+        }
+        Ok(None) => (None, None),
+        Err(error) => (None, Some(error)),
+    };
     let (upload_paths, upload_error) = match preview {
-        Ok(paths) => (paths, None),
+        Ok(paths) => (paths.into_keys().collect(), None),
         Err(error) => (BTreeSet::new(), Some(error)),
     };
     let directory_exclusions = config::directory_patterns(&config::merge_exclude_patterns(
@@ -140,6 +136,8 @@ pub fn run(
     let view = View {
         upload_paths,
         upload_error: upload_error.as_ref(),
+        audit_path,
+        audit_error: audit_error.as_ref(),
         directory_exclusions,
         request,
         inventory: &inventory,
@@ -156,11 +154,40 @@ pub fn run(
         }
     })?;
     let outcome = view.outcome();
-    if let Some(error) = upload_error {
+    if let Some(error) = upload_error.or(audit_error) {
         stdout.flush().map_err(Error::Output)?;
         return Err(error);
     }
     Ok(outcome)
+}
+
+fn save_inventory(
+    path: &Path,
+    inventory: &Inventory,
+    config: Option<&Config>,
+    request: &Request<'_>,
+) -> Result<SaveOutcome, Error> {
+    let (include, manifests) = desired_lists(
+        inventory,
+        config,
+        request.include_manifests,
+        request.exclude,
+    )?;
+    super::upload::single_component(manifests.iter().filter_map(|path| {
+        inventory
+            .audit_manifests
+            .get(path)
+            .map(|bytes| (path.as_str(), *bytes))
+    }))?;
+    let persist_exclude = if request.exclude.is_empty() {
+        None
+    } else {
+        Some(config::merge_exclude_patterns(
+            config.map_or(&[], |config| config.exclude.as_slice()),
+            request.exclude,
+        ))
+    };
+    config::save(path, &include, &manifests, persist_exclude.as_deref()).map_err(Error::from)
 }
 
 /// The inventory `--save` writes: every eligible detected lockfile, respecting
@@ -195,10 +222,9 @@ fn desired_lists(
     if include_manifests {
         manifests.extend(
             inventory
-                .manifest_only
-                .iter()
-                .filter(|manifest| !omitted(&manifest.path))
-                .map(|manifest| manifest.path.clone()),
+                .standalone_manifests()
+                .filter(|path| !omitted(path))
+                .map(str::to_owned),
         );
     }
     Ok((include, manifests.into_iter().collect()))
@@ -208,6 +234,8 @@ fn desired_lists(
 struct View<'a> {
     upload_paths: BTreeSet<String>,
     upload_error: Option<&'a Error>,
+    audit_path: Option<&'a str>,
+    audit_error: Option<&'a Error>,
     directory_exclusions: Vec<String>,
     request: &'a Request<'a>,
     inventory: &'a Inventory,
@@ -218,6 +246,13 @@ struct View<'a> {
 }
 
 impl View<'_> {
+    fn audit_preview_error(&self) -> Option<String> {
+        self.audit_error.map(ToString::to_string).or_else(|| {
+            (self.audit_path.is_some() && self.upload_error.is_some())
+                .then(|| "dependency upload preview failed".to_owned())
+        })
+    }
+
     /// Findings when a scan would upload nothing, judged by the same selection
     /// `sbom generate` makes, or on drift under [`DriftPolicy::Fail`].
     fn outcome(&self) -> Outcome {
@@ -233,7 +268,7 @@ impl View<'_> {
             .iter()
             .chain(&self.inventory.uncombined)
             .any(|m| self.status(&m.path) == Some(Status::Included));
-        if !lockfile && !manifest && !listed {
+        if !lockfile && !manifest && !listed && self.audit_path.is_none() {
             return Outcome::Findings;
         }
         let drift = self.evaluation.is_some_and(Evaluation::has_drift);
@@ -280,6 +315,8 @@ struct Report<'a> {
     upload_paths: Option<&'a BTreeSet<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     upload_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_only_manifests: Option<AuditOnly<'a>>,
     excluded_directory_patterns: &'a [String],
     root: String,
     lockfiles_only: bool,
@@ -296,6 +333,25 @@ struct Report<'a> {
     drift: Option<DriftEntry<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     saved: Option<SavedEntry<'a>>,
+}
+
+#[derive(Serialize)]
+struct AuditOnly<'a> {
+    files: Vec<AuditOnlyEntry<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upload_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selected_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upload_error: Option<String>,
+}
+
+#[derive(Serialize)]
+struct AuditOnlyEntry<'a> {
+    path: &'a str,
+    bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -370,11 +426,26 @@ struct SavedEntry<'a> {
 }
 
 fn write_json(view: &View<'_>, out: &mut dyn Write) -> Result<(), Error> {
+    let audit_error = view.audit_preview_error();
     let inventory = view.inventory;
     let status = |path: &str| view.status(path).map(Status::id);
     let report = Report {
         upload_paths: view.upload_error.is_none().then_some(&view.upload_paths),
         upload_error: view.upload_error.map(ToString::to_string),
+        audit_only_manifests: (!inventory.audit_manifests.is_empty()).then(|| AuditOnly {
+            files: inventory
+                .audit_manifests
+                .iter()
+                .map(|(path, bytes)| AuditOnlyEntry {
+                    path,
+                    bytes: *bytes,
+                    status: status(path),
+                })
+                .collect(),
+            upload_path: view.audit_path.filter(|_| audit_error.is_none()),
+            selected_path: view.audit_path.filter(|_| audit_error.is_some()),
+            upload_error: audit_error,
+        }),
         excluded_directory_patterns: &view.directory_exclusions,
         schema_version: SCHEMA_VERSION,
         root: view.request.root.display().to_string(),
@@ -595,12 +666,13 @@ fn write_human(view: &View<'_>, out: &mut dyn Write, palette: Palette) -> std::i
             .map(|m| Row::manifest_only(m, inventory, view.status(&m.path))),
     );
     writeln!(out)?;
-    if rows.is_empty() {
+    if rows.is_empty() && inventory.audit_manifests.is_empty() {
         let names: Vec<_> = catalog::lockfile_names().collect();
         writeln!(out, "Supported lockfiles: {}", names.join(", "))?;
-    } else {
+    } else if !rows.is_empty() {
         write_table(&rows, with_status, out, palette)?;
     }
+    write_audit_manifests(view, out)?;
     let skipped: Vec<Row> = view
         .manifest_only(Selection::Skip)
         .map(|m| Row::manifest_only(m, inventory, view.status(&m.path)))
@@ -663,6 +735,30 @@ fn write_human(view: &View<'_>, out: &mut dyn Write, palette: Palette) -> std::i
     }
     write_test_paths(view, out)?;
     write_missing(view, out, palette)
+}
+
+fn write_audit_manifests(view: &View<'_>, out: &mut dyn Write) -> std::io::Result<()> {
+    if view.inventory.audit_manifests.is_empty() {
+        return Ok(());
+    }
+    writeln!(out, "\nAudit-only manifests:")?;
+    for path in view.inventory.audit_manifests.keys() {
+        let state = match (view.audit_path, view.status(path)) {
+            (Some(selected), _) if selected == path => "selected for audit",
+            (_, Some(Status::Excluded)) => "excluded",
+            (_, Some(Status::Unlisted)) => "unlisted",
+            _ => "not selected for audit",
+        };
+        writeln!(out, "  {} ({state})", super::safe(path))?;
+    }
+    if let Some(error) = view.audit_preview_error() {
+        writeln!(
+            out,
+            "Audit upload preview unavailable: {}",
+            super::diagnostic(&error)
+        )?;
+    }
+    Ok(())
 }
 
 fn write_go_supplements(view: &View<'_>, out: &mut dyn Write) -> std::io::Result<()> {
@@ -886,6 +982,11 @@ fn summary(view: &View<'_>) -> String {
         .filter(|m| view.upload_paths.contains(&m.path))
         .count();
     if lockfiles == 0 && included == 0 && additional == 0 {
+        if view.audit_path.is_some() {
+            let mut text = "1 audit-only manifest selected".to_owned();
+            append_drift(view, &mut text);
+            return text;
+        }
         return empty_summary(view, skipped, excluded);
     }
     let mut text = if lockfiles == 0 {

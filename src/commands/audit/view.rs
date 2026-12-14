@@ -15,6 +15,7 @@ use crate::api::audit::{
 use crate::audit::Assessment;
 use crate::coverage::Attention;
 
+pub(super) mod components;
 pub(super) mod composer_advisory;
 pub(super) mod composer_platform;
 pub(super) mod remediation;
@@ -40,6 +41,8 @@ pub(super) struct View {
     pub vulnerabilities: Vec<Finding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundled: Option<Bundled>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub components: Option<components::Components>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outdated: Vec<Finding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -259,7 +262,7 @@ fn severity(score: f64, kind: Option<&str>) -> String {
     format!("{} {score}", kind.unwrap_or("score"))
 }
 
-fn human_severity(score: Option<f64>, kind: Option<&str>) -> Option<String> {
+pub(super) fn human_severity(score: Option<f64>, kind: Option<&str>) -> Option<String> {
     let score = score?;
     Some(match kind {
         Some("CVSS" | "CVSS_V2" | "CVSS_V3" | "CVSS_V4") => format!("CVSS {score}"),
@@ -353,6 +356,11 @@ impl View {
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
             bundled: Bundled::new(report, a),
+            components: report
+                .data
+                .components
+                .as_ref()
+                .map(|facts| components::Components::new(facts, policy)),
             outdated: Vec::new(),
             duplicates: Vec::new(),
             manifest_lock_mismatches: Vec::new(),

@@ -37,11 +37,19 @@ pub(crate) fn assess(
     {
         unverified.insert("some bundled advisory matches could not be attributed to an archive and its input evidence");
     }
+    let (component_gaps, actionable_component_gaps, component_findings) = r
+        .components
+        .as_ref()
+        .map_or((false, false, false), |facts| {
+            components(facts, policy, &mut unverified)
+        });
     let incomplete = !unverified.is_empty()
         || has_gaps(r, true)
+        || component_gaps
         || bundled.as_ref().is_some_and(|b| b.incomplete);
     let actionable_incomplete = !unverified.is_empty()
         || has_gaps(r, false)
+        || actionable_component_gaps
         || bundled.as_ref().is_some_and(|b| b.actionable_incomplete);
     let summary = Summary {
         dependencies: r.summary.dependencies,
@@ -55,6 +63,7 @@ pub(crate) fn assess(
         duplicates: r.findings.duplicates.len() as u64,
     };
     let attention = actionable_incomplete
+        || component_findings
         || r.findings
             .vulnerabilities
             .iter()
@@ -79,6 +88,42 @@ pub(crate) fn assess(
         incomplete,
         actionable_incomplete,
     }
+}
+
+fn components(
+    facts: &crate::api::audit::components::Components,
+    policy: &crate::config::Audit,
+    warnings: &mut Warnings,
+) -> (bool, bool, bool) {
+    let mut ids = BTreeSet::new();
+    let mut counts = (0_usize, 0_usize);
+    let mut actionable = false;
+    let mut findings = false;
+    for row in &facts.rows {
+        let id = row.observation.id.as_str();
+        if id.trim().is_empty() || !ids.insert(id) {
+            warnings.insert("component usages in the audit report have missing or repeated IDs");
+        }
+        counts.0 += row.findings.len();
+        counts.1 += row.incomplete_checks.len();
+        actionable |= row.incomplete_checks.iter().any(|gap| {
+            crate::coverage::component_attention(&gap.check, &gap.reason)
+                == crate::coverage::Attention::Actionable
+        });
+        findings |= row
+            .findings
+            .iter()
+            .any(|finding| super::ignored(policy, &finding.advisory_id).is_none());
+    }
+    if facts.rows.is_empty()
+        || facts.summary.observations != facts.rows.len() as u64
+        || (facts.summary.findings, facts.summary.gaps) != (counts.0 as u64, counts.1 as u64)
+    {
+        warnings.insert(
+            "component findings or incomplete checks do not account for the reported usages",
+        );
+    }
+    (counts.1 != 0, actionable, findings)
 }
 
 /// Local interpretation kept separate from producer archive and advisory facts.

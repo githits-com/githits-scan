@@ -115,6 +115,13 @@ matched by invocation exclusions are excluded even when absent, never missing dr
 
 ## Selection With a Configuration
 
+List a discovered `githits-components.yml` under `[lockfiles].manifests`
+to include it in audit. Its eligibility, missing and unlisted paths, and
+exclusion precedence follow standalone manifest rules. The component
+entry affects audit and detect. SBOM and license analysis exclude it from
+selection and drift. Detect previews the audit input separately and can
+save it with the rest of the inventory. An audit can select one such file.
+
 `audit`, `sbom generate`, `license report` and generated-input `license check` share one upload selection: included lockfiles with their owning manifests, Cargo and supported npm/Bun member evidence covered by those locks, and every manifest listed in `manifests` (manifest-only, nested, or uncombined). Unlisted lockfiles and unlisted manifest-only projects are never uploaded even under `--no-check`: the flag ignores drift, it does not widen the inventory. Excluded files are neither uploaded nor reported as skipped; they are a recorded decision.
 
 Declared Cargo members and used in-workspace path members are added automatically

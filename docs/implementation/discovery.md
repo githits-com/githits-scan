@@ -28,6 +28,12 @@ to resolve workspace membership and validate selected file reads and API limits.
 
 ## Pairing
 
+`githits-components.yml` is standalone audit evidence. Discovery recognizes
+the exact filename in the normal walk for audit and detect, outside
+ecosystem pairing. Detect shows the file separately from its shared
+dependency upload preview. Audit can upload one selected file, even when
+there are no dependency inputs.
+
 Files are grouped by project directory and ecosystem. Each lockfile attaches to the manifest that owns it, as the catalog names it (`package-file-catalog.md`). A manifest that owns no lockfile is **uncombined** when its directory holds a lockfile of its ecosystem, **nested** when the nearest ancestor directory holds one, and **manifest-only** otherwise. A lockfile that several manifests could own is **ambiguous**: it is set aside, and those manifests are manifest-only. Consequences:
 
 - `package-lock.json` and `yarn.lock` in one directory both list `package.json` as their companion. The upload set deduplicates.
