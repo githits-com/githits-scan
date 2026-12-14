@@ -107,20 +107,25 @@ impl Inventory {
         }
     }
 
-    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let text = std::str::from_utf8(bytes)
             .map_err(|_| "expected a UTF-8 document")?
             .trim_start_matches('\u{feff}')
             .trim_start();
         let mut inventory = Self::default();
-        if text.starts_with('{') {
-            inventory.cyclonedx(text)?;
+        let mut lines = text.lines().map(str::trim);
+        if let Some(version) = lines
+            .find(is_tag)
+            .and_then(|line| line.strip_prefix("SPDXVersion:"))
+        {
+            let version = spdx_version(version.trim(), "tag-value")?;
+            spdx_tags(&mut inventory, lines).map_err(parse_error("SPDX", version, "tag-value"))?;
         } else {
-            spdx(&mut inventory, text)?;
+            inventory.json(text)?;
         }
         if inventory.entries.is_empty() {
             return Err(
-                "no auditable packages. Supply a supported package URL and installed version for at least one entry",
+                "no auditable packages. Supply a supported package URL and installed version for at least one entry".into(),
             );
         }
         if inventory.partial {
@@ -135,21 +140,35 @@ impl Inventory {
         Ok(inventory)
     }
 
-    fn cyclonedx(&mut self, text: &str) -> Result<(), &'static str> {
-        let doc: Value = serde_json::from_str(text).map_err(|_| "invalid CycloneDX JSON")?;
-        if doc["bomFormat"] != "CycloneDX" || doc["specVersion"] != "1.7" {
-            return Err("expected CycloneDX 1.7 JSON");
+    fn json(&mut self, text: &str) -> Result<(), String> {
+        let doc: Value =
+            serde_json::from_str(text).map_err(|_| format!("invalid SBOM. {FORMATS}"))?;
+        match (doc.get("bomFormat"), doc.get("spdxVersion")) {
+            (Some(format), None) if format == "CycloneDX" => {
+                let version = doc["specVersion"].as_str().unwrap_or_default();
+                check_cyclonedx_version(version)?;
+                self.cyclonedx(&doc)
+                    .map_err(parse_error("CycloneDX", version, "JSON"))
+            }
+            (None, Some(version)) => {
+                let version = spdx_version(version.as_str().unwrap_or_default(), "JSON")?;
+                spdx_json(self, &doc).map_err(parse_error("SPDX", version, "JSON"))
+            }
+            _ => Err(format!("cannot identify the SBOM format. {FORMATS}")),
         }
-        self.partial = crate::cyclonedx::property_values(&doc, "githits:completeness")
+    }
+
+    fn cyclonedx(&mut self, doc: &Value) -> Result<(), &'static str> {
+        self.partial = crate::cyclonedx::property_values(doc, "githits:completeness")
             .any(|v| v == Some("partial_manifest_inventory"));
         if let Some(root) = doc.pointer("/metadata/component") {
             self.component(root, true)?;
         }
-        self.children(&doc)?;
+        self.children(doc)?;
         if let Some(compositions) = doc.get("compositions") {
             check_compositions(self, compositions)?;
         }
-        let projects = crate::cyclonedx::unresolved(&doc)?;
+        let projects = crate::cyclonedx::unresolved(doc)?;
         self.partial &= projects.is_empty();
         self.skipped
             .extend(projects.into_iter().map(|project| Skipped {
@@ -230,18 +249,105 @@ fn check_compositions(inventory: &mut Inventory, value: &Value) -> Result<(), &'
     Ok(())
 }
 
-fn spdx(inventory: &mut Inventory, text: &str) -> Result<(), &'static str> {
-    // A hash is a comment marker only outside a multiline text field.
-    let mut lines = text.lines().map(str::trim);
-    let is_tag = |line: &&str| !line.is_empty() && !line.starts_with('#');
-    if lines
-        .find(is_tag)
-        .and_then(|l| l.strip_prefix("SPDXVersion:"))
-        .map(str::trim)
-        != Some("SPDX-2.3")
-    {
-        return Err("expected SPDX 2.3 tag-value or CycloneDX 1.7 JSON");
+const FORMATS: &str = "Use CycloneDX 1.4–1.7 (JSON) or SPDX 2.2 or 2.3 (JSON or tag-value).";
+
+fn parse_error<'a>(
+    format: &'static str,
+    version: &'a str,
+    encoding: &'static str,
+) -> impl FnOnce(&str) -> String + 'a {
+    move |reason| format!("{format} {version} {encoding} detected ({reason}). {FORMATS}")
+}
+
+fn check_cyclonedx_version(version: &str) -> Result<(), String> {
+    if matches!(version, "1.4" | "1.5" | "1.6" | "1.7") {
+        return Ok(());
     }
+    Err(version_error("CycloneDX", version, "JSON"))
+}
+
+fn spdx_version<'a>(marker: &'a str, encoding: &str) -> Result<&'a str, String> {
+    let version = marker.strip_prefix("SPDX-").unwrap_or_default();
+    if matches!(version, "2.2" | "2.3") {
+        return Ok(version);
+    }
+    Err(version_error("SPDX", version, encoding))
+}
+
+fn version_error(format: &str, version: &str, encoding: &str) -> String {
+    // Only echo short numeric versions, never arbitrary document text.
+    if version.len() <= 32
+        && version
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return format!("{format} {version} {encoding} is not supported. {FORMATS}");
+    }
+    format!("{format} {encoding} has a missing or invalid version. {FORMATS}")
+}
+
+fn spdx_json(inventory: &mut Inventory, doc: &Value) -> Result<(), &'static str> {
+    if let Some(block) = doc["comment"].as_str() {
+        comment(inventory, None, "DocumentComment", block);
+    }
+    let packages = doc["packages"]
+        .as_array()
+        .ok_or("expected an array of SPDX packages")?;
+    for package in packages {
+        if !package.is_object() {
+            return Err("expected an SPDX package object");
+        }
+        let mut entry = Entry {
+            name: package["name"].as_str(),
+            version: package["versionInfo"].as_str(),
+            conflict: package.get("versionInfo").is_some_and(|v| !v.is_string()),
+            ..Entry::default()
+        };
+        if let Some(block) = package["comment"].as_str() {
+            comment(inventory, Some(&mut entry), "PackageComment", block);
+        }
+        if let Some(refs) = package.get("externalRefs") {
+            spdx_refs(&mut entry, refs)?;
+        }
+        inventory.add(&entry);
+    }
+    Ok(())
+}
+
+fn spdx_refs<'a>(entry: &mut Entry<'a>, refs: &'a Value) -> Result<(), &'static str> {
+    for reference in refs
+        .as_array()
+        .ok_or("expected an array of SPDX external references")?
+    {
+        if is_purl(
+            reference["referenceCategory"].as_str(),
+            reference["referenceType"].as_str(),
+        ) {
+            entry.record_purl(reference["referenceLocator"].as_str().unwrap_or_default());
+        }
+    }
+    Ok(())
+}
+
+fn is_purl(category: Option<&str>, kind: Option<&str>) -> bool {
+    matches!(category, Some("PACKAGE-MANAGER" | "PACKAGE_MANAGER")) && kind == Some("purl")
+}
+
+impl<'a> Entry<'a> {
+    fn record_purl(&mut self, value: &'a str) {
+        self.conflict |= self.purl.replace(value).is_some_and(|old| old != value);
+    }
+}
+
+// A hash is a comment marker only outside a multiline text field.
+fn is_tag(line: &&str) -> bool {
+    !line.is_empty() && !line.starts_with('#')
+}
+
+fn spdx_tags<'a>(
+    inventory: &mut Inventory,
+    mut lines: impl Iterator<Item = &'a str>,
+) -> Result<(), &'static str> {
     let mut pending: Option<Entry<'_>> = None;
     while let Some(line) = lines.find(is_tag) {
         let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
@@ -320,22 +426,19 @@ fn comment(inventory: &mut Inventory, entry: Option<&mut Entry<'_>>, tag: &str, 
 }
 
 fn record_tag<'a>(entry: &mut Entry<'a>, tag: &str, value: &'a str) {
-    let (field, new) = match tag {
-        "PackageVersion" => (&mut entry.version, value),
+    match tag {
+        "PackageVersion" => {
+            entry.conflict |= entry.version.replace(value).is_some_and(|old| old != value);
+        }
         "ExternalRef" => {
             let mut parts = value.split_whitespace();
-            let (Some("PACKAGE-MANAGER" | "PACKAGE_MANAGER"), Some("purl")) =
-                (parts.next(), parts.next())
-            else {
-                return;
-            };
-            let purl = parts.next().unwrap_or_default();
-            entry.conflict |= parts.next().is_some();
-            (&mut entry.purl, purl)
+            if is_purl(parts.next(), parts.next()) {
+                entry.record_purl(parts.next().unwrap_or_default());
+                entry.conflict |= parts.next().is_some();
+            }
         }
-        _ => return,
-    };
-    entry.conflict |= field.replace(new).is_some_and(|old| old != new);
+        _ => {}
+    }
 }
 
 fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
@@ -523,11 +626,80 @@ mod tests {
     }
 
     #[test]
+    fn audit_sbom_cyclonedx_versions() {
+        for version in ["1.4", "1.5", "1.6", "1.7"] {
+            let doc = serde_json::json!({
+                "specVersion": version, "bomFormat":"CycloneDX",
+                "metadata":{"component":{"name":"root","purl":"pkg:npm/root@1",
+                    "components":[{"name":"child","purl":"pkg:cargo/child","version":"2"}]}},
+                "components":[{"type":"library","name":"local"}],
+                "compositions":[{"aggregate":"incomplete"}]
+            });
+            let inventory = Inventory::parse(doc.to_string().as_bytes()).expect("CycloneDX");
+            assert_eq!(inventory.entries.len(), 2);
+            assert_eq!(inventory.entries[0].target, "npm:root");
+            assert_eq!(inventory.entries[1].target, "crates:child");
+            assert_eq!(inventory.entries[1].version, "2");
+            assert_eq!(inventory.skipped[0].name, "local");
+            assert!(matches!(inventory.skipped[1].reason, Reason::Composition));
+        }
+    }
+
+    #[test]
+    fn audit_sbom_spdx_22_encodings() {
+        for doc in [
+            "# comment\nSPDXVersion: SPDX-2.2\nPackageName: demo\nPackageVersion: 1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/demo",
+            r#"{"packages":[{"name":"demo","versionInfo":"1","externalRefs":[
+                {"referenceCategory":"PACKAGE_MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/demo"}
+            ]}],"spdxVersion":"SPDX-2.2"}"#,
+        ] {
+            let inventory = Inventory::parse(doc.as_bytes()).expect("SPDX 2.2");
+            assert_eq!(inventory.entries[0].target, "npm:demo");
+            assert_eq!(inventory.entries[0].version, "1");
+            assert!(inventory.skipped.is_empty());
+        }
+    }
+
+    #[test]
+    fn audit_sbom_spdx_json_evidence() {
+        let purl = |url: &str| {
+            serde_json::json!({
+                "referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":url
+            })
+        };
+        let doc = serde_json::json!({
+            "spdxVersion":"SPDX-2.3",
+            "comment":r#"{"scope":"partial_manifest_inventory"}"#,
+            "packages":[
+                {"name":"project","comment":r#"{"record_kind":"manifest"}"#},
+                {"name":"demo","externalRefs":[purl("pkg:npm/demo@1"),purl("pkg:npm/demo@1")]},
+                {"name":"local","versionInfo":"1","comment":"pkg:npm/fake@1","externalRefs":[
+                    {"referenceCategory":"OTHER","referenceType":"purl","referenceLocator":"pkg:npm/fake@1"},
+                    {"referenceCategory":"PACKAGE-MANAGER","referenceType":"npm","referenceLocator":"pkg:npm/fake@1"}
+                ]},
+                {"externalRefs":[purl("pkg:npm/a@1"),purl("pkg:npm/b@1")]},
+                {"versionInfo":"2","externalRefs":[purl("pkg:npm/demo@1")]}
+            ]
+        });
+        let inventory = Inventory::parse(doc.to_string().as_bytes()).expect("SPDX JSON");
+        assert_eq!(inventory.entries.len(), 1);
+        assert_eq!(inventory.entries[0].id, "item-1");
+        assert_eq!(inventory.skipped[0].name, "local");
+        assert!(matches!(inventory.skipped[0].reason, Reason::Missing));
+        assert!(matches!(inventory.skipped[1].reason, Reason::Conflict));
+        assert!(matches!(inventory.skipped[2].reason, Reason::Conflict));
+        assert!(matches!(inventory.skipped[3].reason, Reason::Resolution));
+    }
+
+    #[test]
     fn audit_sbom_malformed_documents() {
         for doc in [
             "{",
             "{}",
-            "SPDXVersion: SPDX-2.2",
+            r#"{"spdxVersion":"SPDX-2.3","bomFormat":"CycloneDX","specVersion":"1.7","components":[{"purl":"pkg:npm/demo@1"}]}"#,
+            r#"{"spdxVersion":"SPDX-2.3","packages":{}}"#,
+            r#"{"spdxVersion":"SPDX-2.3","packages":[{"externalRefs":{}}]}"#,
+            "SPDXVersion: SPDX-2.1",
             "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nPackageComment: <text>unterminated",
             "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/b@1",
         ] {

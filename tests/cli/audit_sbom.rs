@@ -30,6 +30,15 @@ fn result(finding: bool, gap: bool) -> Value {
 }
 
 fn fresh(input: &str, report: &Value, extra: &[&str]) -> Output {
+    fresh_expected(
+        input,
+        report,
+        extra,
+        r#"{"id":"item-1","target":"npm:minimist","version":"0.0.8"}"#,
+    )
+}
+
+fn fresh_expected(input: &str, report: &Value, extra: &[&str], expected: &str) -> Output {
     let dir = repository(&[("bom", input), ("githits-scan.toml", "invalid")]);
     let r = if report["schema_version"] == 3 {
         combined(report.clone())
@@ -63,7 +72,7 @@ fn fresh(input: &str, report: &Value, extra: &[&str]) -> Output {
         .0;
     assert_eq!(
         yaml,
-        "schema_version: 1\ncomponents:\n  - {\"id\":\"item-1\",\"target\":\"npm:minimist\",\"version\":\"0.0.8\"}\n"
+        format!("schema_version: 1\ncomponents:\n  - {expected}\n")
     );
     assert!(!request.contains("private-note"));
     output
@@ -642,4 +651,112 @@ fn audit_sarif_inventory_preserves_unlocated_evidence() {
         assert!(notes.contains(term), "{notes}");
     }
     assert!(!notes.contains("item-1"));
+}
+
+#[test]
+fn audit_sbom_generator_exports() {
+    for (input, id, skipped) in [
+        (
+            include_str!("../fixtures/sbom/audit/github.spdx.json"),
+            "item-2",
+            Some("actions/download-artifact"),
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/syft1.6.cdx.json"),
+            "item-1",
+            None,
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/syft1.7.cdx.json"),
+            "item-1",
+            Some("xtask"),
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/trivy.cdx.json"),
+            "item-1",
+            Some("zlib"),
+        ),
+    ] {
+        let mut report = result(false, false);
+        let row = &mut report["components"]["rows"][0];
+        row["id"] = id.into();
+        row["target"] = "crates:serde".into();
+        row["version"] = "1.0.230".into();
+        let expected = format!(r#"{{"id":"{id}","target":"crates:serde","version":"1.0.230"}}"#);
+        let output = fresh_expected(input, &report, &["--details"], &expected);
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(skipped.is_some())),
+            "{} {}",
+            stderr(&output),
+            stdout(&output)
+        );
+        if let Some(name) = skipped {
+            assert!(stdout(&output).contains(name), "{}", stdout(&output));
+        }
+    }
+}
+
+#[test]
+fn audit_sbom_unsupported_versions() {
+    for (input, detected, accepted) in [
+        (
+            r#"{"bomFormat":"CycloneDX","specVersion":"1.3"}"#,
+            "CycloneDX 1.3 JSON",
+            "1.4–1.7",
+        ),
+        (
+            r#"{"spdxVersion":"SPDX-3.0"}"#,
+            "SPDX 3.0 JSON",
+            "2.2 or 2.3",
+        ),
+        (
+            "# header\nSPDXVersion: SPDX-2.1",
+            "SPDX 2.1 tag-value",
+            "2.2 or 2.3",
+        ),
+    ] {
+        let output = preflight(input, &[]);
+        let message = stderr(&output);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            message.contains(detected) && message.contains(accepted),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn audit_sbom_malformed_format_diagnostics() {
+    for (input, detected, reason) in [
+        (
+            r#"{"spdxVersion":"SPDX-2.3","packages":{}}"#,
+            "SPDX 2.3 JSON",
+            "array of SPDX packages",
+        ),
+        (
+            "SPDXVersion: SPDX-2.2\nbroken",
+            "SPDX 2.2 tag-value",
+            "invalid SPDX tag-value line",
+        ),
+        (
+            r#"{"bomFormat":"CycloneDX","specVersion":"1.4","components":{}}"#,
+            "CycloneDX 1.4 JSON",
+            "array of CycloneDX components",
+        ),
+    ] {
+        let output = preflight(input, &[]);
+        let message = stderr(&output);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            message.contains(detected)
+                && message.contains(reason)
+                && message.contains("1.4–1.7")
+                && message.contains("2.2 or 2.3"),
+            "{message}"
+        );
+    }
+    let output = preflight(r#"{"spdxVersion":"SPDX-private-note"}"#, &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!stderr(&output).contains("private-note"));
 }

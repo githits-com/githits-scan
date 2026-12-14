@@ -1,0 +1,44 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "syft",
+          "version": "1.57.2"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "6a6bd37fe43e8edf",
+      "type": "file",
+      "name": "sample"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:cargo/serde@1.0.230?package-id=2e246e4a35b5aa58",
+      "type": "library",
+      "name": "serde",
+      "version": "1.0.230",
+      "cpe": "cpe:2.3:a:serde_project:serde:1.0.230:*:*:*:*:rust:*:*",
+      "purl": "pkg:cargo/serde@1.0.230",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ]
+    },
+    {
+      "bom-ref": "fe0c39dc13f16636",
+      "type": "library",
+      "name": "xtask",
+      "version": "0.0.0",
+      "cpe": "cpe:2.3:a:xtask_project:xtask:0.0.0:*:*:*:*:rust:*:*"
+    }
+  ]
+}

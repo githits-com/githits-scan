@@ -15,10 +15,23 @@ discovery. It conflicts with PATH, configuration and selection flags, and
 progress, save and replay follow the ordinary audit contract.
 
 `audit::inventory` owns the pure conversion to observations. The license policy
-reader has different evidence requirements and stays offline. Scan reads
-CycloneDX 1.7 JSON metadata.component and components recursively in document
-order, and SPDX 2.3 tag-value package sections with PACKAGE-MANAGER purl
-external references. Scan skips structural manifest and lock subject records without a PURL,
+reader has different evidence requirements and stays offline. Scan recognizes the first non-comment
+`SPDXVersion:` tag or parses JSON once and checks the top-level `bomFormat`
+and `spdxVersion` markers. Ambiguous markers and unsupported versions fail
+before submission. Only short numeric versions appear in diagnostics.
+
+- CycloneDX 1.4–1.7 JSON uses the same component identity fields. Scan visits
+  `metadata.component` and then `components` recursively in document order.
+  Component names label omissions, and composition aggregates describe
+  completeness. GitHits properties are optional. CycloneDX 1.4 supports
+  component properties but lacks the top-level properties added in 1.5.
+- SPDX 2.2 and 2.3 use package sections in tag-value and `packages` in JSON.
+  Only package-manager `purl` external references supply identities. Scan
+  accepts both `PACKAGE_MANAGER` (2.2 JSON) and `PACKAGE-MANAGER`. In JSON
+  the locator comes from `externalRefs[].referenceLocator`. Repeated identical
+  references count once per package, and conflicting ones cause a skip.
+
+Scan skips structural manifest and lock subject records without a PURL,
 identified by the CycloneDX record kind or the SPDX package comment's JSON
 record kind. A PURL makes any CycloneDX record a candidate. Without one,
 only locked packages, libraries, frameworks and standalone applications
@@ -28,7 +41,8 @@ files and containers. Scan also carries forward incomplete resolution from the S
 scope, CycloneDX completeness and individual CycloneDX project resolutions,
 including mixed inventories. Other multiline text is opaque. Each occurrence gets its own
 one-based position, including duplicates. A PURL supplies the registry and
-name. The version can also come from the component or PackageVersion. Conflicts,
+name. The version can also come from CycloneDX `version`, SPDX `PackageVersion`
+or SPDX JSON `versionInfo`. Conflicts,
 missing identities, unsupported types and unrepresentable versions stay local
 as skipped entries. Scan never guesses a registry from a bare name.
 
