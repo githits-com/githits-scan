@@ -809,19 +809,20 @@ fn generate_live_sbom(root: &Path, token: &str, flags: &[&str]) -> serde_json::V
 #[ignore = "requires a supplied API token or explicitly selected signed-in CLI environment, and network access"]
 fn records_standalone_and_named_pylock_packages() {
     let repo = tempfile::tempdir().expect("tempdir");
-    write_file(
-        &repo.path().join("paired/pyproject.toml"),
-        b"[project]\nname = 'example'\nversion = '1'\ndependencies = ['six>=1']\n",
-    );
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/live/inputs/pylock");
     let packages = [
         ("pylock.toml", "idna", "3.11"),
         ("paired/pylock.dev-test_2.toml", "six", "1.17.0"),
     ];
-    for (path, name, version) in packages {
-        let lock = format!(
-            "lock-version = '1.0'\ncreated-by = 'example'\n[[packages]]\nname = '{name}'\nversion = '{version}'\nindex = 'https://pypi.org/simple/'\n"
+    for path in packages
+        .map(|p| p.0)
+        .into_iter()
+        .chain(["paired/pyproject.toml"])
+    {
+        write_file(
+            &repo.path().join(path),
+            &std::fs::read(fixtures.join(path)).expect("fixture"),
         );
-        write_file(&repo.path().join(path), lock.as_bytes());
     }
     let document = generate_live_sbom(repo.path(), &live_token(), &["--lockfiles-only"]);
     let components = document["components"].as_array().expect("components");
