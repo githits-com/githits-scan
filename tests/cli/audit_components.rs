@@ -439,6 +439,7 @@ fn component_audit_ignores_only_exact_ids_and_preserves_accounting_gaps() {
     let sarif = json_output(&run(r.path(), Some(&mock_sarif.origin()), &["--sarif"]), 0);
     assert_eq!(sarif["runs"][0]["results"], json!([]));
     assert!(sarif.to_string().contains("Reviewed for this deployment"));
+    assert!(!sarif.to_string().contains("Verify project compatibility"));
     report["components"]["summary"]["observations"] = 2.into();
     let mock = server(&serde_json::to_vec(&report).expect("result"));
     let document = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 1);
@@ -523,6 +524,8 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
     );
     let row = &mut report["components"]["rows"][0];
     row["incomplete_checks"][0]["advisory_id"] = "GHSA-other".into();
+    row["findings"][0]["verified_remedies"] = json!([]);
+    row["findings"][0]["fixed_in_versions"] = json!([]);
     let mock = server(&serde_json::to_vec(&report).expect("fixture"));
     let sarif = json_output(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
     let run = &sarif["runs"][0];
@@ -532,6 +535,11 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
             .contains("Verify the deployed version")
     );
     let notes = run["invocations"][0]["toolExecutionNotifications"].to_string();
+    assert!(
+        !run["results"]
+            .to_string()
+            .contains("Verify project compatibility")
+    );
     assert!(notes.contains("GHSA-other") && notes.contains("Verify the deployed version"));
 }
 

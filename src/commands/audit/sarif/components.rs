@@ -83,10 +83,19 @@ fn component_result(
         for key in [None, Some(id)] {
             text.extend(gaps.get(&key).into_iter().flatten());
         }
-        let message = super::messages::component(label, &text);
+        let mut message = super::messages::component(label, &text);
         if finding.ignored {
             run.notes.push(notice("note", &message));
             continue;
+        }
+        if !finding.facts.verified_remedies.is_empty()
+            || finding
+                .facts
+                .fixed_in_versions
+                .as_ref()
+                .is_some_and(|versions| !versions.is_empty())
+        {
+            message.push_str(" Verify project compatibility before upgrading.");
         }
         max_severity = max_severity
             .into_iter()

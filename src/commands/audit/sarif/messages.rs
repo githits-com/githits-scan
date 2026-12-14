@@ -35,7 +35,6 @@ pub(super) fn component(label: &[u8], details: &[u8]) -> String {
             text.push('.');
         }
     }
-    text.push_str(" Verify project compatibility before upgrading.");
     text
 }
 
