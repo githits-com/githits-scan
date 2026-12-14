@@ -91,7 +91,13 @@ pub(super) fn write(
         remediation::write(view, details, out, palette)?;
     }
     if let Some(bundled) = &view.bundled {
-        bundled::write(bundled, details, out, palette)?;
+        bundled::write(
+            bundled,
+            view.skipped_components.is_some(),
+            details,
+            out,
+            palette,
+        )?;
     }
     native::mismatches(view, out, palette)?;
     lifecycle::write(view, details, out, palette)?;

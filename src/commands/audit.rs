@@ -150,7 +150,7 @@ pub fn run(
                 Ok(())
             }
         })
-        .map_err(|error| component_admission(error, component.as_ref()))?;
+        .map_err(|error| component_admission(error, component.as_ref(), request.sbom))?;
     if component.is_some() && report.data.components.is_none() {
         return Err(crate::api::ApiError::Protocol {
             reason: "the service omitted the assessment for the submitted component manifest",
@@ -211,11 +211,20 @@ fn prepare_inventory(path: &Path, request: &Request<'_>) -> Result<Inventory, Er
 fn component_admission(
     mut error: crate::api::ApiError,
     component: Option<&upload::ComponentManifest>,
+    sbom: Option<&Path>,
 ) -> Error {
-    let Some(component) = component else {
+    let crate::api::ApiError::Problem { problem, .. } = &mut error else {
         return error.into();
     };
-    let crate::api::ApiError::Problem { problem, .. } = &mut error else {
+    if let Some(path) = sbom
+        && problem.code == crate::api::Code::InvalidComponentManifest
+    {
+        return Error::InventoryRejected {
+            path: path.to_owned(),
+            request_id: super::safe(&problem.instance),
+        };
+    }
+    let Some(component) = component else {
         return error.into();
     };
     if problem.code == crate::api::Code::InvalidComponentManifest {

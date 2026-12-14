@@ -28,7 +28,11 @@ pub(super) fn write(
     }
     Ok(())
 }
-fn write_skipped(entries: &[Skipped], details: bool, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn write_skipped(
+    entries: &[Skipped],
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if details && let Some(note) = entries.iter().find(|e| !e.reason.actionable()) {
         writeln!(out, "\nInventory scope — {}.", note.reason.message())?;
     }

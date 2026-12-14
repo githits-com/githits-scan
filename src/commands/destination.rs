@@ -11,7 +11,7 @@ pub(super) fn aliases(a: &Path, b: &Path) -> Result<bool, Error> {
     if a == b {
         return Ok(true);
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     if hardlink_alias(&a, &b)? {
         return Ok(true);
     }
@@ -52,6 +52,17 @@ pub(super) fn destination(path: &Path) -> Result<PathBuf, Error> {
             Ok(parent.join(name))
         }
         Err(error) => Err(output_error(path, error)),
+    }
+}
+
+// Canonical paths do not identify NTFS hard links. Windows file indices
+// are still unavailable through stable std::os::windows::fs::MetadataExt.
+#[cfg(windows)]
+fn hardlink_alias(a: &Path, b: &Path) -> Result<bool, Error> {
+    match same_file::is_same_file(a, b) {
+        Ok(same) => Ok(same),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(output_error(b, error)),
     }
 }
 

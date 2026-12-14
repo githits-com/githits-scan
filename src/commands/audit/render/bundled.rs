@@ -11,6 +11,7 @@ use super::{list, noun, remediation::line, safe};
 
 pub(in crate::commands::audit) fn write(
     bundled: &Bundled,
+    sbom: bool,
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
@@ -26,7 +27,7 @@ pub(in crate::commands::audit) fn write(
             "  These advisories apply only if you install the identified archive."
         )?;
         for group in &bundled.groups {
-            match_line(group, details, out)?;
+            match_line(group, sbom, details, out)?;
         }
         if details {
             writeln!(out, "  Look up an advisory with `githits vulns <ID>`.")?;
@@ -35,7 +36,12 @@ pub(in crate::commands::audit) fn write(
     coverage(bundled, details, out, palette)
 }
 
-fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::Result<()> {
+fn match_line(
+    group: &BundledMatch,
+    sbom: bool,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let g = &group.facts;
     let count = (group.unignored + group.ignored_advisories.len()) as u64;
     let mut row = format!(
@@ -55,12 +61,12 @@ fn match_line(group: &BundledMatch, details: bool, out: &mut dyn Write) -> io::R
     }
     line(&row, "  ", out)?;
     if details {
-        match_details(group, out)?;
+        match_details(group, sbom, out)?;
     }
     Ok(())
 }
 
-fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
+fn match_details(group: &BundledMatch, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
     let g = &group.facts;
     writeln!(out, "    Archive: {}", safe(&g.artifact_path))?;
     writeln!(out, "    Archive digest: {}", safe(&g.artifact_digest))?;
@@ -75,7 +81,11 @@ fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
         writeln!(out)?;
     }
     for id in g.component_observation_ids.iter().flatten() {
-        writeln!(out, "    Submitted component observation: {}", safe(id))?;
+        if !sbom {
+            writeln!(out, "    Submitted component observation: {}", safe(id))?;
+        } else if let Some(position) = crate::audit::inventory::Observation::position(id) {
+            writeln!(out, "    SBOM entry {position}")?;
+        }
     }
     for id in &g.advisory_ids {
         write!(out, "    Advisory: {}", safe(id))?;

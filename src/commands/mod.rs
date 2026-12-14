@@ -170,6 +170,17 @@ pub enum Error {
         /// Safe structural diagnostic without input excerpts.
         source: crate::api::licenses::ReportError,
     },
+    /// The service rejected the inventory Scan derived from the supplied SBOM.
+    #[error(
+        "the service rejected the package inventory Scan generated from {}. Contact support with request ID {request_id}",
+        safe_path(path)
+    )]
+    InventoryRejected {
+        /// Selected SBOM.
+        path: PathBuf,
+        /// Service request reference.
+        request_id: String,
+    },
     /// The selected inventory has no usable package evidence or is malformed.
     #[error("cannot audit {}: {reason}", safe_path(path))]
     InvalidInventory {
@@ -258,6 +269,7 @@ impl Error {
             | Self::Document(_)
             | Self::DocumentTooLarge { .. }
             | Self::InvalidAnalysis { .. }
+            | Self::InventoryRejected { .. }
             | Self::InvalidInventory { .. }
             | Self::InvalidLicenseReport { .. }
             | Self::AnalysisExists { .. }

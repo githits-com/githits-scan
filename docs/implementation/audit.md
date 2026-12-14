@@ -136,7 +136,8 @@ package archives. Each group identifies the supplying package release, platform,
 archive path and digest, shipped component and version, member paths and exact
 advisory IDs. A lockfile group reports the input paths and any recorded libc
 variants. An imported selected-component group supplies observation IDs. Scan
-checks the bindings and exact ID counts and retains the supplied facts when it
+checks observation IDs against the supplying coordinate when component rows
+are present, verifies exact ID counts and retains the supplied facts when it
 cannot verify the attribution. Group matches are conditional on installation of the
 identified archive and contribute no confirmed package vulnerability, severity or
 verified remediation count.
@@ -253,7 +254,8 @@ one-job audit. The report goes to stdout. To keep both outputs, redirect stdout
 to a separate file. `-o/--output` conflicts with this mode, which keeps the
 create-only archive and report destination from aliasing within Scan. Known existing
 files, directories and symlinks fail with usage exit 2 before discovery/upload;
-write-time `create_new` also prevents overwriting a path created during the job.
+a missing parent fails before upload with exit 3. Replay rejects report destinations
+that alias the saved input. Write-time `create_new` also prevents overwriting a path created during the job.
 Live token/client setup is unchanged. The archive is encoded and written before
 the report; save errors return 3 without a report or false saved message. I/O
 failure can leave a newly created partial archive. Successful saves announce the

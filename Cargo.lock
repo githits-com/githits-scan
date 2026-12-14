@@ -421,6 +421,7 @@ dependencies = [
  "ignore",
  "percent-encoding",
  "reqwest",
+ "same-file",
  "serde",
  "serde_json",
  "spdx",

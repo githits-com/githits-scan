@@ -142,6 +142,9 @@ pub(super) fn write(
             crate::commands::plural(actionable, "issue")
         )?;
     }
+    if details {
+        render::components::write_skipped(skipped, details, out)?;
+    }
     render::coverage_notes(
         view.issues.iter().map(|issue| (issue, &issue.packages)),
         details,

@@ -57,6 +57,12 @@ pub(crate) struct Observation {
     pub version: String,
 }
 
+impl Observation {
+    pub(crate) fn position(id: &str) -> Option<usize> {
+        id.strip_prefix("item-")?.parse().ok()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Inventory {
     pub entries: Vec<Observation>,
@@ -225,12 +231,11 @@ fn check_compositions(inventory: &mut Inventory, value: &Value) -> Result<(), &'
 }
 
 fn spdx(inventory: &mut Inventory, text: &str) -> Result<(), &'static str> {
-    let mut lines = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'));
+    // A hash is a comment marker only outside a multiline text field.
+    let mut lines = text.lines().map(str::trim);
+    let is_tag = |line: &&str| !line.is_empty() && !line.starts_with('#');
     if lines
-        .next()
+        .find(is_tag)
         .and_then(|l| l.strip_prefix("SPDXVersion:"))
         .map(str::trim)
         != Some("SPDX-2.3")
@@ -238,7 +243,7 @@ fn spdx(inventory: &mut Inventory, text: &str) -> Result<(), &'static str> {
         return Err("expected SPDX 2.3 tag-value or CycloneDX 1.7 JSON");
     }
     let mut pending: Option<Entry<'_>> = None;
-    while let Some(line) = lines.next() {
+    while let Some(line) = lines.find(is_tag) {
         let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
         let value = value.trim();
         if let Some(first) = value.strip_prefix("<text>") {

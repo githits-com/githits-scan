@@ -17,7 +17,7 @@ ExternalRef: PACKAGE-MANAGER purl pkg:npm/minimist@0.0.8
 PackageComment: <text>private-note
 PackageName: fake
 ExternalRef: PACKAGE-MANAGER purl pkg:npm/fake@2
-</text>
+# More notes</text>
 
 PackageName: unnamed-source
 SPDXID: SPDXRef-local

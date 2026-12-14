@@ -45,10 +45,10 @@ keeps its qualifications. Exit 0 remains informational, never safe/passed.
 When both outputs are requested, preflight checks run before snapshot reads,
 credentials or charged submission. File destinations must be distinct: existing
 canonical aliases (including symlinks), equal canonical-parent/filename paths for
-new files, and Unix hard-link aliases fail with exit 2. Missing parents,
+new files, and Unix or Windows hard-link aliases fail with exit 2. Missing parents,
 directories, dangling symlinks and destination inspection failures use the usual
-output error (exit 3). No files are opened or truncated by preflight. Hard-link
-identity is not checked on non-Unix systems. Destinations are checked again after
+output error (exit 3). Preflight never truncates files. Windows uses file handles
+to compare existing destinations. Destinations are checked again after
 JSON is written: case aliases between previously absent files may only become
 resolvable then. Such a conflict exits 2 after analysis, retaining JSON without
 opening Markdown. Keep redirected stdout separate from

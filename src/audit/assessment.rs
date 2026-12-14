@@ -1,5 +1,5 @@
 //! Checks possible from compact evidence, without reconstructing an inventory.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Assessment, Summary, metadata_gap};
 use crate::api::audit::bundled::{Bundled, Group};
@@ -155,8 +155,8 @@ fn assess_bundled(
     let ids = components.map(|c| {
         c.rows
             .iter()
-            .map(|row| row.observation.id.as_str())
-            .collect::<BTreeSet<_>>()
+            .map(|row| (row.observation.id.as_str(), row.observation.coordinate()))
+            .collect::<BTreeMap<_, _>>()
     });
     let groups = facts
         .groups
@@ -183,7 +183,7 @@ fn assess_bundled(
 fn assess_group(
     group: &Group,
     policy: &crate::config::Audit,
-    observations: Option<&BTreeSet<&str>>,
+    observations: Option<&BTreeMap<&str, String>>,
 ) -> BundledGroup {
     let ids: BTreeSet<_> = group
         .advisory_ids
@@ -205,7 +205,7 @@ fn assess_group(
     }
 }
 
-fn archive_group_bound(group: &Group, submitted: Option<&BTreeSet<&str>>) -> bool {
+fn archive_group_bound(group: &Group, submitted: Option<&BTreeMap<&str, String>>) -> bool {
     if [
         &group.coordinate.name,
         &group.coordinate.registry,
@@ -239,10 +239,14 @@ fn archive_group_bound(group: &Group, submitted: Option<&BTreeSet<&str>>) -> boo
                     == inputs.len()
         }
         "selected_component" => {
+            let supplier = group.coordinate.to_string();
             inputs.is_empty()
                 && distinct_nonempty(observations)
-                && submitted
-                    .is_none_or(|ids| observations.iter().all(|id| ids.contains(id.as_str())))
+                && submitted.is_none_or(|ids| {
+                    observations
+                        .iter()
+                        .all(|id| ids.get(id.as_str()) == Some(&supplier))
+                })
         }
         _ => false,
     }

@@ -90,6 +90,8 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
     report["lifecycle"] = clean()["lifecycle"].clone();
     report["bundled"] = crate::support::audit::bundled();
     report["components"]["rows"][0]["id"] = "component-example".into();
+    report["bundled"]["groups"][1]["coordinate"] =
+        json!({"registry":"npm","name":"example","version":"1.2.3"});
     with_finding(&mut report);
     let mock = server(&serde_json::to_vec(&report).expect("result"));
     let result = json_output(

@@ -41,9 +41,10 @@ and released on failure. Per-package reads would require separate requests
 and paging and would not return a single replayable audit report.
 
 Standalone inventory requests omit the routine release-age setting because
-they supply no repository update policy. The API boundary checks component summary totals and unique IDs. For a live
-inventory it also checks row order, ID, target and version against the submitted
-observations before any output. These results are independent of dependency
+they supply no repository update policy. The API checks row order, ID,
+target and version against the submitted observations before any output.
+Shared audit assessment flags inconsistent component totals or duplicate IDs
+as incomplete evidence and preserves the report. These results are independent of dependency
 counts, which can all be zero.
 
 ### Upload limits

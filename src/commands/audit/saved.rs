@@ -13,7 +13,9 @@ pub(super) fn preflight(path: &Path) -> Result<(), Error> {
         Ok(_) => Err(Error::AnalysisExists {
             path: path.to_path_buf(),
         }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            super::super::destination::destination(path).map(|_| ())
+        }
         Err(source) => Err(Error::OutputFile {
             path: path.to_path_buf(),
             source,
@@ -63,6 +65,15 @@ pub(super) fn replay(
     palette: Palette,
 ) -> Result<Outcome, Error> {
     let analysis = load(request.file)?;
+    if let super::sbom::Output::File(output) = &request.output
+        && super::super::destination::aliases(request.file, output)?
+    {
+        return Err(Error::InvalidAnalysis {
+            path: request.file.to_owned(),
+            reason: "choose a different file for the report so it cannot overwrite the analysis"
+                .into(),
+        });
+    }
     let (mut result, outcome) = super::project(
         &analysis.report,
         analysis.selected_manifests.into_iter().collect(),

@@ -109,6 +109,14 @@ fn audit_sbom_formats_save_and_replay_findings() {
             "{}",
             stdout(&explanation)
         );
+        if format == "cyclonedx" {
+            let details = offline(&file, &["--explain", "npm:minimist@0.0.8", "--details"]);
+            assert!(
+                stdout(&details).contains("Inventory scope"),
+                "{}",
+                stdout(&details)
+            );
+        }
         let replay = offline(&file, &["--details"]);
         assert_eq!(replay.status.code(), Some(1), "{}", stderr(&replay));
         let text = stdout(&replay);
@@ -267,7 +275,6 @@ fn audit_sbom_third_party_files_preserve_partial_coverage() {
 
 fn preflight(input: &str, extra: &[&str]) -> Output {
     let dir = repository(&[("bom", input)]);
-    #[cfg(unix)]
     fs::hard_link(dir.path().join("bom"), dir.path().join("alias")).expect("alias");
     githits_scan()
         .current_dir(dir.path())
@@ -281,12 +288,7 @@ fn preflight(input: &str, extra: &[&str]) -> Output {
 
 #[test]
 fn audit_sbom_output_alias_preflight() {
-    for name in [
-        "bom",
-        "./bom",
-        #[cfg(unix)]
-        "alias",
-    ] {
+    for name in ["bom", "./bom", "alias"] {
         let output = preflight(CDX, &["-o", name]);
         assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
         assert!(stderr(&output).contains("different file"));
@@ -482,5 +484,52 @@ fn audit_sbom_group_examples_require_names() {
         stdout(&report).contains("Examples: lib"),
         "{}",
         stdout(&report)
+    );
+}
+
+#[test]
+fn audit_sbom_generated_rejection() {
+    let dir = repository(&[("bom.json", CDX)]);
+    let mock = ScriptedServer::respond_with(vec![response("400 Bad Request",
+        &[("Content-Type","application/problem+json")],
+        br#"{"status":400,"code":"INVALID_COMPONENT_MANIFEST","detail":"Submit one valid component.yml","instance":"req-components"}"#)]);
+    let output = githits_scan()
+        .current_dir(dir.path())
+        .args(["audit", "--sbom", "bom.json"])
+        .env("GITHITS_API_TOKEN", "test-token")
+        .env("GITHITS_API_URL", mock.origin())
+        .output()
+        .expect("audit");
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(2), "{text}");
+    assert!(
+        text.contains("bom.json")
+            && text.contains("req-components")
+            && !text.contains("YAML")
+            && !text.contains("unique keys"),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_sbom_bundle_identity_and_details() {
+    let mut r = result(false, false);
+    r["bundled"] = crate::support::audit::bundled();
+    r["bundled"]["groups"][1]["component_observation_ids"] = json!(["item-1"]);
+    let output = fresh(CDX, &r, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(
+        facts["bundled"]["groups"][1]["attribution_unverified"],
+        true
+    );
+    r["bundled"]["groups"][1]["coordinate"] =
+        json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    let details = fresh(CDX, &r, &["--details"]);
+    let text = stdout(&details);
+    assert!(
+        text.contains("SBOM entry 1")
+            && !text.contains("item-1")
+            && !text.contains("binding or advisory count unverified"),
+        "{text}"
     );
 }
