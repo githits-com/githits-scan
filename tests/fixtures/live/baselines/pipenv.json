@@ -77,7 +77,7 @@
           "files": [
             "Pipfile.lock"
           ],
-          "latest": "10.2.4",
+          "latest": "10.2.6",
           "package": "pypi:aio-pika@6.8.0"
         },
         {

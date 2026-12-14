@@ -202,16 +202,6 @@
           "url": "https://go.googlesource.com/net/+/66aacef3dd8a676686c7ae3716979581e8b03c47/LICENSE"
         },
         {
-          "name": "golang.org/x/net",
-          "type": "vcs",
-          "url": "https://go.googlesource.com/net"
-        },
-        {
-          "name": "golang.org/x/net",
-          "type": "website",
-          "url": "https://pkg.go.dev/golang.org/x/net"
-        },
-        {
           "name": "golang.org/x/sync",
           "type": "license",
           "url": "https://go.googlesource.com/sync/+/f52d1811a62927559de87708c8913c1650ce4f26/LICENSE"
@@ -324,28 +314,6 @@
           },
           "metadata_status": "available",
           "subject": {
-            "name": "golang.org/x/net",
-            "paths": [
-              "Gopkg.lock"
-            ],
-            "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
-            "record_kind": "locked_package",
-            "scope": null,
-            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
-            "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
-            "type": "library",
-            "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
-          }
-        },
-        {
-          "license_evidence": {
-            "applicability_reason": "repository_source_license",
-            "artifact_verification": "not_checked",
-            "lookup_basis": "registry_name_version",
-            "source": "registry_declared"
-          },
-          "metadata_status": "available",
-          "subject": {
             "name": "golang.org/x/sync",
             "paths": [
               "Gopkg.lock"
@@ -379,6 +347,30 @@
             "source_revision": "bb24a47a89eac6c1227fbcb2ae37a8b9ed323366",
             "type": "library",
             "version": "bb24a47a89eac6c1227fbcb2ae37a8b9ed323366"
+          }
+        },
+        {
+          "license_evidence": {
+            "applicability_reason": "repository_source_license",
+            "artifact_verification": "not_checked",
+            "origin_scope": "repository_package",
+            "source": "repository_detected",
+            "status": "absent"
+          },
+          "metadata_reason": "missing_coordinate",
+          "metadata_status": "not_eligible",
+          "subject": {
+            "name": "golang.org/x/net",
+            "paths": [
+              "Gopkg.lock"
+            ],
+            "purl": "pkg:golang/golang.org/x/net@66aacef3dd8a676686c7ae3716979581e8b03c47",
+            "record_kind": "locked_package",
+            "scope": null,
+            "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
+            "source_revision": "66aacef3dd8a676686c7ae3716979581e8b03c47",
+            "type": "library",
+            "version": "66aacef3dd8a676686c7ae3716979581e8b03c47"
           }
         }
       ]

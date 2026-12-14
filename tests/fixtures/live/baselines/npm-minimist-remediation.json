@@ -11,7 +11,7 @@
           "packages": [
             "npm:minimist@0.0.8"
           ],
-          "reason": "a source needed for this check was unavailable, the service did not assess the release's source for related advisories",
+          "reason": "a source needed for this check was unavailable",
           "required_files": [],
           "status": "affected"
         },

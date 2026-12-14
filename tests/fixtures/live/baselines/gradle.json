@@ -86,7 +86,7 @@
           "files": [
             "gradle.lockfile"
           ],
-          "latest": "2.15.1",
+          "latest": "2.15.2",
           "package": "maven:joda-time:joda-time@2.2"
         },
         {
