@@ -57,7 +57,7 @@ enum Command {
     /// Audit dependency vulnerabilities, native lifecycle warnings and input disagreements
     #[command(
         long_about = "Audit selected repository evidence through one asynchronous audit job (GITHITS_API_TOKEN required), or re-display --from-analysis offline.\n\nExit 1 means the audit needs attention. Outdated versions and actionable evidence gaps can each cause exit 1 even when no vulnerabilities were reported. Other causes include unignored vulnerabilities, unignored conditional bundled advisories, native lifecycle or retained registry warnings, duplicate groups and manifest/lock disagreements. Expected Git and Deno coverage limits do not fail alone. Lifecycle checks not collected or not applicable do not fail alone; use --details or JSON for collection limits, including uncollected archival checks. Exit 0 means no findings or actionable gaps in available evidence, not proof that every check was collected. Unsupported returned report formats are execution error 3; completed jobs are never resubmitted automatically. Advisories ignored by [[audit.ignore]] stay visible with reasons. Publisher replacement advice is not a verified upgrade. Versions are source evidence, not constraint-compatible upgrade guarantees.",
-        override_usage = "githits-scan audit [OPTIONS] [PATH]\n       githits-scan audit --from-analysis <FILE> [OPTIONS]",
+        override_usage = "githits-scan audit [OPTIONS] [PATH]\n       githits-scan audit --sbom <FILE> [OPTIONS]\n       githits-scan audit --from-analysis <FILE> [OPTIONS]",
         after_help = "Examples:\n  githits-scan audit . --json --save-analysis analysis.json > audit.json\n  githits-scan audit --from-analysis analysis.json --details -o audit.txt"
     )]
     Audit(AuditArgs),
@@ -116,6 +116,9 @@ struct DiffArgs {
     reason = "independent command-line switches"
 )]
 struct AuditArgs {
+    /// Check CycloneDX 1.7 JSON or SPDX 2.3 tag-value online. Sends package identities and versions in one audit job, without repository discovery
+    #[arg(long,value_name="FILE",conflicts_with_all=["path","config","exclude","lockfiles_only","no_check","from_analysis"],display_order=4)]
+    sbom: Option<PathBuf>,
     /// Directory to scan (online only)
     #[arg(value_name = "PATH", default_value = ".")]
     path: PathBuf,
@@ -572,6 +575,7 @@ fn run_audit(args: &AuditArgs) -> Result<Outcome, commands::Error> {
     let api = HttpSbomApi::new(env::from_source(|name| std::env::var_os(name))?)?;
     let output = output_destination(args.output.as_deref());
     let request = audit::Request {
+        sbom: args.sbom.as_deref(),
         root: &args.path,
         config: args.config.as_deref(),
         no_check: args.no_check,

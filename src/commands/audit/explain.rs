@@ -18,11 +18,17 @@ struct Document<'a, 'b> {
     schema_version: u8,
     kind: &'static str,
     analysis: &'a Provenance,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    components: Vec<&'a view::components::Row>,
     problems: Vec<&'a view::Finding>,
     sources: &'a [Source<'b>],
     #[serde(skip_serializing_if = "State::omitted")]
     remediation: &'a State,
     issues: &'a std::collections::BTreeSet<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    audit_component_gaps: Vec<&'a view::components::Row>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    skipped_components: &'a [crate::audit::inventory::Skipped],
     audit_incomplete: bool,
     audit_actionable_incomplete: bool,
     audit_issues: &'a [view::Issue],
@@ -49,6 +55,12 @@ pub(super) fn write(
         .iter()
         .filter_map(|&i| view.vulnerabilities.get(i))
         .collect();
+    let components: Vec<_> = selected
+        .components
+        .iter()
+        .filter_map(|&i| view.components.as_ref()?.rows.get(i))
+        .collect();
+    let skipped = view.skipped_components.as_deref().unwrap_or_default();
     if json {
         serde_json::to_writer_pretty(
             &mut *out,
@@ -57,9 +69,17 @@ pub(super) fn write(
                 kind: "audit_explanation",
                 analysis: provenance,
                 problems,
+                components,
                 sources: &selected.sources,
                 remediation: &view.remediation,
                 issues: &selected.issues,
+                audit_component_gaps: view
+                    .components
+                    .iter()
+                    .flat_map(|c| &c.rows)
+                    .filter(|row| !row.incomplete_checks.is_empty())
+                    .collect(),
+                skipped_components: skipped,
                 audit_incomplete: view.incomplete,
                 audit_actionable_incomplete: view.actionable_incomplete,
                 audit_issues: &view.issues,
@@ -78,6 +98,9 @@ pub(super) fn write(
         "Saved analysis from {}",
         safe(&provenance.generated_at)
     )?;
+    for row in components {
+        render::components::write_usage(row, view.skipped_components.is_some(), details, out)?;
+    }
     if let Some(first) = problems.first() {
         writeln!(out, "{} — vulnerable", safe(&first.package))?;
     }
@@ -92,7 +115,9 @@ pub(super) fn write(
         source.introduction(sources.len() > 1, out)?;
     }
     write_issues(&selected.issues, "\n", out)?;
-    guidance(view, &problems, selected, out)?;
+    if !problems.is_empty() {
+        guidance(view, &problems, selected, out)?;
+    }
     render::lifecycle::write(view, details, out, crate::style::Palette::PLAIN)?;
     for source in &sources {
         source.further(out)?;
@@ -101,7 +126,15 @@ pub(super) fn write(
         .issues
         .iter()
         .filter(|i| i.attention == crate::coverage::Attention::Actionable)
-        .count();
+        .count()
+        + skipped.iter().filter(|e| e.reason.actionable()).count()
+        + view
+            .components
+            .iter()
+            .flat_map(|c| &c.rows)
+            .flat_map(|r| &r.incomplete_checks)
+            .filter(|g| g.actionable == crate::coverage::Attention::Actionable)
+            .count();
     if actionable != 0 {
         writeln!(
             out,
@@ -302,10 +335,18 @@ fn issue_text(issue: &str) -> &'static str {
 /// change the selector. Only coordinates from vulnerable saved findings qualify.
 pub(super) fn candidates(view: &View, selector: &str) -> String {
     let query = package_name(selector).to_lowercase();
+    let components = view
+        .components
+        .iter()
+        .flat_map(|c| &c.rows)
+        .filter(|r| !r.findings.is_empty())
+        .map(|row| row.observation.coordinate())
+        .collect::<Vec<_>>();
     let packages: BTreeSet<_> = view
         .vulnerabilities
         .iter()
         .map(|f| f.package.as_str())
+        .chain(components.iter().map(String::as_str))
         .collect();
     if packages.is_empty() {
         return "\n  this saved report contains no vulnerable components".into();
@@ -374,7 +415,7 @@ mod tests {
         ))
         .expect("report");
         let (mut view, _) =
-            super::super::project(&report, Vec::new(), &crate::config::Audit::default());
+            super::super::project(&report, Vec::new(), &crate::config::Audit::default(), None);
         view.vulnerabilities = packages
             .iter()
             .map(|package| view::Finding {

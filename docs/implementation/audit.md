@@ -7,6 +7,56 @@ service checks all supported archives represented in the selected evidence,
 including universal wheels. The service owns parsing, applicability and metadata
 assessment. Scan owns evidence interpretation, output and exit policy.
 
+## Existing SBOMs
+
+`audit --sbom FILE` selects one bounded local document instead of repository
+discovery. It conflicts with PATH, configuration and selection flags, and
+`--from-analysis`. No local advisory policy is loaded. Authentication, output,
+progress, save and replay follow the ordinary audit contract.
+
+`audit::inventory` owns the pure conversion to observations. The license policy
+reader has different evidence requirements and stays offline. Scan reads
+CycloneDX 1.7 JSON metadata.component and components recursively in document
+order, and SPDX 2.3 tag-value package sections with PACKAGE-MANAGER purl
+external references. Scan skips structural manifest and lock subject records without a PURL,
+identified by the CycloneDX record kind or the SPDX package comment's JSON
+record kind. A PURL makes any CycloneDX record a candidate. Without one,
+only locked packages, libraries, frameworks and standalone applications
+count as missing identities. Document subjects and Trivy language-package
+groups describe scope. All children remain eligible, including those under
+files and containers. Scan also carries forward incomplete resolution from the SPDX document
+scope, CycloneDX completeness and individual CycloneDX project resolutions,
+including mixed inventories. Other multiline text is opaque. Each occurrence gets its own
+one-based position, including duplicates. A PURL supplies the registry and
+name. The version can also come from the component or PackageVersion. Conflicts,
+missing identities, unsupported types and unrepresentable versions stay local
+as skipped entries. Scan never guesses a registry from a bare name.
+
+Supported identities include npm (including scopes), Cargo, PyPI, Maven, Go,
+Composer, RubyGems, NuGet, Hex, Pub, vcpkg and GitHub repository versions.
+The service owns exact version interpretation and advisory matching. These
+observations do not establish lockfile ancestry, project-compatible fixes,
+archive contents or completeness of the input inventory.
+
+Explicitly incomplete CycloneDX compositions describe inventory scope. Scan
+reports them under `--details` and with `incomplete: true` without failing
+solely on that basis. They do not count as actionable gaps in explanations.
+Default text groups unsupported package URLs by type with up to three examples.
+Use `--details` or JSON for every skipped entry.
+The generated assembly declaration is incomplete even when the dependency
+relationships are complete. Repeated project resolutions are all evaluated.
+The command checks file aliases before writing a report and rejects a requested
+archive whose local omissions alone exceed the size cap before submission.
+The full result size can only be checked after the service responds.
+
+Component findings cause exit 1 independently of dependency totals. Actionable
+service gaps and local package omissions set both incomplete flags and cause
+exit 1. Informational service gaps set only `incomplete`. No usable
+observations or an invalid document causes exit 2 without a submission.
+A missing or mismatched response is an execution failure before saving or
+writing output. See [upload rules](sbom-api-contract.md#component-inventory)
+and [component JSON](json-output.md#component-audits).
+
 ## Command contract
 
 The inventory/configuration/exclusion rules match `sbom generate`, including
@@ -217,6 +267,10 @@ compact JSON adds `analysis` provenance. Replay uses the current Scan assessment
 of stored facts, not a stored verdict or a fresh check. The archive also stores
 its explicit local `audit_policy` when nonempty, separate from unchanged producer
 facts. Replay validates and reapplies that policy without reading configuration.
+Archive format 3 requires producer `components` evidence. SBOM audits add
+`skipped_components`, including an empty list when nothing was skipped.
+Repository audits omit the list and preserve authored component names. Older readers reject format 3, preventing
+them from discarding component findings and reporting a clean dependency audit.
 The same offline command accepts raw version 4 and 5 job results and format 2
 archives containing version 3, 4 or 5. A raw result carries producer provenance.
 Scan archive metadata and local advisory policy are available in the archive
@@ -298,9 +352,9 @@ are unrelated. Explanation JSON and full replay retain every gap. Shared fix
 search limits explicitly apply to the whole audit. These layout rules do not
 change ordinary reports, archive/JSON schemas, flags or exit status.
 
-The archive is a JSON object with `format: githits-scan-analysis`, archive
+The repository archive is a JSON object with `format: githits-scan-analysis`, archive
 `schema_version: 2`, `writer_version`, `producer_report` and `selected_manifests`.
-Its producer report is the consumed typed native schema-3 data, including native
+Its producer report is the consumed typed audit data, including native
 observations/coverage, generation timestamp and optional mitigation/trace detail.
 It is not the original service JSON. Producer, archive and writing Scan versions
 are independent. Required nullable facts stay null; optional fields stay absent.

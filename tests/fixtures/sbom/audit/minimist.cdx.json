@@ -1,0 +1,319 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "locked-example",
+      "description": "parse argument options",
+      "externalReferences": [
+        {
+          "comment": "{\"kind\":\"artifact_download\",\"owner\":{\"index\":1,\"kind\":\"package_archive\",\"type\":\"artifact\"}}",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "9a240ac391efe0d4b53ec836e75ee65787b875835a3b7fbe86302f2ce0332aa67ad6b1fc352d522bebdb7c1599e4f63f31efdb116854c2a3208445b915bf53ed"
+            }
+          ],
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/minimist/-/minimist-0.0.8.tgz"
+        },
+        {
+          "comment": "{\"basis\":\"package_metadata\"}",
+          "type": "website",
+          "url": "https://github.com/minimistjs/minimist"
+        },
+        {
+          "comment": "{\"basis\":\"package_metadata\"}",
+          "type": "vcs",
+          "url": "https://github.com/minimistjs/minimist"
+        },
+        {
+          "comment": "{\"basis\":\"registry_version_metadata\",\"observed_version\":\"0.0.8\"}",
+          "type": "vcs",
+          "url": "git://github.com/substack/minimist.git"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9a240ac391efe0d4b53ec836e75ee65787b875835a3b7fbe86302f2ce0332aa67ad6b1fc352d522bebdb7c1599e4f63f31efdb116854c2a3208445b915bf53ed"
+        }
+      ],
+      "licenses": [
+        {
+          "acknowledgement": "declared",
+          "expression": "MIT"
+        },
+        {
+          "acknowledgement": "concluded",
+          "expression": "MIT"
+        }
+      ],
+      "name": "minimist",
+      "properties": [
+        {
+          "name": "githits:checksum_basis",
+          "value": "lockfile_recorded_unverified"
+        },
+        {
+          "name": "githits:descriptive_metadata",
+          "value": "{\"description\":{\"basis\":\"package_metadata\"}}"
+        },
+        {
+          "name": "githits:download_basis",
+          "value": "lockfile_primary_artifact"
+        },
+        {
+          "name": "githits:license_artifact_verification",
+          "value": "not_checked"
+        },
+        {
+          "name": "githits:license_source",
+          "value": "registry_declared"
+        },
+        {
+          "name": "githits:lockfile_path",
+          "value": "package-lock.json"
+        },
+        {
+          "name": "githits:metadata_lookup_basis",
+          "value": "registry_name_version"
+        },
+        {
+          "name": "githits:metadata_status",
+          "value": "available"
+        },
+        {
+          "name": "githits:primary_artifact_count",
+          "value": "1"
+        },
+        {
+          "name": "githits:publisher_license_evidence",
+          "value": "{\"capture_status\":\"present\",\"controlling_index\":0,\"coverage\":\"complete\",\"display_value\":\"MIT\",\"expression\":\"MIT\",\"observations\":[{\"interpretation\":{\"expression\":\"MIT\",\"interpretation_methods\":[\"expression\"],\"issues\":[],\"status\":\"expression\",\"syntax\":\"spdx\"},\"observation\":{\"field\":\"license\",\"maven_licenses\":null,\"relation\":\"single\",\"scope\":\"release\",\"source\":\"npm_manifest\",\"statements\":[\"MIT\"],\"status\":\"present\",\"version\":\"0.0.8\"},\"relationship\":\"controlling\"},{\"interpretation\":{\"expression\":null,\"interpretation_methods\":[],\"issues\":[],\"status\":\"absent\",\"syntax\":\"spdx\"},\"observation\":{\"field\":\"licenses\",\"maven_licenses\":null,\"relation\":\"single\",\"scope\":\"release\",\"source\":\"npm_manifest\",\"statements\":[],\"status\":\"absent\",\"version\":\"0.0.8\"},\"relationship\":\"context\"}],\"reason\":\"publisher_release_metadata\",\"status\":\"expression\"}"
+        },
+        {
+          "name": "githits:purl_basis",
+          "value": "lockfile_default_registry"
+        },
+        {
+          "name": "githits:record_kind",
+          "value": "locked_package"
+        },
+        {
+          "name": "githits:registry",
+          "value": "npm"
+        },
+        {
+          "name": "githits:resolution_basis",
+          "value": "lockfile_record"
+        },
+        {
+          "name": "githits:role",
+          "value": "LOCKED_PACKAGE_ROLE_PACKAGE"
+        },
+        {
+          "name": "githits:source_kind",
+          "value": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY"
+        },
+        {
+          "name": "githits:source_locations_extracted",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:npm/minimist@0.0.8",
+      "type": "library",
+      "version": "0.0.8"
+    }
+  ],
+  "compositions": [
+    {
+      "aggregate": "incomplete",
+      "assemblies": [
+        "locked-example",
+        "manifest-example"
+      ]
+    },
+    {
+      "aggregate": "complete",
+      "dependencies": [
+        "locked-example",
+        "manifest-example"
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "locked-example"
+    },
+    {
+      "dependsOn": [
+        "locked-example"
+      ],
+      "ref": "manifest-example"
+    }
+  ],
+  "metadata": {
+    "authors": [
+      {
+        "name": "GitHits"
+      }
+    ],
+    "component": {
+      "bom-ref": "manifest-example",
+      "name": "audit-live-minimist",
+      "properties": [
+        {
+          "name": "githits:dependency_provenance",
+          "value": "{\"locked-example\":[{\"basis\":\"recorded_context_union\",\"context\":{\"declaration_basis\":\"manifest_lock_agreement\"}}]}"
+        },
+        {
+          "name": "githits:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "githits:license_artifact_verification",
+          "value": "not_checked"
+        },
+        {
+          "name": "githits:license_expression_syntax",
+          "value": "spdx"
+        },
+        {
+          "name": "githits:license_observation_status",
+          "value": "absent"
+        },
+        {
+          "name": "githits:license_origin_field",
+          "value": "license"
+        },
+        {
+          "name": "githits:license_origin_scope",
+          "value": "manifest"
+        },
+        {
+          "name": "githits:license_origin_source",
+          "value": "npm_manifest"
+        },
+        {
+          "name": "githits:license_source",
+          "value": "manifest_declared"
+        },
+        {
+          "name": "githits:license_spdx_conclusion_basis",
+          "value": "uploaded_declaration"
+        },
+        {
+          "name": "githits:license_statement_relation",
+          "value": "single"
+        },
+        {
+          "name": "githits:license_status",
+          "value": "absent"
+        },
+        {
+          "name": "githits:lockfile_paths",
+          "value": "[\"package-lock.json\"]"
+        },
+        {
+          "name": "githits:manifest_path",
+          "value": "package.json"
+        },
+        {
+          "name": "githits:npm_workspace_coverage",
+          "value": "evaluated"
+        },
+        {
+          "name": "githits:npm_workspace_members",
+          "value": "[]"
+        },
+        {
+          "name": "githits:project_subject",
+          "value": "true"
+        },
+        {
+          "name": "githits:publisher_license_evidence",
+          "value": "{\"capture_status\":\"present\",\"controlling_index\":null,\"coverage\":\"complete\",\"display_value\":null,\"expression\":null,\"npm_licensing\":{\"capture_status\":\"present\",\"manifest_path\":\"package.json\",\"original\":{},\"references\":[],\"scope\":\"package\",\"source\":\"npm_manifest\"},\"observations\":[{\"interpretation\":{\"expression\":null,\"interpretation_methods\":[],\"issues\":[],\"status\":\"absent\",\"syntax\":\"spdx\"},\"observation\":{\"field\":\"license\",\"maven_licenses\":null,\"relation\":\"single\",\"scope\":\"package\",\"source\":\"npm_manifest\",\"statements\":[],\"status\":\"absent\",\"version\":null},\"relationship\":\"context\"},{\"interpretation\":{\"expression\":null,\"interpretation_methods\":[],\"issues\":[],\"status\":\"absent\",\"syntax\":\"spdx\"},\"observation\":{\"field\":\"licenses\",\"maven_licenses\":null,\"relation\":\"single\",\"scope\":\"package\",\"source\":\"npm_manifest\",\"statements\":[],\"status\":\"absent\",\"version\":null},\"relationship\":\"context\"}],\"reason\":\"unknown_origin\",\"status\":\"absent\"}"
+        },
+        {
+          "name": "githits:record_kind",
+          "value": "manifest"
+        }
+      ],
+      "type": "library",
+      "version": "1.0.0"
+    },
+    "licenses": [
+      {
+        "expression": "CC0-1.0"
+      }
+    ],
+    "lifecycles": [
+      {
+        "phase": "pre-build"
+      }
+    ],
+    "timestamp": "2026-12-14T10:41:30.981960Z",
+    "tools": {
+      "components": [
+        {
+          "name": "githits-scan",
+          "type": "application",
+          "version": "0.7.0"
+        }
+      ]
+    }
+  },
+  "properties": [
+    {
+      "name": "githits:completeness",
+      "value": "recorded_lockfile_inventory"
+    },
+    {
+      "name": "githits:component_type_basis",
+      "value": "library_assumed_from_inventory"
+    },
+    {
+      "name": "githits:declarations",
+      "value": "[{\"declared_requirement\":\">=0.0.8 <0.3.0\",\"ecosystem\":\"npm\",\"id\":\"manifest-example\",\"lockfile_paths\":\"[\\\"package-lock.json\\\"]\",\"manifest_path\":\"package.json\",\"name\":\"minimist\",\"record_kind\":\"declaration\"}]"
+    },
+    {
+      "name": "githits:dependency_graph_basis",
+      "value": "Comprehensive pre-build inventory from available parsing and resolution evidence; development, optional and conditional branches are retained without evaluating target environments or features. Not an observed installation. Coverage describes each owner's recorded or resolver-selected outgoing dependencies, independently of descendants."
+    },
+    {
+      "name": "githits:license_catalog_version",
+      "value": "3.28.0"
+    },
+    {
+      "name": "githits:manifest_associations",
+      "value": "{\"package.json\":[\"package-lock.json\"]}"
+    },
+    {
+      "name": "githits:metadata_artifact_verification",
+      "value": "not_checked"
+    },
+    {
+      "name": "githits:notice",
+      "value": "Recorded conditional lockfile inventory, not an exact installed build or a compliance assertion. Current declaration agreement is reported where supported; target environments are not evaluated. Known package dependency relationships are projected; structural subjects and incomplete graph coverage remain evidence. Artifact checksums are recorded where attributable, not verified. License provenance separates declarations, supported publisher-release metadata determinations, qualified provider or repository conclusions and attributed detections; GitHits did not verify published artifact bytes."
+    },
+    {
+      "name": "githits:primary_subject",
+      "value": "{\"id\":\"manifest-example\"}"
+    },
+    {
+      "name": "githits:resolution_basis",
+      "value": "lockfile_records"
+    },
+    {
+      "name": "githits:resolutions",
+      "value": "[]"
+    },
+    {
+      "name": "githits:source_location_basis",
+      "value": "lockfile_declared_unverified"
+    }
+  ],
+  "serialNumber": "urn:uuid:a238e6c4-3055-4da8-8220-51aef373dc90",
+  "specVersion": "1.7",
+  "version": 1
+}

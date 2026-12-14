@@ -20,6 +20,7 @@ This document records the contract every command shares: the audiences it serves
 | `githits-scan license report [PATH]` | Package/license rows, with `--details` for observations, attribution and coverage; `--from-report FILE` replays saved JSON | One submission, events and licenses-view read; none for saved replay |
 | `githits-scan license check [PATH]` | Generate (or read with `--sbom`) a CycloneDX document and evaluate the component inventory and nested assemblies against explicit policy; root/local markers exclude their own nodes | One submission plus reads, or none with `--sbom` |
 | `githits-scan audit [PATH]` | Audit vulnerabilities, native lifecycle warnings, outdated and duplicate versions, preserving genuine evidence gaps | One submission, events and result reads |
+| `githits-scan audit --sbom FILE` | Check recorded component identities against current advisories without a checkout or configuration | One submission, events and result reads |
 | `githits-scan audit --from-analysis FILE [--explain PACKAGE]` | Re-display a saved audit or inspect recorded requests for an exact vulnerable coordinate | None; no token or repository/config reads |
 | `githits-scan diff [PATH] --base REF [--head REF]` | Experimental repository dependency/advisory comparison; `--format human|json|markdown` | One paired diff submission, events and result reads, including identical/empty inputs |
 

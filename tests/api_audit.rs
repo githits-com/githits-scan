@@ -50,7 +50,10 @@ fn upload() -> UploadSet {
     .expect("upload")
 }
 fn audit(s: &ScriptedServer) -> Result<githits_scan::api::audit::Report, ApiError> {
-    client(s).audit(upload(), 0, &mut |_| Ok(()))
+    client(s).audit(
+        githits_scan::api::audit::Submission::repository(upload(), 0),
+        &mut |_| Ok(()),
+    )
 }
 fn success(result: Vec<u8>) -> ScriptedServer {
     ScriptedServer::respond_with(vec![
@@ -75,10 +78,13 @@ fn audit_reconnect_replaces_equal_revision_assessments_and_never_resubmits() {
     ]);
     let mut progress = Vec::new();
     let _report = client(&s)
-        .audit(upload(), 0, &mut |e| {
-            progress.push(e.clone());
-            Ok(())
-        })
+        .audit(
+            githits_scan::api::audit::Submission::repository(upload(), 0),
+            &mut |e| {
+                progress.push(e.clone());
+                Ok(())
+            },
+        )
         .expect("audit");
     assert_eq!(progress.len(), 5);
     assert_eq!(progress[1], ProgressEvent::Reconnecting);

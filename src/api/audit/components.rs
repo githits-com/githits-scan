@@ -4,6 +4,46 @@ use serde::{Deserialize, Serialize};
 
 use super::wire::{Additional, nullable, optional};
 
+use crate::api::{ApiError, UploadError, UploadFile, UploadSet};
+use crate::audit::inventory::Observation as Entry;
+
+pub(crate) fn upload(entries: &[Entry]) -> Result<UploadSet, UploadError> {
+    // One flow mapping per line keeps the YAML simple and quotes all untrusted scalars.
+    let mut contents = String::from("schema_version: 1\ncomponents:\n");
+    for entry in entries {
+        contents.push_str("  - ");
+        contents
+            .push_str(&serde_json::to_string(entry).map_err(|_| UploadError::ComponentEncoding)?);
+        contents.push('\n');
+        if contents.len() as u64 > crate::api::MAX_FILE_BYTES {
+            break;
+        }
+    }
+    UploadSet::try_new(vec![UploadFile {
+        path: "component.yml".into(),
+        contents,
+    }])
+}
+
+pub(crate) fn verify(report: &super::Report, entries: &[Entry]) -> Result<(), ApiError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    if report.data.components.as_ref().is_some_and(|c| {
+        c.rows.len() == entries.len()
+            && c.rows.iter().zip(entries).all(|(row, item)| {
+                row.observation.id == item.id
+                    && row.observation.target == item.target
+                    && row.observation.version.as_ref() == Some(&item.version)
+            })
+    }) {
+        return Ok(());
+    }
+    Err(ApiError::protocol(
+        "the service did not return matching results for all submitted SBOM components",
+    ))
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Components {
     #[serde(flatten, skip_serializing)]
@@ -188,6 +228,17 @@ pub(crate) struct Summary {
     pub observations: u64,
 }
 
+impl Observation {
+    pub(crate) fn coordinate(&self) -> String {
+        match &self.version {
+            Some(version) if !self.target.ends_with(&format!("@{version}")) => {
+                format!("{}@{version}", self.target)
+            }
+            _ => self.target.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +276,25 @@ mod tests {
         let mut invalid = input;
         invalid["rows"][0]["incomplete_checks"][0]["message"] = 1.into();
         assert!(serde_json::from_value::<Components>(invalid).is_err());
+    }
+    #[test]
+    fn audit_sbom_upload_limit_is_inclusive() {
+        let mut item = Entry {
+            id: "item-1".into(),
+            target: "npm:a".into(),
+            version: "1".into(),
+        };
+        let size = upload(std::slice::from_ref(&item)).expect("base").files()[0]
+            .contents
+            .len();
+        let limit = usize::try_from(crate::api::MAX_FILE_BYTES).expect("limit");
+        item.target.push_str(&"a".repeat(limit - size));
+        let set = upload(std::slice::from_ref(&item)).expect("exact");
+        assert_eq!(set.files()[0].contents.len(), limit);
+        item.target.push('a');
+        assert!(matches!(
+            upload(&[item]),
+            Err(UploadError::FileTooLarge { .. })
+        ));
     }
 }

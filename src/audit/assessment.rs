@@ -30,7 +30,7 @@ pub(crate) fn assess(
     let bundled = r
         .bundled
         .as_ref()
-        .map(|facts| assess_bundled(facts, policy));
+        .map(|facts| assess_bundled(facts, policy, r.components.as_ref()));
     if bundled
         .as_ref()
         .is_some_and(|b| b.groups.iter().any(|g| !g.attributed))
@@ -147,11 +147,21 @@ pub(crate) struct BundledGroup {
     pub ignores: Vec<crate::config::AdvisoryIgnore>,
 }
 
-fn assess_bundled(facts: &Bundled, policy: &crate::config::Audit) -> BundledAssessment {
+fn assess_bundled(
+    facts: &Bundled,
+    policy: &crate::config::Audit,
+    components: Option<&crate::api::audit::components::Components>,
+) -> BundledAssessment {
+    let ids = components.map(|c| {
+        c.rows
+            .iter()
+            .map(|row| row.observation.id.as_str())
+            .collect::<BTreeSet<_>>()
+    });
     let groups = facts
         .groups
         .iter()
-        .map(|group| assess_group(group, policy))
+        .map(|group| assess_group(group, policy, ids.as_ref()))
         .collect();
     let c = &facts.coverage;
     let actionable_incomplete = !c.gaps.is_empty()
@@ -170,7 +180,11 @@ fn assess_bundled(facts: &Bundled, policy: &crate::config::Audit) -> BundledAsse
     }
 }
 
-fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
+fn assess_group(
+    group: &Group,
+    policy: &crate::config::Audit,
+    observations: Option<&BTreeSet<&str>>,
+) -> BundledGroup {
     let ids: BTreeSet<_> = group
         .advisory_ids
         .iter()
@@ -183,7 +197,7 @@ fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
         .collect();
     let attributed = ids.len() == group.advisory_ids.len()
         && ids.len() as u64 == group.advisory_count
-        && archive_group_bound(group);
+        && archive_group_bound(group, observations);
     BundledGroup {
         attributed,
         unignored: ids.len() - ignores.len(),
@@ -191,7 +205,7 @@ fn assess_group(group: &Group, policy: &crate::config::Audit) -> BundledGroup {
     }
 }
 
-fn archive_group_bound(group: &Group) -> bool {
+fn archive_group_bound(group: &Group, submitted: Option<&BTreeSet<&str>>) -> bool {
     if [
         &group.coordinate.name,
         &group.coordinate.registry,
@@ -224,7 +238,12 @@ fn archive_group_bound(group: &Group) -> bool {
                     .len()
                     == inputs.len()
         }
-        "selected_component" => inputs.is_empty() && distinct_nonempty(observations),
+        "selected_component" => {
+            inputs.is_empty()
+                && distinct_nonempty(observations)
+                && submitted
+                    .is_none_or(|ids| observations.iter().all(|id| ids.contains(id.as_str())))
+        }
         _ => false,
     }
 }

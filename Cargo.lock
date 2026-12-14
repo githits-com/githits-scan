@@ -419,6 +419,7 @@ dependencies = [
  "globset",
  "httpdate",
  "ignore",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

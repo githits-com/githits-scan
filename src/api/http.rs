@@ -203,15 +203,23 @@ impl SbomApi for HttpSbomApi {
 impl AuditApi for HttpSbomApi {
     fn audit(
         &self,
-        upload: UploadSet,
-        minimum_release_age_days: u16,
+        submission: audit::Submission<'_>,
         progress: &mut dyn FnMut(&ProgressEvent) -> std::io::Result<()>,
     ) -> Result<audit::Report, ApiError> {
+        let audit::Submission {
+            upload,
+            minimum_release_age_days,
+            observations,
+        } = submission;
         self.execute_upload(
             upload,
             Operation::Audit(minimum_release_age_days),
             progress,
-            |bytes| audit::Report::from_job(&bytes, minimum_release_age_days),
+            |bytes| {
+                let report = audit::Report::from_job(&bytes, minimum_release_age_days)?;
+                audit::components::verify(&report, observations)?;
+                Ok(report)
+            },
         )
     }
 }

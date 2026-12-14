@@ -1,0 +1,532 @@
+//! Extract only package identities. Never send document text or infer a registry from a name.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub(crate) struct Skipped {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+    pub name: String,
+    pub reason: Reason,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasons: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Reason {
+    Missing,
+    Unsupported,
+    Invalid,
+    Conflict,
+    Version,
+    Resolution,
+    Composition,
+}
+
+impl Reason {
+    pub(crate) const fn actionable(self) -> bool {
+        !matches!(self, Self::Composition)
+    }
+
+    pub(crate) const fn message(self) -> &'static str {
+        match self {
+            Self::Composition => {
+                "the SBOM declares an incomplete composition, so some components or relationships may be missing"
+            }
+            Self::Resolution => {
+                "dependency resolution was incomplete when the SBOM was generated, so some packages may be absent"
+            }
+            Self::Missing => "the entry has no package URL",
+            Self::Unsupported => {
+                "Scan cannot map this package URL to a supported registry or repository"
+            }
+            Self::Invalid => "the package URL or version is malformed",
+            Self::Conflict => "the entry gives conflicting package URLs or versions",
+            Self::Version => "the entry has no installed version",
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Observation {
+    pub id: String,
+    pub target: String,
+    pub version: String,
+}
+
+#[derive(Default)]
+pub(crate) struct Inventory {
+    pub entries: Vec<Observation>,
+    pub skipped: Vec<Skipped>,
+    partial: bool,
+}
+
+#[derive(Default)]
+struct Entry<'a> {
+    name: Option<&'a str>,
+    purl: Option<&'a str>,
+    version: Option<&'a str>,
+    conflict: bool,
+    structural: bool,
+}
+
+impl Inventory {
+    fn add(&mut self, entry: &Entry<'_>) {
+        // Scan emits project and import records alongside the packages they describe.
+        if entry.structural && entry.purl.is_none() {
+            return;
+        }
+        let position = self.entries.len() + self.skipped.len() + 1;
+        match identity(entry) {
+            Ok((target, version)) => self.entries.push(Observation {
+                id: format!("item-{position}"),
+                target,
+                version,
+            }),
+            Err(reason) => self.skipped.push(Skipped {
+                position: Some(position),
+                package_type: entry
+                    .purl
+                    .and_then(|url| url.strip_prefix("pkg:")?.split_once('/'))
+                    .map(|(kind, _)| kind)
+                    .filter(|kind| segment(kind))
+                    .map(str::to_ascii_lowercase),
+                name: entry.name.unwrap_or_default().chars().take(120).collect(),
+                reason,
+                reasons: Vec::new(),
+            }),
+        }
+    }
+
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| "expected a UTF-8 document")?
+            .trim_start_matches('\u{feff}')
+            .trim_start();
+        let mut inventory = Self::default();
+        if text.starts_with('{') {
+            inventory.cyclonedx(text)?;
+        } else {
+            spdx(&mut inventory, text)?;
+        }
+        if inventory.entries.is_empty() {
+            return Err(
+                "no auditable packages. Supply a supported package URL and installed version for at least one entry",
+            );
+        }
+        if inventory.partial {
+            inventory.skipped.push(Skipped {
+                position: None,
+                package_type: None,
+                name: String::new(),
+                reason: Reason::Resolution,
+                reasons: Vec::new(),
+            });
+        }
+        Ok(inventory)
+    }
+
+    fn cyclonedx(&mut self, text: &str) -> Result<(), &'static str> {
+        let doc: Value = serde_json::from_str(text).map_err(|_| "invalid CycloneDX JSON")?;
+        if doc["bomFormat"] != "CycloneDX" || doc["specVersion"] != "1.7" {
+            return Err("expected CycloneDX 1.7 JSON");
+        }
+        self.partial = crate::cyclonedx::property_values(&doc, "githits:completeness")
+            .any(|v| v == Some("partial_manifest_inventory"));
+        if let Some(root) = doc.pointer("/metadata/component") {
+            self.component(root, true)?;
+        }
+        self.children(&doc)?;
+        if let Some(compositions) = doc.get("compositions") {
+            check_compositions(self, compositions)?;
+        }
+        let projects = crate::cyclonedx::unresolved(&doc)?;
+        self.partial &= projects.is_empty();
+        self.skipped
+            .extend(projects.into_iter().map(|project| Skipped {
+                position: None,
+                package_type: None,
+                name: project.path,
+                reasons: project.reasons,
+                reason: Reason::Resolution,
+            }));
+        Ok(())
+    }
+    fn component(&mut self, item: &Value, subject: bool) -> Result<(), &'static str> {
+        if !item.is_object() {
+            return Err("expected a CycloneDX component object");
+        }
+        // A PURL is explicit package evidence even on the document subject or a file.
+        // Without one, only package-bearing records can represent a missing identity.
+        if item.get("purl").is_none() && !package_role(item, subject) {
+            return self.children(item);
+        }
+        self.add(&Entry {
+            structural: false,
+            name: item["name"].as_str(),
+            purl: item["purl"].as_str(),
+            version: item["version"].as_str(),
+            conflict: item.get("version").is_some_and(|v| !v.is_string()),
+        });
+        self.children(item)
+    }
+
+    fn children(&mut self, item: &Value) -> Result<(), &'static str> {
+        let Some(children) = item.get("components") else {
+            return Ok(());
+        };
+        for child in children
+            .as_array()
+            .ok_or("expected an array of CycloneDX components")?
+        {
+            self.component(child, false)?;
+        }
+        Ok(())
+    }
+}
+
+fn package_role(item: &Value, subject: bool) -> bool {
+    use crate::cyclonedx::property;
+    match property(item, "githits:record_kind") {
+        Some("manifest" | "lock_subject") => return false,
+        Some("locked_package") => return true,
+        _ if subject => return false,
+        _ => {}
+    }
+    match item["type"].as_str() {
+        Some("library" | "framework") => true,
+        Some("application") => property(item, "aquasecurity:trivy:Class") != Some("lang-pkgs"),
+        _ => false,
+    }
+}
+
+fn check_compositions(inventory: &mut Inventory, value: &Value) -> Result<(), &'static str> {
+    let items = value
+        .as_array()
+        .ok_or("expected an array of CycloneDX compositions")?;
+    for item in items {
+        let aggregate = item["aggregate"]
+            .as_str()
+            .ok_or("missing CycloneDX composition aggregate")?;
+        if aggregate == "incomplete" || aggregate.starts_with("incomplete_") {
+            inventory.skipped.push(Skipped {
+                position: None,
+                package_type: None,
+                name: item["bom-ref"].as_str().unwrap_or_default().into(),
+                reason: Reason::Composition,
+                reasons: Vec::new(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn spdx(inventory: &mut Inventory, text: &str) -> Result<(), &'static str> {
+    let mut lines = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'));
+    if lines
+        .next()
+        .and_then(|l| l.strip_prefix("SPDXVersion:"))
+        .map(str::trim)
+        != Some("SPDX-2.3")
+    {
+        return Err("expected SPDX 2.3 tag-value or CycloneDX 1.7 JSON");
+    }
+    let mut pending: Option<Entry<'_>> = None;
+    while let Some(line) = lines.next() {
+        let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
+        let value = value.trim();
+        if let Some(first) = value.strip_prefix("<text>") {
+            let block = spdx_text(first, &mut lines)?;
+            comment(inventory, pending.as_mut(), tag, &block);
+            continue;
+        }
+        if matches!(
+            tag,
+            "PackageName"
+                | "FileName"
+                | "SnippetSPDXID"
+                | "LicenseID"
+                | "Relationship"
+                | "Annotator"
+        ) && let Some(entry) = pending.take()
+        {
+            inventory.add(&entry);
+        }
+        if tag == "PackageName" {
+            pending = Some(Entry {
+                name: Some(value),
+                ..Entry::default()
+            });
+            continue;
+        }
+        if let Some(entry) = &mut pending {
+            record_tag(entry, tag, value);
+        }
+    }
+    if let Some(entry) = pending {
+        inventory.add(&entry);
+    }
+    Ok(())
+}
+
+fn spdx_text<'a>(
+    first: &'a str,
+    lines: &mut impl Iterator<Item = &'a str>,
+) -> Result<String, &'static str> {
+    let mut block = String::new();
+    for line in std::iter::once(first).chain(lines) {
+        if let Some(end) = line.strip_suffix("</text>") {
+            block.push_str(end);
+            return Ok(block);
+        }
+        block.push_str(line);
+        block.push('\n');
+    }
+    Err("unterminated SPDX text field")
+}
+
+// Only Scan's structured scope and record markers affect selection. Text cannot supply identities.
+fn comment(inventory: &mut Inventory, entry: Option<&mut Entry<'_>>, tag: &str, block: &str) {
+    #[derive(Deserialize)]
+    struct Facts {
+        record_kind: Option<String>,
+        scope: Option<String>,
+    }
+    let Ok(facts) = serde_json::from_str::<Facts>(block) else {
+        return;
+    };
+    if tag == "DocumentComment" {
+        inventory.partial |= facts.scope.as_deref() == Some("partial_manifest_inventory");
+    }
+    if tag == "PackageComment"
+        && let Some(entry) = entry
+    {
+        entry.structural = matches!(
+            facts.record_kind.as_deref(),
+            Some("manifest" | "lock_subject")
+        );
+    }
+}
+
+fn record_tag<'a>(entry: &mut Entry<'a>, tag: &str, value: &'a str) {
+    let (field, new) = match tag {
+        "PackageVersion" => (&mut entry.version, value),
+        "ExternalRef" => {
+            let mut parts = value.split_whitespace();
+            let (Some("PACKAGE-MANAGER" | "PACKAGE_MANAGER"), Some("purl")) =
+                (parts.next(), parts.next())
+            else {
+                return;
+            };
+            let purl = parts.next().unwrap_or_default();
+            entry.conflict |= parts.next().is_some();
+            (&mut entry.purl, purl)
+        }
+        _ => return,
+    };
+    entry.conflict |= field.replace(new).is_some_and(|old| old != new);
+}
+
+fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
+    if entry.conflict {
+        return Err(Reason::Conflict);
+    }
+    let purl = entry
+        .purl
+        .ok_or(Reason::Missing)?
+        .strip_prefix("pkg:")
+        .ok_or(Reason::Invalid)?;
+    let (kind, body) = purl.split_once('/').ok_or(Reason::Invalid)?;
+    let body = body.split('#').next().ok_or(Reason::Invalid)?;
+    let body = if let Some((base, query)) = body.split_once('?') {
+        if query.split('&').any(|q| {
+            !q.starts_with("type=") && !q.starts_with("classifier=") && !q.starts_with("arch=")
+        }) {
+            return Err(Reason::Unsupported);
+        }
+        base
+    } else {
+        body
+    };
+    let (path, encoded) = body
+        .rsplit_once('@')
+        .filter(|(name, _)| !name.is_empty())
+        .map_or((body, None), |(name, v)| (name, Some(v)));
+    let name = decode(path)?;
+    let supplied = entry
+        .version
+        .filter(|v| !matches!(*v, "" | "NOASSERTION" | "NONE"));
+    let version = match encoded {
+        Some(v) => decode(v)?.into_owned(),
+        None => supplied.ok_or(Reason::Version)?.to_owned(),
+    };
+    if supplied.is_some_and(|v| v != version) {
+        return Err(Reason::Conflict);
+    }
+    // Versions travel separately from compact targets. Preserve epochs and port revisions.
+    if version.is_empty()
+        || version.chars().any(|c| c.is_control() || c.is_whitespace())
+        || version.contains(['/', '@', ':', '?', '%', '\\'])
+    {
+        return Err(Reason::Invalid);
+    }
+    Ok((target(&kind.to_ascii_lowercase(), &name)?, version))
+}
+
+fn decode(value: &str) -> Result<std::borrow::Cow<'_, str>, Reason> {
+    percent_encoding::percent_decode_str(value)
+        .decode_utf8()
+        .map_err(|_| Reason::Invalid)
+}
+
+fn segment(value: &str) -> bool {
+    !matches!(value, "" | "." | "..")
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+-~".contains(&b))
+}
+
+fn target(kind: &str, name: &str) -> Result<String, Reason> {
+    let pair = name
+        .split_once('/')
+        .filter(|(a, b)| segment(a) && segment(b));
+    let registry = match kind {
+        "maven" => {
+            let (group, artifact) = pair.ok_or(Reason::Invalid)?;
+            return Ok(format!("maven:{group}:{artifact}"));
+        }
+        "npm"
+            if name.starts_with('@')
+                && name[1..]
+                    .split_once('/')
+                    .is_some_and(|(a, b)| segment(a) && segment(b)) =>
+        {
+            "npm"
+        }
+        "golang" if name.split('/').all(segment) => "go",
+        "composer" if pair.is_some() => "packagist",
+        "github" if pair.is_some() => "github",
+        "golang" | "composer" | "github" => return Err(Reason::Invalid),
+        "npm" | "cargo" | "gem" | "pypi" | "nuget" | "hex" | "pub" | "vcpkg" if !segment(name) => {
+            return Err(Reason::Invalid);
+        }
+        "cargo" => "crates",
+        "gem" => "rubygems",
+        "npm" | "pypi" | "nuget" | "hex" | "pub" | "vcpkg" => kind,
+        _ => return Err(Reason::Unsupported),
+    };
+    Ok(format!("{registry}:{name}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn audit_sbom_version_syntax_and_partial_scope() {
+        let docs = [
+            r#"{"bomFormat":"CycloneDX","specVersion":"1.7","properties":[{"name":"githits:completeness","value":"partial_manifest_inventory"}],"components":[{"purl":"pkg:pypi/demo@1%211.0"}]}"#,
+            "SPDXVersion: SPDX-2.3\nDocumentComment: <text>{\"scope\":\"partial_manifest_inventory\"}</text>\nPackageName: demo\nExternalRef: PACKAGE-MANAGER purl pkg:vcpkg/demo@1.2%233",
+        ];
+        for (doc, version) in docs.into_iter().zip(["1!1.0", "1.2#3"]) {
+            let inventory = Inventory::parse(doc.as_bytes()).expect("document");
+            assert_eq!(inventory.entries[0].version, version);
+            assert!(matches!(inventory.skipped[0].reason, Reason::Resolution));
+        }
+    }
+
+    #[test]
+    fn audit_sbom_registry_identities() {
+        for (purl, expected) in [
+            ("pkg:npm/%40scope/demo@1", "npm:@scope/demo"),
+            ("pkg:cargo/serde@1", "crates:serde"),
+            ("pkg:gem/rake@1", "rubygems:rake"),
+            (
+                "pkg:maven/com.example/demo@1?type=jar",
+                "maven:com.example:demo",
+            ),
+            ("pkg:composer/vendor/demo@1", "packagist:vendor/demo"),
+            ("pkg:golang/example.org/a/b@1", "go:example.org/a/b"),
+            ("pkg:github/example/demo@1", "github:example/demo"),
+            ("pkg:pypi/project", "pypi:project"),
+            ("pkg:nuget/Name@1", "nuget:Name"),
+            ("pkg:hex/example@1", "hex:example"),
+            ("pkg:pub/example@1", "pub:example"),
+        ] {
+            let entry = Entry {
+                purl: Some(purl),
+                version: Some("1"),
+                ..Entry::default()
+            };
+            assert_eq!(
+                identity(&entry).expect("supported"),
+                (expected.into(), "1".into())
+            );
+        }
+    }
+
+    #[test]
+    fn audit_sbom_mixed_resolution() {
+        let input = serde_json::json!({"bomFormat":"CycloneDX","specVersion":"1.7","components":[{"purl":"pkg:npm/demo@1"}],
+            "properties":[{"name":"githits:completeness","value":"mixed_dependency_inventory"},
+            {"name":"githits:resolutions","value":r#"[{"path":"app/pom.xml","status":"partial"}]"#}]});
+        let inventory = Inventory::parse(input.to_string().as_bytes()).expect("mixed");
+        assert_eq!(inventory.skipped[0].name, "app/pom.xml");
+        assert_eq!(inventory.entries[0].id, "item-1");
+    }
+
+    #[test]
+    fn audit_sbom_nested_entries_and_ambiguous_evidence() {
+        let input=br#"{"bomFormat":"CycloneDX","specVersion":"1.7","metadata":{"component":{"name":"root"}},"components":[
+          {"name":"demo","purl":"pkg:npm/demo@1","components":[{"purl":"pkg:npm/demo@1"}]},
+          {"purl":"pkg:npm/demo@1?repository_url=private"},
+          {"purl":"pkg:npm/demo%0aevil@1"},
+          {"purl":"pkg:npm/demo"},
+          {"purl":"pkg:generic/example@1"}
+        ]}"#;
+        let inventory = Inventory::parse(input).expect("inventory");
+        assert_eq!(inventory.entries.len(), 2);
+        assert_eq!(inventory.entries[0].id, "item-1");
+        assert_eq!(inventory.entries[1].id, "item-2");
+        assert_eq!(inventory.skipped.len(), 4);
+    }
+    #[test]
+    fn audit_sbom_package_roles_and_explicit_identities() {
+        let input = br#"{"bomFormat":"CycloneDX","specVersion":"1.7","components":[
+          {"type":"data","name":"dataset"},
+          {"type":"file","name":"archive","purl":"pkg:npm/demo@1"},
+          {"type":"platform","components":[{"type":"framework","name":"framework"}]},
+          {"type":"application","name":"app"},
+          {"type":"library","name":"lib"},
+          {"type":"file","name":"broken","purl":"invalid"}
+        ]}"#;
+        let inventory = Inventory::parse(input).expect("inventory");
+        assert_eq!(inventory.entries[0].target, "npm:demo");
+        assert_eq!(
+            inventory
+                .skipped
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            ["framework", "app", "lib", "broken"]
+        );
+    }
+
+    #[test]
+    fn audit_sbom_malformed_documents() {
+        for doc in [
+            "{",
+            "{}",
+            "SPDXVersion: SPDX-2.2",
+            "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nPackageComment: <text>unterminated",
+            "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/b@1",
+        ] {
+            assert!(Inventory::parse(doc.as_bytes()).is_err());
+        }
+    }
+}

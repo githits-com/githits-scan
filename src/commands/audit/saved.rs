@@ -26,14 +26,18 @@ pub(super) fn save(
     report: &Report,
     manifests: &[String],
     policy: &crate::config::Audit,
+    skipped: Option<&[crate::audit::inventory::Skipped]>,
 ) -> Result<(), Error> {
-    let bytes =
-        saved::encode(report, &manifests.iter().cloned().collect(), policy).map_err(|error| {
-            Error::SaveAnalysis {
-                path: path.to_path_buf(),
-                reason: error.to_string(),
-            }
-        })?;
+    let bytes = saved::encode(
+        report,
+        &manifests.iter().cloned().collect(),
+        policy,
+        skipped,
+    )
+    .map_err(|error| Error::SaveAnalysis {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
     let write = || {
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         file.write_all(&bytes)?;
@@ -63,6 +67,7 @@ pub(super) fn replay(
         &analysis.report,
         analysis.selected_manifests.into_iter().collect(),
         &analysis.audit_policy,
+        analysis.skipped_components,
     );
     match request.mode {
         ReplayMode::Explain { package, json } => {
