@@ -209,12 +209,30 @@ fn prepare_inventory(path: &Path, request: &Request<'_>) -> Result<Inventory, Er
         ));
     }
     let inventory = Inventory::parse(&bytes).map_err(invalid)?;
+    if inventory.entries.is_empty() {
+        return Err(invalid(empty_inventory(&inventory.skipped)));
+    }
     if request.save_analysis.is_some() && !crate::audit::saved::skips_fit(&inventory.skipped) {
         return Err(invalid(
             "the skipped entries alone exceed the saved analysis size limit. Omit --save-analysis to print the report".into(),
         ));
     }
     Ok(inventory)
+}
+
+fn empty_inventory(skipped: &[Skipped]) -> String {
+    let Some(entry) = skipped.iter().find(|item| item.position.is_some()) else {
+        return "no auditable packages. Supply a supported package URL and installed version for at least one entry".into();
+    };
+    let name = if entry.name.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", super::safe(&entry.name))
+    };
+    format!(
+        "no auditable packages. First skipped entry{name} — {}",
+        entry.reason.message()
+    )
 }
 
 fn component_admission(

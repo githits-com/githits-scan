@@ -214,6 +214,8 @@ fn audit_binary_help_documents_all_options_and_attention_exit_policy() {
         .collect::<Vec<_>>()
         .join(" ");
     for word in [
+        "CycloneDX 1.4–1.7 JSON",
+        "SPDX 2.2 or 2.3 (JSON or tag-value)",
         "--config",
         "--no-check",
         "--lockfiles-only",

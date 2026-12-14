@@ -17,8 +17,9 @@ progress, save and replay follow the ordinary audit contract.
 `audit::inventory` owns the pure conversion to observations. The license policy
 reader has different evidence requirements and stays offline. Scan recognizes the first non-comment
 `SPDXVersion:` tag or parses JSON once and checks the top-level `bomFormat`
-and `spdxVersion` markers. Ambiguous markers and unsupported versions fail
-before submission. Only short numeric versions appear in diagnostics.
+and `spdxVersion` markers. GitHub’s single-field `sbom` response can wrap
+the SPDX document. Ambiguous markers, repeated SPDX version tags, duplicate
+JSON fields and unsupported versions fail before submission. Only short numeric versions appear in diagnostics.
 
 - CycloneDX 1.4–1.7 JSON uses the same component identity fields. Scan visits
   `metadata.component` and then `components` recursively in document order.
@@ -44,7 +45,8 @@ one-based position, including duplicates. A PURL supplies the registry and
 name. The version can also come from CycloneDX `version`, SPDX `PackageVersion`
 or SPDX JSON `versionInfo`. Conflicts,
 missing identities, unsupported types and unrepresentable versions stay local
-as skipped entries. Scan never guesses a registry from a bare name.
+as skipped entries. If no package can be submitted, the command explains
+the first skipped package when available. Scan never guesses a registry from a bare name.
 
 Supported identities include npm (including scopes), Cargo, PyPI, Maven, Go,
 Composer, RubyGems, NuGet, Hex, Pub, vcpkg and GitHub repository versions.

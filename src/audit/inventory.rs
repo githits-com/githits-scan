@@ -1,4 +1,6 @@
 //! Extract only package identities. Never send document text or infer a registry from a name.
+mod json;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -123,11 +125,6 @@ impl Inventory {
         } else {
             inventory.json(text)?;
         }
-        if inventory.entries.is_empty() {
-            return Err(
-                "no auditable packages. Supply a supported package URL and installed version for at least one entry".into(),
-            );
-        }
         if inventory.partial {
             inventory.skipped.push(Skipped {
                 position: None,
@@ -141,18 +138,28 @@ impl Inventory {
     }
 
     fn json(&mut self, text: &str) -> Result<(), String> {
-        let doc: Value =
-            serde_json::from_str(text).map_err(|_| format!("invalid SBOM. {FORMATS}"))?;
+        let root = json::document(text)?;
+        // GitHub's REST response wraps the exported SPDX document in one field.
+        let doc = match root.get("sbom") {
+            Some(inner)
+                if root.as_object().is_some_and(|o| o.len() == 1)
+                    && inner.get("spdxVersion").is_some() =>
+            {
+                inner
+            }
+            Some(_) => return Err(format!("cannot identify the SBOM format. {FORMATS}")),
+            None => &root,
+        };
         match (doc.get("bomFormat"), doc.get("spdxVersion")) {
             (Some(format), None) if format == "CycloneDX" => {
                 let version = doc["specVersion"].as_str().unwrap_or_default();
                 check_cyclonedx_version(version)?;
-                self.cyclonedx(&doc)
+                self.cyclonedx(doc)
                     .map_err(parse_error("CycloneDX", version, "JSON"))
             }
             (None, Some(version)) => {
                 let version = spdx_version(version.as_str().unwrap_or_default(), "JSON")?;
-                spdx_json(self, &doc).map_err(parse_error("SPDX", version, "JSON"))
+                spdx_json(self, doc).map_err(parse_error("SPDX", version, "JSON"))
             }
             _ => Err(format!("cannot identify the SBOM format. {FORMATS}")),
         }
@@ -351,6 +358,9 @@ fn spdx_tags<'a>(
     let mut pending: Option<Entry<'_>> = None;
     while let Some(line) = lines.find(is_tag) {
         let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
+        if tag == "SPDXVersion" {
+            return Err("duplicate SPDXVersion tag");
+        }
         let value = value.trim();
         if let Some(first) = value.strip_prefix("<text>") {
             let block = spdx_text(first, &mut lines)?;
@@ -692,6 +702,14 @@ mod tests {
     }
 
     #[test]
+    fn audit_sbom_conflicting_tags_are_skipped() {
+        let doc = "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/b@1";
+        let inventory = Inventory::parse(doc.as_bytes()).expect("valid tags");
+        assert!(inventory.entries.is_empty());
+        assert!(matches!(inventory.skipped[0].reason, Reason::Conflict));
+    }
+
+    #[test]
     fn audit_sbom_malformed_documents() {
         for doc in [
             "{",
@@ -701,7 +719,6 @@ mod tests {
             r#"{"spdxVersion":"SPDX-2.3","packages":[{"externalRefs":{}}]}"#,
             "SPDXVersion: SPDX-2.1",
             "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nPackageComment: <text>unterminated",
-            "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/b@1",
         ] {
             assert!(Inventory::parse(doc.as_bytes()).is_err());
         }

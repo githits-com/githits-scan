@@ -186,7 +186,7 @@ pub enum Error {
     InvalidInventory {
         /// Selected SBOM.
         path: PathBuf,
-        /// Diagnostic with at most a numeric format version from the document.
+        /// Diagnostic with a numeric format version or escaped package name when available.
         reason: String,
     },
     /// The saved analysis format or contained report is invalid.

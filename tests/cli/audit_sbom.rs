@@ -655,7 +655,16 @@ fn audit_sarif_inventory_preserves_unlocated_evidence() {
 
 #[test]
 fn audit_sbom_generator_exports() {
+    let response = format!(
+        r#"{{"sbom":{}}}"#,
+        include_str!("../fixtures/sbom/audit/github.spdx.json")
+    );
     for (input, id, skipped) in [
+        (
+            response.as_str(),
+            "item-2",
+            Some("actions/download-artifact"),
+        ),
         (
             include_str!("../fixtures/sbom/audit/github.spdx.json"),
             "item-2",
@@ -759,4 +768,30 @@ fn audit_sbom_malformed_format_diagnostics() {
     let output = preflight(r#"{"spdxVersion":"SPDX-private-note"}"#, &[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(!stderr(&output).contains("private-note"));
+}
+
+#[test]
+fn audit_sbom_ambiguous_evidence_stops_submission() {
+    for doc in [
+        r#"{"spdxVersion":"SPDX-2.3","packages":[],"packages":[{"externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/a@1"}]}]}"#,
+        r#"{"spdxVersion":"SPDX-3.0","spdxVersion":"SPDX-2.3","packages":[]}"#,
+        r#"{"bomFormat":"CycloneDX","specVersion":"1.7","components":[{"purl":"pkg:npm/a@1","purl":"pkg:npm/b@1"}]}"#,
+        "SPDXVersion: SPDX-2.2\nSPDXVersion: SPDX-2.3\nPackageName: demo\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1",
+    ] {
+        let output = preflight(doc, &[]);
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert!(stderr(&output).contains("duplicate"), "{}", stderr(&output));
+    }
+}
+
+#[test]
+fn audit_sbom_all_skipped_explains_conflict() {
+    let doc = r#"{"spdxVersion":"SPDX-2.3","packages":[{"name":"demo","versionInfo":"2","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/demo@1"}]}]}"#;
+    let output = preflight(doc, &["--details"]);
+    assert_eq!(output.status.code(), Some(2));
+    let text = stderr(&output);
+    assert!(
+        text.contains("demo") && text.contains("conflicting"),
+        "{text}"
+    );
 }
