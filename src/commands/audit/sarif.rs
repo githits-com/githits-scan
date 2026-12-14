@@ -100,11 +100,18 @@ fn package_rules<'a>(
             ));
             continue;
         }
-        if f.files.iter().any(|file| !valid_path(file)) {
+        let invalid: Vec<_> = f
+            .files
+            .iter()
+            .filter(|file| !valid_path(file))
+            .map(|file| location_label(file))
+            .collect();
+        if !invalid.is_empty() {
             notes.push(notice(
                 "warning",
                 &format!(
-                    "Invalid repository-relative location. {}",
+                    "Invalid repository-relative location ({}). {}",
+                    invalid.join(", "),
                     messages::package(f, id)
                 ),
             ));
@@ -167,6 +174,14 @@ fn bundled(run: &mut Run<'_>, group: &BundledMatch) -> io::Result<()> {
     Ok(())
 }
 
+fn location_label(file: &str) -> String {
+    if file.is_empty() {
+        "empty path".into()
+    } else {
+        safe(file)
+    }
+}
+
 fn valid_path(file: &str) -> bool {
     check_path(file).is_ok()
         && !matches!(file.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z', b':', b'/', ..])
@@ -177,7 +192,10 @@ impl Run<'_> {
         if !valid_path(file) {
             self.notes.push(notice(
                 "warning",
-                &format!("Invalid repository-relative location. {text}"),
+                &format!(
+                    "Invalid repository-relative location ({}). {text}",
+                    location_label(file)
+                ),
             ));
             return Ok(());
         }

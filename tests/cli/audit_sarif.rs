@@ -101,11 +101,29 @@ fn audit_sarif_relative_uris_stable_identity_and_safe_links() {
         "/tmp/x",
         "../x",
         "C:/x",
+        "bad\nfile",
         "https://example.org/a"
     ]);
     write_legacy_analysis(&file, &report);
     let doc = document(&offline(&file, &["--sarif"]), 1);
     let run = &doc["runs"][0];
+    let notices = run["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("notes");
+    let invalid = notices
+        .iter()
+        .filter_map(|n| n["message"]["text"].as_str())
+        .find(|s| s.contains("Invalid repository-relative"))
+        .expect("invalid path notice");
+    for path in [
+        "/tmp/x",
+        "../x",
+        "C:/x",
+        r"bad\nfile",
+        "https://example.org/a",
+    ] {
+        assert!(invalid.contains(path), "{invalid}");
+    }
     assert_eq!(
         run["tool"]["driver"]["rules"][0]["helpUri"],
         "https://github.com/advisories/GHSA-1234-5678-abcd"
