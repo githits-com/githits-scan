@@ -198,6 +198,10 @@ fn audit_sarif_ignores_do_not_create_alerts_or_hide_gaps() {
     report["summary"]["vulnerabilities"] = 1.into();
     let mut report = combined(report);
     report["bundled"] = bundled();
+    report["bundled"]["groups"][0]["inputs"]
+        .as_array_mut()
+        .expect("inputs")
+        .push(json!({"path":"app/package-lock.json","libc":["glibc"]}));
     let archive = root.path().join("ignored.json");
     let mock = server(&serde_json::to_vec(&report).expect("fixture"));
     let live = run(
@@ -215,6 +219,7 @@ fn audit_sarif_ignores_do_not_create_alerts_or_hide_gaps() {
     assert_eq!(sarif["results"], json!([]));
     let notes = sarif["invocations"][0]["toolExecutionNotifications"].to_string();
     assert!(notes.contains("Reviewed GHSA-demo") && notes.contains("Reviewed BUNDLE-1"));
+    assert_eq!(notes.matches("Reviewed BUNDLE-1").count(), 1);
     report["bundled"]["coverage"]["gaps"] = json!([{
         "coordinate":{"registry":"npm","name":"build-fixture","version":"2.0.0"},
         "retry_at":null,"check":"shipped_components","reason":"fixture_stop",

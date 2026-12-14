@@ -485,7 +485,11 @@ fn audit_sarif_components_keep_manifest_scope_and_replay() {
         PATH
     );
     let text = result["message"]["text"].as_str().expect("message");
+    assert!(text.starts_with("Component usage service"), "{text}");
+    assert!(text.lines().all(|line| line == line.trim()));
     for expected in [
+        "matches advisory",
+        "Verify project compatibility",
         "service",
         "github:github/codeql-action@v3",
         "init",

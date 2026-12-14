@@ -25,6 +25,20 @@ pub(super) fn notice(level: &str, text: &str) -> Value {
     json!({"level":level,"message":message(text)})
 }
 
+pub(super) fn component(label: &[u8], details: &[u8]) -> String {
+    let label = String::from_utf8_lossy(label);
+    let mut text = format!("Component usage {} matches advisory", label.trim());
+    for line in String::from_utf8_lossy(details).lines().map(str::trim) {
+        text.push(' ');
+        text.push_str(line);
+        if !line.ends_with(['.', '?', '!']) {
+            text.push('.');
+        }
+    }
+    text.push_str(" Verify project compatibility before upgrading.");
+    text
+}
+
 pub(super) fn package(f: &Finding, id: &str) -> String {
     let kind = if f.malicious {
         "reported as malicious"

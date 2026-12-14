@@ -78,12 +78,12 @@ fn component_result(
     let mut max_severity = None;
     for &(i, finding) in group {
         let (label, gaps) = &contexts[i];
-        let mut text = label.clone();
+        let mut text = Vec::new();
         render::write_finding(finding, true, &mut text)?;
         for key in [None, Some(id)] {
             text.extend(gaps.get(&key).into_iter().flatten());
         }
-        let message = String::from_utf8_lossy(&text).trim().to_owned();
+        let message = super::messages::component(label, &text);
         if finding.ignored {
             run.notes.push(notice("note", &message));
             continue;

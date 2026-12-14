@@ -188,8 +188,9 @@ fn archive_files(
         let g = &group.facts;
         let mut paths: BTreeSet<_> = g.inputs.iter().flatten().map(|i| i.path.as_str()).collect();
         paths.extend(manifest.filter(|_| components::bound(group, view)));
-        if group.attribution_unverified || paths.is_empty() {
-            unlocated_bundle(run, group);
+        let unlocated = group.attribution_unverified || paths.is_empty();
+        bundle_notes(run, group, unlocated);
+        if unlocated {
             continue;
         }
         for path in paths {
@@ -202,10 +203,14 @@ fn archive_files(
     Ok(())
 }
 
-fn unlocated_bundle(run: &mut Run<'_>, group: &BundledMatch) {
+fn bundle_notes(run: &mut Run<'_>, group: &BundledMatch, unlocated: bool) {
     for id in &group.facts.advisory_ids {
+        let ignore = group.ignored_advisories.iter().find(|i| i.id == *id);
+        if !unlocated && ignore.is_none() {
+            continue;
+        }
         let text = messages::bundled(group, id);
-        if let Some(ignore) = group.ignored_advisories.iter().find(|i| i.id == *id) {
+        if let Some(ignore) = ignore {
             run.notes.push(notice(
                 "note",
                 &format!("Ignored {text} Reason: {}", safe(&ignore.reason)),
@@ -228,20 +233,18 @@ fn archive_results(
 ) -> io::Result<()> {
     let mut matches = BTreeMap::<_, Vec<_>>::new();
     for group in groups {
-        for id in &group.facts.advisory_ids {
+        for id in group
+            .facts
+            .advisory_ids
+            .iter()
+            .filter(|id| !group.ignored_advisories.iter().any(|i| i.id == **id))
+        {
             matches.entry(id).or_default().push(*group);
         }
     }
     for (id, groups) in matches {
         let rows: BTreeSet<_> = groups.iter().map(|g| messages::bundled(g, id)).collect();
         let text = rows.into_iter().collect::<Vec<_>>().join("\n");
-        if let Some(ignore) = groups[0].ignored_advisories.iter().find(|i| i.id == *id) {
-            run.notes.push(notice(
-                "note",
-                &format!("Ignored {text} Reason: {}", safe(&ignore.reason)),
-            ));
-            continue;
-        }
         let alert = Alert {
             id,
             package,
