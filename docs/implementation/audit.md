@@ -210,10 +210,13 @@ matches also distinguish platform, archive path and digest, component and
 component version. Only verified lockfile bindings locate these results.
 Archive members and observation IDs are never treated as repository files.
 Paths are relative to the original scan root, which should be the checkout
-root. Scan validates and percent-encodes paths without opening files or guessing
-line numbers. A saved analysis cannot establish that a path still exists.
+root. Scan validates and percent-encodes paths without opening files. Line 1,
+column 1 anchors the alert to the file. The audit supplies no declaration line.
+A saved analysis cannot establish that a path still exists.
 
-Package rules pair the advisory with its exact coordinate so scores stay local to each affected release. Bundled rules use a separate advisory namespace. A stable
+Package rules pair the advisory with its exact coordinate so scores stay
+local to each affected release. Bundled rules use a separate advisory namespace.
+A stable
 `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
 because findings describe whole files. Changes to ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at

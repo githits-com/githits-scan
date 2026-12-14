@@ -74,6 +74,14 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
                 assert!(text.contains("Include the matching `composer.json`"));
             }
         }
+        let sarif = stdout(&online(&root, &report, &["--sarif", "-q"]));
+        assert!(
+            !sarif.contains("PHP platform requirements could not be verified"),
+            "{sarif}"
+        );
+        assert!(
+            !sarif.contains("the declared Composer platform does not satisfy the requirements")
+        );
         let output = online(&root, &report, &["--json", "-q"]);
         assert_eq!(output.status.code(), Some(exit));
         let result: Value = serde_json::from_slice(&output.stdout).expect("compact report");

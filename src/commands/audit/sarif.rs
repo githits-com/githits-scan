@@ -177,7 +177,10 @@ impl Run<'_> {
         let result = json!({
             "ruleId":rule_id,"ruleIndex":index,"level":alert.level,
             "message":message(text),
-            "locations":[{"physicalLocation":{"artifactLocation":{"uri":encode(file,true)}}}],
+            "locations":[{"physicalLocation":{
+                "artifactLocation":{"uri":encode(file,true)},
+                "region":{"startLine":1,"startColumn":1,"endLine":1,"endColumn":1}
+            }}],
             "partialFingerprints":{"primaryLocationLineHash":format!("{hash:016x}:1")},
             "properties":{"package":alert.package,"advisory":alert.id}
         });
@@ -203,13 +206,22 @@ impl Run<'_> {
 
 fn rule(rule_id: &str, alert: &Alert<'_>) -> Value {
     let id = alert.id;
-    let title = if alert.archive.is_empty() {
-        "Dependency advisory"
+    let (title, description, help) = if alert.archive.is_empty() {
+        (
+            "Dependency advisory",
+            "A dependency in the indicated file matches a security advisory.",
+            "Check the affected versions and any proposed changes against your project requirements. The location marks the beginning of the file.",
+        )
     } else {
-        "Conditional bundled component advisory"
+        (
+            "Conditional bundled component advisory",
+            "A component shipped inside a selected package archive matches a security advisory.",
+            "Compare the installed archive’s platform and digest with the reported archive. The location marks the beginning of the input file.",
+        )
     };
     let mut rule = json!({
-        "id":rule_id,"shortDescription":{"text":format!("{title} {}",safe(id))},
+        "id":rule_id,"shortDescription":message(&format!("{title} {}",safe(id))),
+        "fullDescription":{"text":description},"help":{"text":help},
         "properties":{"tags":["security"]}
     });
     if let Some(score) = alert.score {

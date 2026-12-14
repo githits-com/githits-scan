@@ -43,11 +43,13 @@ fn audit_sarif_live_and_replay_keep_qualified_guidance_and_bundle_scope() {
             result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
             "package-lock.json"
         );
-        assert!(
-            result["locations"][0]["physicalLocation"]
-                .get("region")
-                .is_none()
+        assert_eq!(
+            result["locations"][0]["physicalLocation"]["region"],
+            json!({"startLine":1,"startColumn":1,"endLine":1,"endColumn":1})
         );
+        for field in ["shortDescription", "fullDescription", "help"] {
+            assert!(rule[field]["text"].as_str().is_some_and(|s| !s.is_empty()));
+        }
         assert!(result["partialFingerprints"]["primaryLocationLineHash"].is_string());
     }
     let text = results[0]["message"]["text"].as_str().expect("text");

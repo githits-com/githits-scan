@@ -171,22 +171,24 @@ pub(super) fn guidance<'a>(
 pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
     let mut notes = Vec::new();
     let mut buffer = Vec::new();
-    for issue in &view.issues {
-        render::issue(issue, &mut buffer)?;
-        let level = if issue.attention == Attention::Actionable {
-            "warning"
-        } else {
-            "note"
-        };
-        notes.push(notice(level, String::from_utf8_lossy(&buffer).trim()));
-        buffer.clear();
-    }
-    if view
-        .issues
-        .iter()
-        .any(|i| i.attention == Attention::Actionable && !i.required_files.is_empty())
+    let visible = view.issues.iter().filter(|issue| issue.has_human_issue());
+    let mut required = false;
+    for issue in visible
+        .clone()
+        .filter(|i| i.attention == Attention::Actionable)
     {
+        render::issue(issue, &mut buffer)?;
+        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+        buffer.clear();
+        required |= !issue.required_files.is_empty();
+    }
+    if required {
         notes.push(notice("warning", render::REQUIRED_FILES_ACTION));
+    }
+    render::coverage_notes(visible.map(|i| (i, i.human_packages())), true, &mut buffer)?;
+    if !buffer.is_empty() {
+        notes.push(notice("note", String::from_utf8_lossy(&buffer).trim()));
+        buffer.clear();
     }
     for platform in &view.composer_platform {
         render::composer_platform::limits(platform, &mut buffer)?;
