@@ -25,6 +25,10 @@ Consumers should ignore unfamiliar additive fields. Human text is presentation.
 - `excluded_directory_patterns`: configured/invocation patterns ending in `/**`; matching subtrees are not inspected except to preserve explicit file inclusions. These are patterns, not measured omitted file counts.
 - `test_paths`: sorted, deduplicated selected package paths (non-excluded candidates when preparation is blocked) under fixture or
   test-looking directories, for selection review; annotations do not select uploads.
+- Optional `audit_only_manifests` has `files` with paths, sizes and inventory
+  status, plus `upload_path` when previewed successfully or `upload_error`
+  when the audit addition fails. The shared dependency `upload_paths` retains
+  its original scope.
 - `status` is present on evidence entries when configuration, invocation or default
   fixture exclusions require an evaluation: `included`, `excluded`, `unlisted` (see configuration).
 - Optional `config` names the configuration file; `drift` contains `unlisted`
@@ -72,6 +76,13 @@ These are policy results, not a replay input or a license inventory. See
 [license check](license-check.md) for evaluator semantics.
 
 ## Audit and saved explanations (schema 2)
+
+Optional `components` contains independent `summary` counts and per-usage
+`rows`. Rows retain the observed target/version, scoped findings and
+provenance, and `incomplete_checks`. A gap's `actionable` value indicates
+whether it contributes to exit 1. Ignored findings carry `ignored: true`
+and the local `ignore` reason. The same fields appear in the facts section
+of `--presentation-json`.
 
 `audit --json` optionally includes `composer_platform` with one entry per
 selected Composer lockfile and install view. Counts cover the selected view and
@@ -132,7 +143,7 @@ Focused output includes `audit_lifecycle` from versions 3 and 5 or
 `audit_deprecated` and `audit_deprecation_coverage` from version 4. Focused advisory
 algorithms remain source-local; native audit evidence and the whole-audit outcome
 are preserved. A saved analysis is a separate format with
-`format: githits-scan-analysis`, archive schema 2, and producer report version 3, 4 or 5. Raw version 4 and 5 results
+`format: githits-scan-analysis`, archive schema 2 or 3, and producer report version 3, 4 or 5. Raw version 4 and 5 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
 Version 3 recommendations carry `blockers`. Version 4 and 5 recommendations carry

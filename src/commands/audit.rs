@@ -110,6 +110,7 @@ pub fn run(
         saved::preflight(path)?;
     }
     let options = upload::Options {
+        scope: crate::discover::Scope::Audit,
         root: request.root,
         config: request.config,
         no_check: request.no_check,
@@ -120,17 +121,27 @@ pub fn run(
     let Some(prepared) = upload::prepare(&options, stderr, stderr_palette)? else {
         return Ok(Outcome::Findings);
     };
-    let report = api.audit(
-        prepared.upload,
-        prepared.minimum_release_age_days,
-        &mut |event| {
-            if super::progress::visible(event, request.format == Format::Text && !request.quiet) {
-                super::progress::write_audit(event, stderr)
-            } else {
-                Ok(())
-            }
-        },
-    )?;
+    let report = api
+        .audit(
+            prepared.upload,
+            prepared.minimum_release_age_days,
+            &mut |event| {
+                if super::progress::visible(event, request.format == Format::Text && !request.quiet)
+                {
+                    super::progress::write_audit(event, stderr)
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .map_err(|error| component_admission(error, prepared.component.as_ref()))?;
+    if prepared.component.is_some() && report.data.components.is_none() {
+        return Err(crate::api::ApiError::Protocol {
+            reason: "the service omitted the assessment for the submitted component manifest",
+            request_id: None,
+        }
+        .into());
+    }
     if let Some(path) = request.save_analysis {
         saved::save(path, &report, &prepared.manifests, &prepared.audit_policy)?;
     }
@@ -150,6 +161,33 @@ pub fn run(
     }
     super::saved_report(&request.output, request.quiet, stderr)?;
     Ok(outcome)
+}
+
+fn component_admission(
+    mut error: crate::api::ApiError,
+    component: Option<&upload::ComponentManifest>,
+) -> Error {
+    let Some(component) = component else {
+        return error.into();
+    };
+    let crate::api::ApiError::Problem { problem, .. } = &mut error else {
+        return error.into();
+    };
+    if problem.code == crate::api::Code::InvalidComponentManifest {
+        return Error::InvalidComponentManifest {
+            path: super::safe(&component.path),
+            wire_path: super::safe(&component.wire_path),
+            source: error,
+        };
+    }
+    for failure in problem
+        .files
+        .iter_mut()
+        .filter(|failure| failure.path == component.wire_path)
+    {
+        failure.path.clone_from(&component.path);
+    }
+    error.into()
 }
 
 fn project(

@@ -143,11 +143,20 @@ pub struct Inventory {
     pub ambiguous: Vec<AmbiguousLockfile>,
     /// Manifests that no lockfile covers.
     pub manifest_only: Vec<ManifestOnly>,
+    /// Standalone audit-only manifests, keyed by repository-relative path.
+    pub audit_manifests: BTreeMap<String, u64>,
     /// Cataloged Go checksum and workspace paths with their metadata sizes.
     pub go_supplements: BTreeMap<String, u64>,
 }
 
 impl Inventory {
+    pub(crate) fn standalone_manifests(&self) -> impl Iterator<Item = &str> {
+        self.manifest_only
+            .iter()
+            .map(|manifest| manifest.path.as_str())
+            .chain(self.audit_manifests.keys().map(String::as_str))
+    }
+
     /// Number of distinct ecosystems among the lockfiles.
     #[must_use]
     pub fn ecosystem_count(&self) -> usize {
@@ -257,12 +266,19 @@ struct Group {
 /// and stops at the first unreadable directory, unreadable cataloged file, or
 /// path that cannot be expressed as a relative UTF-8 string.
 pub fn scan(root: &Path) -> Result<Inventory, DiscoverError> {
-    scan_filtered(root, |_| true)
+    scan_filtered(root, Scope::Audit, |_| true)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Dependencies,
+    Audit,
 }
 
 /// Walk with a repository-relative directory predicate evaluated before descent.
 pub(crate) fn scan_filtered(
     root: &Path,
+    scope: Scope,
     include_directory: impl Fn(&Path) -> bool + Send + Sync + 'static,
 ) -> Result<Inventory, DiscoverError> {
     require_directory(root)?;
@@ -300,7 +316,12 @@ pub(crate) fn scan_filtered(
             .map_err(|_| DiscoverError::InvalidPath {
                 path: entry.path().to_path_buf(),
             })?;
-        if let Some(hint) = catalog::unsupported_hint(relative) {
+        let audit_input = scope == Scope::Audit && catalog::is_component_manifest(relative);
+        let audit_hint = (scope == Scope::Audit)
+            .then(|| catalog::component_manifest_hint(relative))
+            .flatten();
+        let hint = catalog::unsupported_hint(relative).or(audit_hint);
+        if let Some(hint) = hint {
             inventory.unsupported.push(UnsupportedFile {
                 // Diagnostic paths never select uploads, so native names can be displayed lossily.
                 path: relative
@@ -312,9 +333,10 @@ pub(crate) fn scan_filtered(
             });
             continue;
         }
-        let Some(classification) = catalog::classify(relative) else {
+        let classification = catalog::classify(relative);
+        if !audit_input && classification.is_none() {
             continue;
-        };
+        }
         let path = relative_string(relative)?;
         let bytes = std::fs::metadata(entry.path())
             .map_err(|source| DiscoverError::Metadata {
@@ -322,7 +344,11 @@ pub(crate) fn scan_filtered(
                 source,
             })?
             .len();
-        add_candidate(&mut groups, &mut inventory, path, bytes, classification)?;
+        if let Some(classification) = classification {
+            add_candidate(&mut groups, &mut inventory, path, bytes, classification)?;
+        } else {
+            inventory.audit_manifests.insert(path, bytes);
+        }
     }
     inventory.unsupported.sort_by(|a, b| a.path.cmp(&b.path));
     pair(&mut inventory, &groups);

@@ -9,6 +9,11 @@ use serde::Deserialize;
 pub(crate) mod bundled;
 #[expect(
     clippy::redundant_pub_crate,
+    reason = "crate-only consumed component evidence"
+)]
+pub(crate) mod components;
+#[expect(
+    clippy::redundant_pub_crate,
     reason = "crate-only consumed Composer advisory selection evidence"
 )]
 pub(crate) mod composer_advisory;

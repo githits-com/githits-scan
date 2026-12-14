@@ -19,6 +19,11 @@ alone does not establish resolution or audit coverage.
 
 ## Catalog
 
+The audit-only manifest `githits-components.yml` declares observed
+infrastructure components and CI usages. It has no package ecosystem or
+lockfile companion. Scan discovers it for audit and detect. The existing
+audit endpoint receives it with the multipart basename `component.yml`.
+
 Matching is exact and case-sensitive on the final path component, exactly like the service.
 
 Each lockfile is uploaded with the manifest that owns it: the file its tool writes the lockfile from, in the lockfile's project directory.

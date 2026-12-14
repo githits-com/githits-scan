@@ -8,6 +8,7 @@ use crate::coverage::Attention;
 use crate::style::Palette;
 
 mod bundled;
+mod components;
 mod composer_advisory;
 mod composer_platform;
 pub(super) mod lifecycle;
@@ -54,6 +55,9 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     header(view, out, palette)?;
+    if let Some(components) = &view.components {
+        components::write(components, details, out, palette)?;
+    }
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
     }
@@ -142,7 +146,8 @@ fn has_package_warnings(view: &View) -> bool {
 }
 
 fn has_details(view: &View) -> bool {
-    !view.manifests.is_empty()
+    view.components.is_some()
+        || !view.manifests.is_empty()
         || !view.vulnerabilities.is_empty()
         || view
             .bundled
@@ -201,7 +206,13 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
     if let Some(analysis) = &view.analysis {
         writeln!(out, "Saved analysis from {}", safe(&analysis.generated_at))?;
     }
+    let component_findings = || {
+        view.components
+            .iter()
+            .flat_map(super::view::components::Components::findings)
+    };
     let has_findings = view.vulnerabilities.iter().any(|finding| !finding.ignored)
+        || component_findings().any(|finding| !finding.ignored)
         || has_package_warnings(view)
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
@@ -211,6 +222,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         .as_ref()
         .is_some_and(|bundle| bundle.has_unignored_match);
     let has_ignored = view.vulnerabilities.iter().any(|finding| finding.ignored)
+        || component_findings().any(|finding| finding.ignored)
         || view.bundled.as_ref().is_some_and(|bundle| {
             bundle
                 .groups
@@ -229,7 +241,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         "No audit findings in available evidence"
     };
     writeln!(out, "{}", palette.bold(headline))?;
-    {
+    if view.summary.dependencies != 0 || view.components.is_none() {
         let s = &view.summary;
         let mut findings: Vec<_> = [
             (s.vulnerabilities, "vulnerability", "vulnerabilities"),
@@ -281,12 +293,14 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
     if view.summary.vulnerabilities == 0
         && (has_findings || view.actionable_incomplete || has_bundled_matches)
     {
-        let message = if view.bundled.is_some() {
+        let message = if view.bundled.is_some() || view.components.is_some() {
             "No confirmed package vulnerabilities were reported."
         } else {
             "No vulnerabilities were reported in the available evidence."
         };
-        writeln!(out, "{message}")?;
+        if view.summary.dependencies != 0 || view.components.is_none() {
+            writeln!(out, "{message}")?;
+        }
     }
     Ok(())
 }

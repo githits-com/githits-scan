@@ -11,7 +11,7 @@ use super::{
 use crate::api::{self, UploadFile, UploadSet};
 use crate::catalog::{self, WorkspaceFamily};
 use crate::config::{self, Evaluation, Status};
-use crate::discover::{self, CoveredManifest, Inventory, Lockfile, cargo, go, go_work, npm};
+use crate::discover::{self, CoveredManifest, Inventory, Lockfile, Scope, cargo, go, go_work, npm};
 use crate::style::Palette;
 
 const GO_MAIN_JSON: &str = r#"{"main_package":true}"#;
@@ -23,6 +23,7 @@ pub(super) struct Options<'a> {
     pub include_manifests: bool,
     pub exclude: &'a [String],
     pub progress: bool,
+    pub scope: Scope,
 }
 
 pub(super) struct Prepared {
@@ -31,6 +32,21 @@ pub(super) struct Prepared {
     pub manifests: Vec<String>,
     pub audit_policy: config::Audit,
     pub minimum_release_age_days: u16,
+    pub component: Option<ComponentManifest>,
+}
+
+pub(super) struct ComponentManifest {
+    pub path: String,
+    pub wire_path: String,
+}
+
+impl ComponentManifest {
+    fn new(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            wire_path: api::upload::component_filename(path),
+        }
+    }
 }
 
 pub(super) fn prepare(
@@ -43,25 +59,20 @@ pub(super) fn prepare(
         super::progress::message("scanning repository...", stderr).map_err(Error::Output)?;
     }
     let path = config_path(options.root, options.config);
-    let config = super::load_config(options.root, options.config)?;
+    let mut config = super::load_config(options.root, options.config)?;
+    if options.scope == Scope::Dependencies
+        && let Some(config) = &mut config
+    {
+        config
+            .manifests
+            .retain(|path| !catalog::is_component_manifest(Path::new(path)));
+    }
     let inventory = discover::scan_filtered(
         options.root,
+        options.scope,
         config::directory_filter(config.as_ref(), options.exclude)?,
     )?;
-    let mut unsupported: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for file in super::unsupported_files(&inventory, config.as_ref(), options.exclude)? {
-        unsupported.entry(file.hint).or_default().push(&file.path);
-    }
-    for (hint, files) in unsupported {
-        writeln!(
-            stderr,
-            "warning: {} {} not supported yet; {hint}; example: {}; run `githits-scan detect` to list paths",
-            plural(files.len(), "file"),
-            if files.len() == 1 { "is" } else { "are" },
-            super::safe(files[0])
-        )
-        .map_err(Error::Output)?;
-    }
+    warn_unsupported(&inventory, config.as_ref(), options.exclude, stderr)?;
     let evaluation = config::inventory_evaluation(
         config.as_ref(),
         options.exclude,
@@ -81,6 +92,7 @@ pub(super) fn prepare(
         writeln!(stderr, "{}", palette.warning(&warning)).map_err(Error::Output)?;
     }
     let mut plan = Plan::new(&inventory, evaluation.as_ref(), options.include_manifests);
+    plan.add_component(&inventory, evaluation.as_ref())?;
     if plan.files.is_empty() {
         let message = if inventory.lockfiles.is_empty() {
             let patterns = config::merge_exclude_patterns(
@@ -98,7 +110,7 @@ pub(super) fn prepare(
         writeln!(stderr, "{message}").map_err(Error::Output)?;
         return Ok(None);
     }
-    api::upload::check_plan(plan.entries())?;
+    plan.check()?;
     if options.progress {
         super::progress::message("preparing upload...", stderr).map_err(Error::Output)?;
     }
@@ -122,8 +134,12 @@ pub(super) fn prepare(
         )
         .map_err(Error::Output)?;
     }
+    let summary = plan.summary(palette, upload.len());
+    if let Some(component) = &plan.component {
+        plan.manifests.push(component.path.clone());
+    }
     Ok(Some(Prepared {
-        summary: plan.summary(palette, upload.len()),
+        summary,
         upload,
         manifests: plan.manifests,
         minimum_release_age_days: config
@@ -132,7 +148,31 @@ pub(super) fn prepare(
                 config.minimum_release_age_days
             }),
         audit_policy: config.map(|config| config.audit).unwrap_or_default(),
+        component: plan.component,
     }))
+}
+
+fn warn_unsupported(
+    inventory: &Inventory,
+    config: Option<&config::Config>,
+    exclude: &[String],
+    stderr: &mut dyn Write,
+) -> Result<(), Error> {
+    let mut unsupported: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for file in super::unsupported_files(inventory, config, exclude)? {
+        unsupported.entry(file.hint).or_default().push(&file.path);
+    }
+    for (hint, files) in unsupported {
+        writeln!(
+            stderr,
+            "warning: {} {} not supported yet; {hint}; example: {}; run `githits-scan detect` to list paths",
+            plural(files.len(), "file"),
+            if files.len() == 1 { "is" } else { "are" },
+            super::safe(files[0])
+        )
+        .map_err(Error::Output)?;
+    }
+    Ok(())
 }
 
 /// Select Git evidence using the normal inventory policy and workspace expansion.
@@ -147,7 +187,7 @@ pub(super) fn from_inventory(
     if plan.files.is_empty() {
         return Ok(None);
     }
-    api::upload::check_plan(plan.entries())?;
+    plan.check()?;
     let files = read_selected(&mut plan, inventory, evaluation.as_ref(), read)?;
     Ok(Some(UploadSet::try_new(files)?))
 }
@@ -160,14 +200,72 @@ pub(super) fn preview(
     include_manifests: bool,
     config: Option<&config::Config>,
     exclude: &[String],
-) -> Result<BTreeSet<String>, Error> {
+) -> Result<BTreeMap<String, u64>, Error> {
     let mut plan = Plan::new(inventory, evaluation, include_manifests);
     if plan.files.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(BTreeMap::new());
     }
-    api::upload::check_plan(plan.entries())?;
+    plan.check()?;
     let files = read_local(root, &mut plan, inventory, evaluation, config, exclude)?;
-    Ok(files.into_iter().map(|file| file.path).collect())
+    Ok(files
+        .into_iter()
+        .map(|file| (file.path, file.contents.len() as u64))
+        .collect())
+}
+
+pub(super) fn selected_component<'a>(
+    inventory: &'a Inventory,
+    evaluation: Option<&Evaluation>,
+    include_manifests: bool,
+) -> Result<Option<(&'a str, u64)>, Error> {
+    single_component(
+        inventory
+            .audit_manifests
+            .iter()
+            .filter_map(|(path, bytes)| {
+                (manifest_selection(evaluation.and_then(|e| e.status(path)), include_manifests)
+                    == Selection::Upload)
+                    .then_some((path.as_str(), *bytes))
+            }),
+    )
+}
+
+pub(super) fn single_component<'a>(
+    entries: impl Iterator<Item = (&'a str, u64)>,
+) -> Result<Option<(&'a str, u64)>, Error> {
+    let mut entries = entries.peekable();
+    let first = entries.next();
+    if entries.peek().is_none() {
+        return Ok(first);
+    }
+    let paths = first
+        .into_iter()
+        .chain(entries)
+        .map(|(path, _)| super::safe(path))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(Error::MultipleComponentManifests { paths })
+}
+
+/// Keep the dependency-only preview available if the audit addition fails.
+pub(super) fn preview_component(
+    root: &Path,
+    (path, bytes): (&str, u64),
+    native: &BTreeMap<String, u64>,
+) -> Result<(), Error> {
+    let wire = api::upload::component_filename(path);
+    let check = |bytes| {
+        api::upload::check_plan_paths(
+            native
+                .iter()
+                .map(|(p, b)| (p.as_str(), p.as_str(), *b))
+                .chain(std::iter::once((path, wire.as_str(), bytes))),
+        )
+    };
+    check(bytes)?;
+    let contents = discover::read_file(root, path, api::MAX_FILE_BYTES)?;
+    check(contents.len() as u64)?;
+    Ok(())
 }
 
 /// Read the planned files, keeping memory within the body limit even when a
@@ -187,7 +285,7 @@ fn read_local(
         plan.files.insert(path.clone(), GO_MAIN_JSON.len() as u64);
     }
     if !markers.is_empty() {
-        api::upload::check_plan(plan.entries())?;
+        plan.check()?;
     }
     read_selected(plan, inventory, evaluation, |path| {
         if markers.contains(path) {
@@ -261,14 +359,21 @@ fn read_selected(
         // Includes actual sizes already read and metadata for every newly selected member.
         // Failure here prevents another read or a network submission.
         check_expanded_plan(plan, initial_manifests)?;
-        files.insert(path.clone(), UploadFile { path, contents });
+        let wire_path = plan.wire_path(&path).to_owned();
+        files.insert(
+            path,
+            UploadFile {
+                path: wire_path,
+                contents,
+            },
+        );
     }
     plan.manifests.sort();
     Ok(files.into_values().collect())
 }
 
 fn check_expanded_plan(plan: &Plan, initial_manifests: usize) -> Result<(), Error> {
-    let Err(source) = api::upload::check_plan(plan.entries()) else {
+    let Err(source) = plan.check() else {
         return Ok(());
     };
     // Expansion only adds manifests; explicitly selected inputs retain the usual error.
@@ -389,6 +494,7 @@ struct Plan {
     manifests: Vec<String>,
     skipped_manifest_only: Vec<String>,
     include_manifests: bool,
+    component: Option<ComponentManifest>,
 }
 
 impl Plan {
@@ -453,13 +559,37 @@ impl Plan {
             manifests: manifests.into_keys().collect(),
             skipped_manifest_only,
             include_manifests,
+            component: None,
         }
     }
 
-    fn entries(&self) -> impl Iterator<Item = (&str, u64)> {
-        self.files
-            .iter()
-            .map(|(path, bytes)| (path.as_str(), *bytes))
+    fn wire_path<'a>(&'a self, path: &'a str) -> &'a str {
+        self.component
+            .as_ref()
+            .filter(|component| component.path == path)
+            .map_or(path, |component| component.wire_path.as_str())
+    }
+
+    fn add_component(
+        &mut self,
+        inventory: &Inventory,
+        evaluation: Option<&Evaluation>,
+    ) -> Result<(), Error> {
+        if let Some((path, bytes)) =
+            selected_component(inventory, evaluation, self.include_manifests)?
+        {
+            self.files.insert(path.to_owned(), bytes);
+            self.component = Some(ComponentManifest::new(path));
+        }
+        Ok(())
+    }
+
+    fn check(&self) -> Result<(), api::UploadError> {
+        api::upload::check_plan_paths(
+            self.files
+                .iter()
+                .map(|(path, bytes)| (path.as_str(), self.wire_path(path), *bytes)),
+        )
     }
 
     /// Why manifest-only projects were left out: the run is lockfile-only,
@@ -473,15 +603,20 @@ impl Plan {
     }
 
     fn file_counts(&self) -> String {
-        format!(
+        let mut counts = format!(
             "{} and {}",
             plural(self.lockfiles, "lockfile"),
             plural(self.manifests.len(), "manifest")
-        )
+        );
+        if self.component.is_some() {
+            counts.push_str(", plus 1 audit-only manifest");
+        }
+        counts
     }
 
     fn go_count_suffix(&self, total: usize) -> String {
-        let supplemental = total - self.lockfiles - self.manifests.len();
+        let supplemental =
+            total - self.lockfiles - self.manifests.len() - usize::from(self.component.is_some());
         if supplemental == 0 {
             return String::new();
         }
@@ -578,7 +713,7 @@ fn read_go_workspaces(
         if let Some(bytes) = go_supplement_size(inventory, evaluation, &sum) {
             plan.files.insert(sum, bytes);
         }
-        api::upload::check_plan(plan.entries())?;
+        plan.check()?;
         let path = path.clone();
         files.insert(path.clone(), UploadFile { path, contents });
     }
@@ -830,6 +965,7 @@ mod native_tests {
             exclude.push("crates/b/**".into());
         }
         let options = Options {
+            scope: Scope::Dependencies,
             root: repo.path(),
             config: None,
             no_check: false,
@@ -871,6 +1007,46 @@ mod native_tests {
         ] {
             assert_expansion_limit(count, bytes, message);
         }
+    }
+
+    #[test]
+    fn component_manifest_counts_against_workspace_expansion_limit() {
+        let paths = (0..api::MAX_FILES - 3)
+            .map(|index| (format!("z/{index}/bun.lock"), 0))
+            .chain([
+                ("Cargo.lock".into(), 0),
+                ("Cargo.toml".into(), 0),
+                ("member/Cargo.toml".into(), 0),
+            ])
+            .collect();
+        let mut inventory = discover::from_files(&paths).expect("workspace inventory");
+        inventory
+            .audit_manifests
+            .insert("githits-components.yml".into(), 0);
+        let contents = BTreeMap::from([("Cargo.toml", "[workspace]\nmembers=['member']\n")]);
+        let read = |path: &str| Ok(contents.get(path).copied().unwrap_or_default().to_owned());
+        let mut native = Plan::new(&inventory, None, true);
+        assert_eq!(
+            read_selected(&mut native, &inventory, None, read)
+                .expect("native fits")
+                .len(),
+            api::MAX_FILES
+        );
+        let mut audit = Plan::new(&inventory, None, true);
+        audit
+            .add_component(&inventory, None)
+            .expect("one component");
+        audit.check().expect("initial plan fits");
+        let mut paths_read = Vec::new();
+        let error = read_selected(&mut audit, &inventory, None, |path| {
+            paths_read.push(path.to_owned());
+            read(path)
+        })
+        .expect_err("component plus expanded member exceeds limit");
+        assert!(
+            matches!(error, Error::WorkspaceMemberLimit { files, .. } if files == api::MAX_FILES + 1)
+        );
+        assert_eq!(paths_read, ["Cargo.lock", "Cargo.toml"]);
     }
 
     fn assert_expansion_limit(count: usize, bytes: u64, message: &str) {

@@ -43,6 +43,12 @@ pub(crate) struct Data {
         skip_serializing_if = "Option::is_none"
     )]
     pub bundled: Option<super::bundled::Bundled>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub components: Option<super::components::Components>,
 }
 
 impl Data {

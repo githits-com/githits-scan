@@ -322,6 +322,7 @@ impl ApiError {
                 | Code::TermsAcceptanceRequired
                 | Code::FeatureFlagRequired
                 | Code::ValidationError
+                | Code::InvalidComponentManifest
                 | Code::MethodNotAllowed
                 | Code::InputTooLarge
                 | Code::UnsupportedMediaType

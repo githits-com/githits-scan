@@ -77,6 +77,9 @@ with their paths relative to the scan root. Package files can contain private
 package names, registry URLs, and other sensitive values; Scan does not redact
 file contents. Review the selection and the files before uploading.
 
+Audit also uploads a selected `githits-components.yml` in full. Review its
+targets and usage IDs before sharing it with the service or sharing the report.
+
 Requests carry `Authorization: Bearer …`, `User-Agent: githits-scan/<version>`,
 `X-GitHits-Client-Name: githits-scan`, and
 `X-GitHits-Client-Version: <version>`. Scan has no telemetry or analytics reporting.
@@ -228,6 +231,27 @@ archive digest, member files and source bindings. Scan exits 1 for an unignored 
 so you can check which archive you installed. These conditional matches stay separate
 from confirmed vulnerabilities and fix guidance.
 
+To check deployed software or CI actions alongside dependencies, add
+`githits-components.yml` anywhere in the scanned tree. For example:
+
+```yaml
+schema_version: 1
+components:
+  - id: service-runtime
+    target: 'npm:express@4.21.2'
+  - id: analysis-init
+    target: 'github:github/codeql-action@v3'
+    kind: github_action
+    path: init
+```
+
+Run `githits-scan detect` to preview the file, then `githits-scan audit` to
+check it. With `githits-scan.toml`, list its relative path in
+`[lockfiles].manifests` or run `detect --save`. Audit accepts one component
+manifest per job and can run with that file alone. Use exact deployed
+versions or repository refs to get the most complete result. Check the
+component findings and coverage notes before treating the audit as complete.
+
 Findings, retained lifecycle warnings and actionable incomplete checks exit 1.
 An outdated version or an actionable evidence gap can trigger exit 1 even when the
 report lists no vulnerabilities.
@@ -241,7 +265,8 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 `actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
 Audit and explanation JSON use Scan schema 2. `--from-analysis` accepts Scan
-format-2 archives with producer report 3, 4 or 5 and raw version 4 or 5 job results.
+format-2 and format-3 archives with producer report 3, 4 or 5 and raw version
+4 or 5 job results. Scan uses archive format 3 for observed component evidence.
 Use the recorded Scan writer for older archive formats. Unsupported service
 report versions fail with exit 3 before output, and a completed job is never
 resubmitted automatically.

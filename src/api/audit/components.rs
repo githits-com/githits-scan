@@ -1,0 +1,229 @@
+//! Published component observations and advisory evidence from audit results.
+
+use serde::{Deserialize, Serialize};
+
+use super::wire::{Additional, nullable, optional};
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Components {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    pub rows: Vec<Row>,
+    pub summary: Summary,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Row {
+    #[serde(flatten)]
+    pub observation: Observation,
+    pub findings: Vec<Finding>,
+    pub incomplete_checks: Vec<Gap>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Observation {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub assessed_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_feed_last_checked_at: Option<String>,
+    pub id: String,
+    #[serde(deserialize_with = "nullable")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_ref: Option<String>,
+    #[serde(deserialize_with = "nullable")]
+    pub path: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub repository_url: Option<String>,
+    pub target: String,
+    #[serde(deserialize_with = "nullable")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_commit_sha: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Finding {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    pub advisory_id: String,
+    pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_sha: Option<String>,
+    pub evidence: Vec<Evidence>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub fixed_in_versions: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub matched_ranges: Option<Vec<String>>,
+    pub related_advisory_ids: Vec<String>,
+    pub scope: String,
+    #[serde(deserialize_with = "nullable")]
+    pub severity_score: Option<f64>,
+    #[serde(deserialize_with = "nullable")]
+    pub severity_type: Option<String>,
+    #[serde(deserialize_with = "nullable")]
+    pub summary: Option<String>,
+    pub verified_remedies: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Gap {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub advisory_id: Option<String>,
+    pub check: String,
+    pub message: String,
+    pub next_step: String,
+    pub reason: String,
+    #[serde(deserialize_with = "nullable")]
+    pub retry_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Evidence {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    pub advisory_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub affected_entry_indices: Option<Vec<u64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessed_content_digest: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub assessment_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_sha: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub complete: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluated_at: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub fixed_commits: Option<Vec<String>>,
+    pub kind: String,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub matched_git_ranges: Option<Vec<[u64; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof_kind: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reasons: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub relationship: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_url: Option<String>,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_modified_ns: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_stale: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supporting_references: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct Summary {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    pub findings: u64,
+    pub gaps: u64,
+    pub observations: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn component_wire_contract() {
+        let input = json!({
+            "summary":{"observations":1,"findings":0,"gaps":1},
+            "rows":[{
+                "id":"runner","target":"github:example/project@v1","version":null,
+                "kind":"github_action","path":null,"findings":[],"future_key":12,
+                "incomplete_checks":[{
+                    "check":"future_check","reason":"future_reason","message":"Missing evidence.",
+                    "next_step":"","retry_at":null
+                }]
+            }]
+        });
+        let facts: Components = serde_json::from_value(input.clone()).expect("component evidence");
+        let mut output = serde_json::to_value(facts).expect("component evidence");
+        assert!(output["rows"][0].get("future_key").is_none());
+        assert_eq!(
+            output["rows"][0]["incomplete_checks"],
+            input["rows"][0]["incomplete_checks"]
+        );
+        assert_eq!(
+            output["rows"][0].get("version"),
+            Some(&serde_json::Value::Null)
+        );
+        output["rows"][0]
+            .as_object_mut()
+            .expect("usage")
+            .remove("version");
+        assert!(serde_json::from_value::<Components>(output).is_err());
+        let mut invalid = input;
+        invalid["rows"][0]["incomplete_checks"][0]["message"] = 1.into();
+        assert!(serde_json::from_value::<Components>(invalid).is_err());
+    }
+}

@@ -77,6 +77,24 @@ pub enum Error {
     /// The selected files exceed the service's upload limits.
     #[error(transparent)]
     Upload(#[from] UploadError),
+    /// An audit can submit only one component manifest.
+    #[error(
+        "multiple audit-only manifests selected: {paths}; narrow PATH or use --exclude GLOB to select one"
+    )]
+    MultipleComponentManifests {
+        /// Escaped repository-relative paths.
+        paths: String,
+    },
+    /// The service could not validate the submitted component inventory.
+    #[error("the service rejected {path} (submitted as {wire_path}): {source}")]
+    InvalidComponentManifest {
+        /// Escaped local path chosen by the scanner.
+        path: String,
+        /// Escaped filename that the API received.
+        wire_path: String,
+        /// Structured rejection from the API.
+        source: ApiError,
+    },
     /// Automatically selected workspace members exceeded the upload's file-count limit.
     #[error(
         "{files} files exceed the {}-file upload limit; automatic workspace member manifests: {automatic_manifests}\nuse --exclude to omit enough additional member manifests; for example {exclusions}; required evidence may remain incomplete",
@@ -222,6 +240,8 @@ impl Error {
             | Self::Config(_)
             | Self::Environment(_)
             | Self::Upload(_)
+            | Self::MultipleComponentManifests { .. }
+            | Self::InvalidComponentManifest { .. }
             | Self::WorkspaceMemberLimit { .. }
             | Self::MissingLicenseConfig { .. }
             | Self::NoLicensePolicy { .. }

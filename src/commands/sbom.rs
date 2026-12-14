@@ -100,6 +100,7 @@ pub fn generate(
         include_manifests: generation.include_manifests,
         exclude: generation.exclude,
         progress: generation.progress,
+        scope: crate::discover::Scope::Dependencies,
     };
     let Some(prepared) = super::upload::prepare(&options, stderr, palette)? else {
         return Ok(Generated::Findings);

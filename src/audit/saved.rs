@@ -14,17 +14,18 @@ use crate::api::audit::{
 
 const FORMAT: &str = "githits-scan-analysis";
 const SCHEMA_VERSION: u8 = 2;
+const COMPONENT_SCHEMA_VERSION: u8 = 3;
 
 #[derive(Debug, Error)]
 pub(crate) enum Error {
     #[error("analysis exceeds the {MAX_RESPONSE_BYTES}-byte limit")]
     TooLarge,
     #[error(
-        "not a valid saved audit analysis; use analysis format 2 or a saved audit report version 4 or 5"
+        "not a valid saved audit analysis; use analysis format 2 or 3, or a saved audit report version 4 or 5"
     )]
     Invalid,
     #[error(
-        "unsupported saved analysis version {version} (written by Scan {writer}); this Scan requires analysis format 2. Use the recorded writer for compatible offline replay"
+        "unsupported saved analysis version {version} (written by Scan {writer}); this Scan requires analysis format 2 or 3. Use the recorded writer for compatible offline replay"
     )]
     Version { version: u64, writer: String },
     #[error(
@@ -100,7 +101,11 @@ pub(crate) fn encode(
     let body = &report.data;
     let envelope = Envelope {
         format: FORMAT,
-        schema_version: SCHEMA_VERSION,
+        schema_version: if body.components.is_some() {
+            COMPONENT_SCHEMA_VERSION
+        } else {
+            SCHEMA_VERSION
+        },
         writer_version: env!("CARGO_PKG_VERSION"),
         producer_report: Producer {
             schema_version: report.schema_version,
@@ -148,7 +153,10 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
     if header.format.as_deref() != Some(FORMAT) {
         return Err(Error::Invalid);
     }
-    if header.schema_version != u64::from(SCHEMA_VERSION) {
+    let archive_version = u8::try_from(header.schema_version)
+        .ok()
+        .filter(|version| matches!(*version, SCHEMA_VERSION | COMPONENT_SCHEMA_VERSION));
+    let Some(archive_version) = archive_version else {
         let writer = header
             .writer_version
             .as_ref()
@@ -158,7 +166,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
             version: header.schema_version,
             writer: writer.escape_default().to_string(),
         });
-    }
+    };
     let input: Input = serde_json::from_slice(bytes).map_err(|_| Error::Invalid)?;
     input.audit_policy.validate().map_err(|_| Error::Invalid)?;
     let producer = serde_json::to_vec(&input.producer_report).map_err(|_| Error::Invalid)?;
@@ -169,11 +177,14 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
         }
         _ => Error::Invalid,
     })?;
+    if archive_version == COMPONENT_SCHEMA_VERSION && report.data.components.is_none() {
+        return Err(Error::Invalid);
+    }
     Ok(Analysis::new(
         report,
         input.selected_manifests,
         input.audit_policy,
-        Some(input.writer_version),
+        Some((archive_version, input.writer_version)),
     ))
 }
 
@@ -182,12 +193,12 @@ impl Analysis {
         report: Report,
         selected_manifests: BTreeSet<String>,
         audit_policy: crate::config::Audit,
-        writer_version: Option<String>,
+        archive: Option<(u8, String)>,
     ) -> Self {
         Self {
             provenance: Provenance {
-                archive_schema_version: writer_version.as_ref().map(|_| SCHEMA_VERSION),
-                writer_version,
+                archive_schema_version: archive.as_ref().map(|(version, _)| *version),
+                writer_version: archive.map(|(_, writer)| writer),
                 producer_schema_version: report.schema_version,
                 generated_at: report.data.generated_at.clone(),
             },

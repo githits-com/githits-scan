@@ -70,6 +70,16 @@ pub(crate) fn source_attention(reason: &str) -> Attention {
     }
 }
 
+/// Component checks outside the service's reported scope stay visible.
+pub(crate) fn component_attention(check: &str, reason: &str) -> Attention {
+    match (check, reason) {
+        ("repository_advisories", "github_advisories_unavailable")
+        | ("publisher_cve", "publisher_version_ranges_unavailable")
+        | ("artifact_applicability", "artifact_scope_unproved") => Attention::Informational,
+        _ => Attention::Actionable,
+    }
+}
+
 /// Routine Composer limits identify resolution checks outside the available evidence.
 pub(crate) fn composer_resolution_limit(reason: &str) -> bool {
     matches!(
