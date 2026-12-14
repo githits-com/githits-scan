@@ -575,3 +575,20 @@ fn audit_sbom_bundled_supplier_uses_assessed_release() {
         );
     }
 }
+
+#[test]
+fn audit_sbom_generated_upload_limit_names_input() {
+    let entry = format!(
+        "PackageName: demo\nExternalRef: PACKAGE-MANAGER purl pkg:npm/{}@1\n",
+        "a".repeat(150)
+    );
+    let input = format!("SPDXVersion: SPDX-2.3\n{}", entry.repeat(26_000));
+    assert!(input.len() < githits_scan::api::MAX_RESPONSE_BYTES);
+    let output = preflight(&input, &[]);
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(2), "{text}");
+    assert!(
+        text.contains("bom") && text.contains("smaller") && !text.contains("component.yml"),
+        "{text}"
+    );
+}

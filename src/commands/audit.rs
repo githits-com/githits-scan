@@ -117,7 +117,13 @@ pub fn run(
     let (submission, manifests, policy, component) = if let Some(path) = request.sbom {
         inventory = prepare_inventory(path, request)?;
         (
-            Submission::inventory(&inventory.entries)?,
+            Submission::inventory(&inventory.entries).map_err(|error| match error {
+                crate::api::UploadError::FileTooLarge { .. } => Error::InvalidInventory {
+                    path: path.to_owned(),
+                    reason: "the package inventory exceeds the 5 MiB upload limit. Split the SBOM into smaller documents and audit each separately",
+                },
+                other => Error::Upload(other),
+            })?,
             Vec::new(),
             crate::config::Audit::default(),
             None,
