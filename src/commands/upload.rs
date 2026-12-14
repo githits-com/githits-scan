@@ -603,6 +603,12 @@ impl Plan {
     }
 
     fn file_counts(&self) -> String {
+        if self.lockfiles == 0
+            && self.manifests.is_empty()
+            && let Some(component) = &self.component
+        {
+            return format!("audit-only manifest {}", super::safe(&component.path));
+        }
         let mut counts = format!(
             "{} and {}",
             plural(self.lockfiles, "lockfile"),

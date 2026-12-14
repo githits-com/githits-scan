@@ -118,11 +118,6 @@ fn components(
     if facts.rows.is_empty()
         || facts.summary.observations != facts.rows.len() as u64
         || (facts.summary.findings, facts.summary.gaps) != (counts.0 as u64, counts.1 as u64)
-        || facts
-            .rows
-            .iter()
-            .flat_map(|row| &row.findings)
-            .any(|finding| finding.evidence.is_empty())
     {
         warnings.insert(
             "component findings or incomplete checks do not account for the reported usages",

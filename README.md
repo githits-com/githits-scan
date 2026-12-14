@@ -232,7 +232,8 @@ so you can check which archive you installed. These conditional matches stay sep
 from confirmed vulnerabilities and fix guidance.
 
 To check deployed software or CI actions alongside dependencies, add
-`githits-components.yml` anywhere in the scanned tree. For example:
+`githits-components.yml` at the scan root or in a scanned subdirectory.
+Discovery skips hidden directories such as `.github/`. For example:
 
 ```yaml
 schema_version: 1

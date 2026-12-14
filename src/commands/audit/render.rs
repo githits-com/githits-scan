@@ -241,66 +241,72 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         "No audit findings in available evidence"
     };
     writeln!(out, "{}", palette.bold(headline))?;
-    if view.summary.dependencies != 0 || view.components.is_none() {
-        let s = &view.summary;
-        let mut findings: Vec<_> = [
-            (s.vulnerabilities, "vulnerability", "vulnerabilities"),
-            (
-                s.lifecycle.unwrap_or_default() + s.retained_lifecycle_warnings.unwrap_or_default(),
-                "package warning",
-                "package warnings",
-            ),
-            (
-                s.deprecated.unwrap_or(0),
-                "deprecated release",
-                "deprecated releases",
-            ),
-            (s.outdated, "outdated version", "outdated versions"),
-            (s.duplicates, "duplicate package", "duplicate packages"),
-        ]
-        .into_iter()
-        .filter(|(count, _, _)| *count != 0)
-        .map(|(count, one, many)| format!("{count} {}", noun(count, one, many)))
-        .collect();
-        if let Some(count) = s.manifest_lock_mismatches.filter(|count| *count != 0) {
-            findings.push(format!(
-                "{count} manifest/lock {}",
-                if count == 1 {
-                    "disagreement"
-                } else {
-                    "disagreements"
-                }
-            ));
-        }
-        write!(
-            out,
-            "{} {}",
-            s.dependencies,
-            noun(s.dependencies, "dependency", "dependencies")
-        )?;
-        if !findings.is_empty() {
-            write!(out, "; {}", findings.join(", "))?;
-        }
-        writeln!(out)?;
-        if let Some(ignored) = s.ignored_vulnerabilities {
-            writeln!(
-                out,
-                "{ignored} ignored {} (included in the total)",
-                noun(ignored, "vulnerability", "vulnerabilities")
-            )?;
-        }
+    let show_dependencies = view.summary.dependencies != 0 || view.components.is_none();
+    if show_dependencies {
+        dependency_summary(&view.summary, out)?;
     }
-    if view.summary.vulnerabilities == 0
+    if show_dependencies
+        && view.summary.vulnerabilities == 0
         && (has_findings || view.actionable_incomplete || has_bundled_matches)
     {
-        let message = if view.bundled.is_some() || view.components.is_some() {
+        let message = if view.components.is_some() {
+            "No dependency vulnerabilities were reported."
+        } else if view.bundled.is_some() {
             "No confirmed package vulnerabilities were reported."
         } else {
             "No vulnerabilities were reported in the available evidence."
         };
-        if view.summary.dependencies != 0 || view.components.is_none() {
-            writeln!(out, "{message}")?;
-        }
+        writeln!(out, "{message}")?;
+    }
+    Ok(())
+}
+
+fn dependency_summary(s: &super::view::Summary, out: &mut dyn Write) -> io::Result<()> {
+    let mut findings: Vec<_> = [
+        (s.vulnerabilities, "vulnerability", "vulnerabilities"),
+        (
+            s.lifecycle.unwrap_or_default() + s.retained_lifecycle_warnings.unwrap_or_default(),
+            "package warning",
+            "package warnings",
+        ),
+        (
+            s.deprecated.unwrap_or(0),
+            "deprecated release",
+            "deprecated releases",
+        ),
+        (s.outdated, "outdated version", "outdated versions"),
+        (s.duplicates, "duplicate package", "duplicate packages"),
+    ]
+    .into_iter()
+    .filter(|(count, _, _)| *count != 0)
+    .map(|(count, one, many)| format!("{count} {}", noun(count, one, many)))
+    .collect();
+    if let Some(count) = s.manifest_lock_mismatches.filter(|count| *count != 0) {
+        findings.push(format!(
+            "{count} manifest/lock {}",
+            if count == 1 {
+                "disagreement"
+            } else {
+                "disagreements"
+            }
+        ));
+    }
+    write!(
+        out,
+        "{} {}",
+        s.dependencies,
+        noun(s.dependencies, "dependency", "dependencies")
+    )?;
+    if !findings.is_empty() {
+        write!(out, "; {}", findings.join(", "))?;
+    }
+    writeln!(out)?;
+    if let Some(ignored) = s.ignored_vulnerabilities {
+        writeln!(
+            out,
+            "{ignored} ignored {} (included in the total)",
+            noun(ignored, "vulnerability", "vulnerabilities")
+        )?;
     }
     Ok(())
 }

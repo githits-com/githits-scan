@@ -113,6 +113,18 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
     let post = String::from_utf8_lossy(&requests[0]);
     assert!(post.contains("filename=\"package-lock.json\""));
     assert!(post.contains("filename=\"infra/component.yml\""));
+    report["components"]["rows"][0]["findings"][0]["evidence"] = json!([]);
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let rendered = run(
+        r.path(),
+        Some(&mock.origin()),
+        &["--lockfiles-only", "--quiet"],
+    );
+    assert_eq!(rendered.status.code(), Some(1));
+    let text = stdout(&rendered);
+    assert!(text.contains("No dependency vulnerabilities were reported."));
+    assert!(text.contains("GHSA-example"));
+    assert!(!text.contains("do not account for the reported usages"));
 }
 
 #[test]
@@ -168,6 +180,60 @@ fn component_detection_reports_duplicates_without_saving_or_erasing_native_previ
         after_exclusion["audit_only_manifests"]["upload_path"],
         "githits-components.yml"
     );
+}
+
+#[test]
+fn component_detection_keeps_the_selection_when_dependency_preview_fails() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    fs::write(r.path().join("package-lock.json"), [0xff]).expect("non-UTF-8 lockfile");
+    let report = json_output(&detect(r.path(), &["--json"]), 2);
+    let audit = &report["audit_only_manifests"];
+    assert_eq!(audit["selected_path"], PATH);
+    assert!(audit.get("upload_path").is_none());
+    assert_eq!(audit["upload_error"], "dependency upload preview failed");
+    let text = stdout(&detect(r.path(), &["--no-color"]));
+    assert!(text.contains(&format!("{PATH} (selected for audit)")));
+    assert!(text.contains("Audit upload preview unavailable"));
+}
+
+#[test]
+fn component_audit_rejects_duplicate_manifests_before_contacting_the_api() {
+    let r = repository(&[(PATH, MANIFEST), ("githits-components.yml", MANIFEST)]);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    listener.set_nonblocking(true).expect("nonblocking");
+    let origin = format!("http://{}", listener.local_addr().expect("address"));
+    let output = run(r.path(), Some(&origin), &["--json"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(
+        text.contains(&format!("githits-components.yml, {PATH}")),
+        "{text}"
+    );
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    assert_eq!(
+        listener.accept().expect_err("no HTTP request").kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn component_audit_lockfiles_only_skips_unlisted_components() {
+    let r = repository(&[(PATH, MANIFEST), ("package-lock.json", "{}")]);
+    let mock = server(&serde_json::to_vec(&clean()).expect("result"));
+    let result = json_output(
+        &run(
+            r.path(),
+            Some(&mock.origin()),
+            &["--lockfiles-only", "--json"],
+        ),
+        0,
+    );
+    assert!(result.get("components").is_none());
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    let post = String::from_utf8_lossy(&requests[0]);
+    assert!(post.contains("filename=\"package-lock.json\""));
+    assert!(!post.contains("component.yml"));
 }
 
 #[test]

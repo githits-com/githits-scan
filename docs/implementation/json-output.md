@@ -26,9 +26,10 @@ Consumers should ignore unfamiliar additive fields. Human text is presentation.
 - `test_paths`: sorted, deduplicated selected package paths (non-excluded candidates when preparation is blocked) under fixture or
   test-looking directories, for selection review; annotations do not select uploads.
 - Optional `audit_only_manifests` has `files` with paths, sizes and inventory
-  status, plus `upload_path` when previewed successfully or `upload_error`
-  when the audit addition fails. The shared dependency `upload_paths` retains
-  its original scope.
+  status. `upload_path` names the successfully prepared component file.
+  `upload_error` explains a failed audit preview, and `selected_path` names
+  the component file if selection succeeded before the failure. The shared
+  dependency `upload_paths` retains its original scope.
 - `status` is present on evidence entries when configuration, invocation or default
   fixture exclusions require an evaluation: `included`, `excluded`, `unlisted` (see configuration).
 - Optional `config` names the configuration file; `drift` contains `unlisted`

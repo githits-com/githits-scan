@@ -111,20 +111,18 @@ pub fn run(
         config.as_ref(),
         request.exclude,
     );
-    let audit_preview = super::upload::selected_component(
+    let (audit_path, audit_error) = match super::upload::selected_component(
         &inventory,
         evaluation.as_ref(),
         request.include_manifests,
-    )
-    .and_then(|component| match (component, &preview) {
-        (Some(component), Ok(native)) => {
-            super::upload::preview_component(request.root, component, native)?;
-            Ok(Some(component.0))
+    ) {
+        Ok(Some(component)) => {
+            let error = preview.as_ref().ok().and_then(|native| {
+                super::upload::preview_component(request.root, component, native).err()
+            });
+            (Some(component.0), error)
         }
-        _ => Ok(None),
-    });
-    let (audit_path, audit_error) = match audit_preview {
-        Ok(path) => (path, None),
+        Ok(None) => (None, None),
         Err(error) => (None, Some(error)),
     };
     let (upload_paths, upload_error) = match preview {
@@ -248,6 +246,13 @@ struct View<'a> {
 }
 
 impl View<'_> {
+    fn audit_preview_error(&self) -> Option<String> {
+        self.audit_error.map(ToString::to_string).or_else(|| {
+            (self.audit_path.is_some() && self.upload_error.is_some())
+                .then(|| "dependency upload preview failed".to_owned())
+        })
+    }
+
     /// Findings when a scan would upload nothing, judged by the same selection
     /// `sbom generate` makes, or on drift under [`DriftPolicy::Fail`].
     fn outcome(&self) -> Outcome {
@@ -336,6 +341,8 @@ struct AuditOnly<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     upload_path: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    selected_path: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     upload_error: Option<String>,
 }
 
@@ -419,6 +426,7 @@ struct SavedEntry<'a> {
 }
 
 fn write_json(view: &View<'_>, out: &mut dyn Write) -> Result<(), Error> {
+    let audit_error = view.audit_preview_error();
     let inventory = view.inventory;
     let status = |path: &str| view.status(path).map(Status::id);
     let report = Report {
@@ -434,8 +442,9 @@ fn write_json(view: &View<'_>, out: &mut dyn Write) -> Result<(), Error> {
                     status: status(path),
                 })
                 .collect(),
-            upload_path: view.audit_path,
-            upload_error: view.audit_error.map(ToString::to_string),
+            upload_path: view.audit_path.filter(|_| audit_error.is_none()),
+            selected_path: view.audit_path.filter(|_| audit_error.is_some()),
+            upload_error: audit_error,
         }),
         excluded_directory_patterns: &view.directory_exclusions,
         schema_version: SCHEMA_VERSION,
@@ -742,11 +751,11 @@ fn write_audit_manifests(view: &View<'_>, out: &mut dyn Write) -> std::io::Resul
         };
         writeln!(out, "  {} ({state})", super::safe(path))?;
     }
-    if let Some(error) = view.audit_error {
+    if let Some(error) = view.audit_preview_error() {
         writeln!(
             out,
             "Audit upload preview unavailable: {}",
-            super::diagnostic(&error.to_string())
+            super::diagnostic(&error)
         )?;
     }
     Ok(())
