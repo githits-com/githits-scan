@@ -76,6 +76,9 @@ pub(super) fn bundled(group: &BundledMatch, id: &str) -> String {
         safe(&g.component_version)
     );
     let _ = write!(text, " Archive digest: {}.", safe(&g.artifact_digest));
+    if !g.member_paths.is_empty() {
+        let _ = write!(text, " Archive members: {}.", list(&g.member_paths));
+    }
     if let Some(ids) = &g.component_observation_ids {
         let _ = write!(text, " Component usages: {}.", list(ids));
     }
@@ -191,6 +194,11 @@ pub(super) fn guidance<'a>(view: &'a View, notes: &mut Vec<Value>) -> Guidance<'
 pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
     let mut notes = Vec::new();
     let mut buffer = Vec::new();
+    render::native::mismatches(view, &mut buffer, Palette::PLAIN)?;
+    if !buffer.is_empty() {
+        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+        buffer.clear();
+    }
     let visible = view.issues.iter().filter(|issue| issue.has_human_issue());
     let mut required = false;
     for issue in visible
@@ -236,6 +244,9 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
     }
     if let State::Present(data) = &view.remediation {
         buffer.clear();
+        for choice in presentation::remediation::go_choices(data.recommendations.iter()) {
+            notes.push(notice("note", &choice));
+        }
         render::remediation::decisions(data, &mut buffer)?;
         render::remediation::shared_limits(data, &mut buffer)?;
         if !buffer.is_empty() {

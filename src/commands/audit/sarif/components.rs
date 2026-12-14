@@ -1,6 +1,6 @@
 //! An observation path names content in the upstream project. The authored
 //! component manifest is the repository evidence for the declared usage.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
@@ -8,7 +8,7 @@ use super::super::{
     render::components as render,
     view::{
         BundledMatch, View,
-        components::{Components, Row},
+        components::{Components, Finding, Row},
     },
 };
 use super::{Alert, Run, Source, notice};
@@ -34,13 +34,99 @@ pub(super) fn bound(group: &BundledMatch, view: &View) -> bool {
 }
 
 pub(super) fn write(run: &mut Run<'_>, data: &Components, file: Option<&str>) -> io::Result<()> {
+    let mut usages = BTreeMap::<_, Vec<_>>::new();
     for row in &data.rows {
-        usage(run, row, file)?;
+        usages
+            .entry(row.observation.id.as_str())
+            .or_default()
+            .push(row);
+    }
+    for (id, rows) in usages {
+        usage(run, id, &rows, file)?;
     }
     Ok(())
 }
 
-fn usage(run: &mut Run<'_>, row: &Row, file: Option<&str>) -> io::Result<()> {
+fn usage(run: &mut Run<'_>, usage: &str, rows: &[&Row], file: Option<&str>) -> io::Result<()> {
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    let mut contexts = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        contexts.push(context(run, row)?);
+        for finding in &row.findings {
+            let facts = &finding.facts;
+            groups
+                .entry((facts.advisory_id.as_str(), facts.scope.as_str()))
+                .or_default()
+                .push((i, finding));
+        }
+    }
+    for (key, group) in groups {
+        component_result(run, usage, file, key, &group, &contexts)?;
+    }
+    Ok(())
+}
+
+fn component_result(
+    run: &mut Run<'_>,
+    usage: &str,
+    file: Option<&str>,
+    (id, scope): (&str, &str),
+    group: &[(usize, &Finding)],
+    contexts: &[Context<'_>],
+) -> io::Result<()> {
+    let mut messages = BTreeSet::new();
+    let mut max_severity = None;
+    for &(i, finding) in group {
+        let (label, gaps) = &contexts[i];
+        let mut text = label.clone();
+        render::write_finding(finding, true, &mut text)?;
+        for key in [None, Some(id)] {
+            text.extend(gaps.get(&key).into_iter().flatten());
+        }
+        let message = String::from_utf8_lossy(&text).trim().to_owned();
+        if finding.ignored {
+            run.notes.push(notice("note", &message));
+            continue;
+        }
+        max_severity = max_severity
+            .into_iter()
+            .chain(
+                finding
+                    .facts
+                    .severity_score
+                    .filter(|s| *s > 0.0 && *s <= 10.0),
+            )
+            .max_by(f64::total_cmp);
+        messages.insert(message);
+    }
+    if messages.is_empty() {
+        return Ok(());
+    }
+    let text = messages.into_iter().collect::<Vec<_>>().join("\n");
+    let Some(file) = file else {
+        run.notes.push(notice(
+            "warning",
+            &format!("No unique component manifest was recorded. {text}"),
+        ));
+        return Ok(());
+    };
+    let alert = Alert {
+        id,
+        package: usage,
+        source: Source::Component { usage, scope },
+        score: max_severity,
+        level: if max_severity.is_some_and(|s| s >= 7.0) {
+            "error"
+        } else {
+            "warning"
+        },
+    };
+    run.result(&alert, file, &text)
+}
+
+type Context<'a> = (Vec<u8>, BTreeMap<Option<&'a str>, Vec<u8>>);
+
+fn context<'a>(run: &mut Run<'_>, row: &'a Row) -> io::Result<Context<'a>> {
     let mut label = Vec::new();
     render::usage_label(row, &mut label)?;
     let mut gaps = BTreeMap::<_, Vec<u8>>::new();
@@ -62,44 +148,5 @@ fn usage(run: &mut Run<'_>, row: &Row, file: Option<&str>) -> io::Result<()> {
         run.notes.push(notice(level, text.trim()));
         gaps.entry(id).or_default().extend(detail);
     }
-    for finding in &row.findings {
-        let facts = &finding.facts;
-        let mut text = label.clone();
-        render::write_finding(finding, true, &mut text)?;
-        for key in [None, Some(facts.advisory_id.as_str())] {
-            text.extend(gaps.get(&key).into_iter().flatten());
-        }
-        let message = String::from_utf8_lossy(&text);
-        if finding.ignored {
-            run.notes.push(notice("note", message.trim()));
-            continue;
-        }
-        let Some(file) = file else {
-            run.notes.push(notice(
-                "warning",
-                &format!(
-                    "No unique component manifest was recorded. {}",
-                    message.trim()
-                ),
-            ));
-            continue;
-        };
-        let score = facts.severity_score.filter(|s| *s > 0.0 && *s <= 10.0);
-        let alert = Alert {
-            id: &facts.advisory_id,
-            package: &row.observation.target,
-            source: Source::Component {
-                usage: &row.observation.id,
-                scope: &facts.scope,
-            },
-            score,
-            level: if score.is_some_and(|s| s >= 7.0) {
-                "error"
-            } else {
-                "warning"
-            },
-        };
-        run.result(&alert, file, message.trim())?;
-    }
-    Ok(())
+    Ok((label, gaps))
 }

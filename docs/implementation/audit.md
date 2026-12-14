@@ -228,7 +228,10 @@ Package rules pair the advisory with the registry and package name. GitHub
 assigns severity to the rule, so Scan uses the highest valid score across
 its affected files and versions. Each file retains its own alert level and
 each version retains its reported severity in the message. Bundled rules use
-a separate advisory namespace. A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
+a separate advisory namespace. Each supplying release and archive retains
+its own alert with all matching member paths and match bases. Component
+alerts group evidence by usage, advisory and scope.
+A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
 because findings describe whole files. Changes to ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at
 least 7 through 10 use `error`. Other results use `warning`. Only reported
@@ -240,7 +243,8 @@ project compatibility guarantee. A shared compact plan accompanies only
 explicitly addressed findings, restricted to the change paths when supplied.
 Ignored findings and reasons, unusable bindings, unlocated matches
 and coverage gaps appear in `invocations[].toolExecutionNotifications`.
-These notices also retain upgrade decisions and search limits that apply
+These notices also retain manifest disagreements, competing Go fixes,
+upgrade decisions and search limits that apply
 beyond a single alert, including plans with no matching active location.
 GitHub may omit these notices from its alert view. Inspect the document and
 `run.properties` for completeness and the full audit summary. Execution

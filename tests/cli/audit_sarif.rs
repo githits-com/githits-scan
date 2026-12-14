@@ -382,3 +382,30 @@ fn audit_sarif_retains_cross_file_and_ignored_guidance() {
         );
     }
 }
+
+#[test]
+fn audit_sarif_distinguishes_suppliers_and_keeps_archive_evidence() {
+    let mut report = combined(clean());
+    let mut bundle = bundled();
+    let mut first = bundle["groups"][0].clone();
+    first["advisory_ids"] = json!(["BUNDLE-1"]);
+    first["advisory_count"] = 1.into();
+    let mut different = first.clone();
+    different["coordinate"]["version"] = "2.0.1".into();
+    let mut extra = first.clone();
+    extra["member_paths"] = json!(["package/bin/other"]);
+    extra["match_basis"] = "another_basis".into();
+    bundle["groups"] = json!([first, extra, different]);
+    report["bundled"] = bundle;
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let doc = document(&run(repo().path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let results = doc["runs"][0]["results"].as_array().expect("alerts");
+    assert_eq!(results.len(), 2);
+    assert!(results[0].to_string().contains("package/bin/build"));
+    assert!(results[0].to_string().contains("package/bin/other"));
+    assert_eq!(
+        results[0]["properties"]["matches"][1]["basis"],
+        "another_basis"
+    );
+    assert!(results[1].to_string().contains("build-fixture@2.0.1"));
+}

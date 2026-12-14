@@ -412,6 +412,14 @@ fn audit_binary_preflight_empty_drift_and_missing_token_stop_before_network() {
     let output = run(r.path(), Some("http://127.0.0.1:1"), &[]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("inventory drift"));
+    let sarif = r.path().join("fresh.sarif");
+    let skipped = run(
+        r.path(),
+        Some("http://127.0.0.1:1"),
+        &["--sarif", "-o", sarif.to_str().expect("path")],
+    );
+    assert_eq!(skipped.status.code(), Some(1));
+    assert!(!sarif.exists());
     let output = run(r.path(), None, &[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty(), "{:?}", output.stdout);

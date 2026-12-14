@@ -6,7 +6,11 @@ use crate::api::audit::report::{ManifestLockMismatch, NativeConditions};
 use crate::commands::audit::view::{MissingRequest, View};
 use crate::style::Palette;
 
-pub(super) fn mismatches(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
+pub(in crate::commands::audit) fn mismatches(
+    view: &View,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
     if view.manifest_lock_mismatches.is_empty() {
         return Ok(());
     }

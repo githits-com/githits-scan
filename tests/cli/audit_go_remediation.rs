@@ -376,6 +376,15 @@ fn audit_go_remediation_v4_replays_exact_scoped_stop_and_competing_fixes() {
             .contains("Choose either golang.org/x/net v0.62.0 or v0.63.0")
     );
 
+    let mut split = report.clone();
+    split["remediation"]["recommendations"][0]["addressed_finding_refs"] = json!([]);
+    let split_doc: Value =
+        serde_json::from_slice(&replay(&split, &["--sarif"]).stdout).expect("SARIF");
+    assert!(
+        split_doc["runs"][0]["invocations"]
+            .to_string()
+            .contains("Choose either golang.org/x/net")
+    );
     for text in human_reports(&report) {
         let first = text.find("v0.35.0 -> v0.62.0").expect("compatible action");
         let second = text.find("v0.35.0 -> v0.63.0").expect("combined action");

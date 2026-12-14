@@ -228,7 +228,9 @@ archive offline. When replaying, omit the repository path, `--config`,
 
 For [GitHub code scanning](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support),
 run the audit from the checkout root so alert paths match the repository.
-Upload the freshly generated `audit.sarif` even when Scan exits 1 with findings.
+Use a new output path for each run. Upload the report only if Scan exits 0 or 1
+and creates the file. Inventory drift or an empty selection can return 1 before
+writing anything, leaving a previous report untouched.
 Keep the audit exit code as your gate. Maintenance findings and coverage gaps
 can trigger exit 1 with no vulnerability alerts. Check the [SARIF run notices](docs/implementation/audit.md#sarif-for-github-code-scanning)
 for ignored advisories, missing file evidence and incomplete checks.

@@ -530,3 +530,28 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
     let notes = run["invocations"][0]["toolExecutionNotifications"].to_string();
     assert!(notes.contains("GHSA-other") && notes.contains("Verify the deployed version"));
 }
+
+#[test]
+fn audit_sarif_repeated_component_findings_keep_each_remedy() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    with_finding(&mut report);
+    let mut other = report["components"]["rows"][0]["findings"][0].clone();
+    other["verified_remedies"] = json!(["1.2.6"]);
+    other["severity_score"] = 9.8.into();
+    report["components"]["rows"][0]["findings"]
+        .as_array_mut()
+        .expect("rows")
+        .push(other);
+    report["components"]["summary"]["findings"] = 2.into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let sarif = json_output(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let run = &sarif["runs"][0];
+    assert_eq!(run["results"].as_array().expect("alerts").len(), 1);
+    assert!(run["results"][0].to_string().contains("1.2.5"));
+    assert!(run["results"][0].to_string().contains("1.2.6"));
+    assert_eq!(
+        run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+        "9.8"
+    );
+}
