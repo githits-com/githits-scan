@@ -113,6 +113,7 @@ make its format supported. Owning manifests are included when present.
 | Python (Pipenv) | `Pipfile.lock` | No paired manifest |
 | Swift | `Package.resolved` | `Package.swift` |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | `build.gradle` or `build.gradle.kts` only as manifest-only or explicitly configured evidence |
+| Maven | None | `pom.xml`, including supplied parents, modules and imported BOMs |
 | .NET / NuGet | `packages.lock.json` | The only `.csproj` in its directory; several make the lockfile ambiguous |
 | Dart / Flutter | `pubspec.lock` | `pubspec.yaml` |
 | PHP / Composer | `composer.lock` | `composer.json` |
@@ -131,6 +132,12 @@ build. Resolution and audit coverage vary by ecosystem; incomplete evidence
 remains visible. `--lockfiles-only` skips unconfigured manifest-only projects,
 while retaining owning companions and eligible Cargo/npm/Bun workspace members.
 
+For Maven, scan from a common root so the service receives the module POMs,
+parents and imported bills of materials (BOMs) together. If you configure
+`[lockfiles].manifests`, list each required `pom.xml`. Scan uploads the full
+selected POMs and does not run Maven or read `settings.xml`. A missing parent
+or BOM, or dependencies activated by a profile, can leave resolution incomplete.
+
 Go checksum files supplement selected modules and workspaces. A workspace is
 included when its `use` directives name a selected module. In a selected Go
 module, Scan can inspect source headers locally and send an application hint
@@ -144,11 +151,10 @@ See the [catalog](docs/implementation/package-file-catalog.md) and
 | Unsupported input | Alternative / limitation |
 | --- | --- |
 | Python `requirements.txt`, `constraints.txt`, `setup.py`, `setup.cfg` | Use a supported lockfile or `pyproject.toml` |
-| Maven `pom.xml` | No native Maven input support |
 | Binary Bun `bun.lockb` | Use text `bun.lock` |
 | CocoaPods `Podfile.lock`, Nix `flake.lock`, NuGet `packages.config` / `project.assets.json` | Not cataloged |
 
-Notices identify `requirements.txt` and `pom.xml`. Other omitted
+Notices identify `requirements.txt`. Other omitted
 formats are listed in the [catalog](docs/implementation/package-file-catalog.md#deliberate-omissions).
 
 Discovery honors Git ignore rules and skips hidden entries, symbolic links, and

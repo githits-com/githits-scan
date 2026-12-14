@@ -98,7 +98,9 @@ pub fn run(
             writeln!(
                 stderr,
                 "inventory: {}",
-                super::display::completeness(view.completeness().unwrap_or("not reported"))
+                crate::commands::evidence::completeness(
+                    view.completeness().unwrap_or("not reported")
+                )
             )
             .map_err(Error::Output)?;
         }

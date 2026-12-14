@@ -1,4 +1,4 @@
-//! Binary compatibility coverage for the manifest-only ecosystems: Go modules,
+//! Binary compatibility coverage for the manifest-only ecosystems: Go modules, Maven,
 //! vcpkg, and Zig.
 
 use super::*;
@@ -154,5 +154,58 @@ fn generate_uploads_manifest_only_projects_unless_lockfiles_only() {
             "{path}"
         );
         assert!(request.contains(contents), "{path} bytes");
+    }
+}
+
+#[test]
+fn maven_selects_parent_bom_and_module_independently_of_gradle() {
+    let repo = repository(&[
+        ("pom.xml", include_str!("../fixtures/sbom/maven/pom.xml")),
+        (
+            "app/pom.xml",
+            include_str!("../fixtures/sbom/maven/app/pom.xml"),
+        ),
+        (
+            "bom/pom.xml",
+            include_str!("../fixtures/sbom/maven/bom/pom.xml"),
+        ),
+        ("gradle.lockfile", ""),
+        ("settings.xml", "unrelated"),
+        ("alternate.pom", "unrelated"),
+    ]);
+    let output = detect(repo.path(), &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("detect");
+    assert_eq!(report["unsupported"], serde_json::json!([]));
+    let paths = report["manifest_only"]
+        .as_array()
+        .expect("manifests")
+        .iter()
+        .map(|m| {
+            assert_eq!(m["ecosystem"], "maven");
+            m["path"].as_str().expect("path")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(paths, ["app/pom.xml", "bom/pom.xml", "pom.xml"]);
+    for (flags, expected) in [
+        (vec![], paths),
+        (vec!["--exclude", "bom/**"], vec!["app/pom.xml", "pom.xml"]),
+        (vec!["--lockfiles-only"], vec![]),
+    ] {
+        let server = ScriptedServer::success("cyclonedx", b"{}");
+        let output = generate(
+            repo.path(),
+            Some("test-token"),
+            Some(&server.origin()),
+            &flags,
+        );
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let requests = server.requests();
+        let body = String::from_utf8_lossy(&requests[0]);
+        assert_eq!(body.matches("filename=").count(), expected.len() + 1);
+        assert!(body.contains("filename=\"gradle.lockfile\""));
+        for path in expected {
+            assert!(body.contains(&format!("filename=\"{path}\"")));
+        }
     }
 }

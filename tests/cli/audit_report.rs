@@ -501,6 +501,10 @@ fn audit_report_required_files_keep_named_unmatched_and_future_diagnostics() {
 fn audit_report_known_gap_reasons_are_plain_and_future_reasons_survive() {
     for (code, expected) in [
         (
+            "unresolved_requirement",
+            "no version could be resolved for the dependency requirement",
+        ),
+        (
             "missing_requirement",
             "dependency requirement could not be determined",
         ),

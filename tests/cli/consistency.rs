@@ -74,18 +74,15 @@ fn consistency_check_file_validation_details_and_output() {
 fn consistency_unsupported_files_and_ecosystem_headings() {
     let repo = repository(&[
         ("requirements.txt", "invalid"),
-        ("pom.xml", "invalid"),
         ("node_modules/requirements.txt", "ignored"),
     ]);
     let output = detect(repo.path(), &["--json"]);
     assert_eq!(output.status.code(), Some(1));
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
-    assert_eq!(value["unsupported"].as_array().expect("files").len(), 2);
+    assert_eq!(value["unsupported"].as_array().expect("files").len(), 1);
     let human = detect(repo.path(), &[]);
-    for name in ["requirements.txt", "pom.xml"] {
-        assert!(stdout(&human).contains(name));
-        assert!(stdout(&human).contains("not supported yet"));
-    }
+    assert!(stdout(&human).contains("requirements.txt"));
+    assert!(stdout(&human).contains("not supported yet"));
     let online = generate(
         repo.path(),
         Some("test-token"),
@@ -221,7 +218,7 @@ fn consistency_unsupported_notices_respect_invocation_and_config_exclusions() {
     for configuration in [false, true] {
         let repo = repository(&[
             ("requirements.txt", "never read"),
-            ("module/pom.xml", "never read"),
+            ("module/requirements.txt", "never read"),
         ]);
         let args = if configuration {
             fs::write(

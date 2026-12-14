@@ -344,7 +344,11 @@ fn polish_license_check_details_omit_empty_fields_and_nest_values() {
 
 #[test]
 fn polish_unsupported_warning_labels_group_count_and_example() {
-    let repo = repository(&[("Cargo.lock", ""), ("a/pom.xml", ""), ("b/pom.xml", "")]);
+    let repo = repository(&[
+        ("Cargo.lock", ""),
+        ("a/requirements.txt", ""),
+        ("b/requirements.txt", ""),
+    ]);
     let server = ScriptedServer::success("cyclonedx", b"{}");
     let output = generate(
         repo.path(),
@@ -358,7 +362,7 @@ fn polish_unsupported_warning_labels_group_count_and_example() {
         "{}",
         stderr(&output)
     );
-    assert!(stderr(&output).contains("example: a/pom.xml"));
+    assert!(stderr(&output).contains("example: a/requirements.txt"));
     assert_eq!(server.requests().len(), 3);
 }
 

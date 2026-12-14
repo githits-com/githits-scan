@@ -32,6 +32,7 @@ Each lockfile is uploaded with the manifest that owns it: the file its tool writ
 | Python | `Pipfile.lock` | none yet: `Pipfile` is not cataloged (see [service pairing changes](#service-pairing-changes)) | `pyproject.toml` |
 | Swift | `Package.resolved` | `Package.swift` | |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | none yet: pairing with the build script is not qualified (see [service pairing changes](#service-pairing-changes)) | `build.gradle`, `build.gradle.kts` |
+| Maven | none | | `pom.xml` (manifest-only) |
 | .NET | `packages.lock.json` | the only `*.csproj` in the directory | |
 | Dart | `pubspec.lock` | `pubspec.yaml` | |
 | PHP | `composer.lock` | `composer.json` | |
@@ -54,7 +55,7 @@ The owner is what makes a pair: automatic pairing attaches only the owning manif
 
 A `packages.lock.json` beside several `.csproj` files cannot be attributed to one project; NuGet gives each project in a shared directory its own `packages.<project_name>.lock.json`, which the scanner does not discover yet (see [service pairing changes](#service-pairing-changes)). Such a lockfile is **ambiguous**: it is not uploaded, its projects become manifest-only, and `detect` and `sbom generate` print a warning until an exclude pattern matches the lockfile.
 
-Ecosystems never pair across each other, which encodes the service's rules that `conan.lock` does not cover `vcpkg.json` and `Gopkg.lock` does not cover `go.mod`. Go modules, vcpkg, and Zig have no cataloged lockfile, so their manifests are always manifest-only projects: reported by `detect` and uploaded for the service to resolve from registries, unless the run is `--lockfiles-only` and the configuration does not list them.
+Ecosystems never pair across each other, which encodes the service's rules that `conan.lock` does not cover `vcpkg.json` and `Gopkg.lock` does not cover `go.mod`. Go modules, Maven, vcpkg, and Zig have no cataloged lockfile, so their manifests are always manifest-only projects: reported by `detect` and uploaded for the service to resolve from registries, unless the run is `--lockfiles-only` and the configuration does not list them.
 Go checksums supplement selected manifests without changing their configuration
 role. See [Go module evidence](discovery.md#go-module-evidence).
 
@@ -105,6 +106,26 @@ The [Deno live fixture](live-integration-fixtures.md#corpus-inputs) checks
 discovery, recorded npm and JSR inventory, audit, and license reporting against
 the deployed API.
 
+### Maven resolution
+
+Each selected `pom.xml` travels at its repository-relative path. The service
+interprets inheritance, imported BOMs and transitive dependencies. Scan never
+follows XML references to add files outside selection. Alternate POM names,
+`*.pom`, and Maven settings are outside the catalog. Review selected POMs for
+embedded credentials before uploading.
+Missing model inputs and unsupported profile activation can yield a partial
+inventory even when upload succeeds. Resolution does not establish lifecycle
+coverage. Check the audit limitations separately.
+
+The ignored test below exercises a module whose JUnit version is supplied only
+by a BOM imported by its parent. It requires the resolved JUnit and transitive
+Hamcrest edge, then checks partial coverage without the BOM. Run exactly one
+test against production using the signed-in CLI or the release test environment.
+
+```bash
+GITHITS_ENV=prod cargo nextest run --locked --all-features --run-ignored ignored-only -E 'test(=resolves_maven_parent_and_imported_bom)'
+```
+
 ### Manifest-only ecosystems
 
 `go.mod`, `vcpkg.json`, and `build.zig.zon` are cataloged independently of
@@ -147,14 +168,14 @@ Hidden directories (any component starting with `.`, such as `.tox`, `.bundle`, 
 | --- | --- |
 | `bun.lockb` | Binary Bun lockfiles are outside the text-upload contract and would fail as `invalid_utf8`; only text `bun.lock` is cataloged |
 | `Cartfile.resolved`, `paket.lock`, `glide.lock`, Nebula `dependencies.lock`, Maven `lockfile.json`, clj-nix `deps-lock.json`, `zig.lock`, `zigmod.lock`, `gyro.lock` | Not cataloged; require public API documentation or production qualification before admission |
-| `pom.xml`, `build.sbt`, `*.versions.toml`, `*.gemspec`, `deps.edn`, `project.clj` | Not cataloged; require a documented and qualified upload/resolution contract |
+| `build.sbt`, `*.versions.toml`, `*.gemspec`, `deps.edn`, `project.clj` | Not cataloged; require a documented and qualified upload/resolution contract |
 | `requirements*.txt`, `constraints.txt`, `Pipfile`, `setup.py`, `setup.cfg` | Not cataloged; `Pipfile` needs qualified pairing (see [service pairing changes](#service-pairing-changes)) |
 | `pnpm-lock.env.yaml` | Rare variant; not documented publicly |
 | `*.fsproj`, `*.vbproj`, `Directory.Packages.props` | Only `*.csproj` is cataloged as a NuGet manifest; a supported lockfile without a cataloged owner is uploaded alone |
 | `.package-lock.json` | Hidden npm cache file; skipped by discovery |
 | `flake.lock`, `Podfile.lock`, `packages.config`, `project.assets.json` | Not cataloged |
 
-Unsupported-format notices recognize `requirements.txt` and `pom.xml` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`. Scan has no native Maven input.
+Unsupported-format notices recognize `requirements.txt` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`.
 
 ## Design Decisions
 

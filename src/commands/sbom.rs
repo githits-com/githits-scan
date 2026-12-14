@@ -155,18 +155,19 @@ pub fn run(
     };
     if request.quiet {
         if completeness.as_deref() == Some("partial_manifest_inventory") {
-            writeln!(
-                stderr,
-                "warning: SBOM dependency resolution is incomplete (partial_manifest_inventory)"
-            )
-            .map_err(Error::Output)?;
+            writeln!(stderr, "warning: SBOM dependency resolution is incomplete")
+                .map_err(Error::Output)?;
         }
         return Ok(Outcome::Success);
     }
     let written = describe_destination(&request.output, document.bytes.len());
     writeln!(stderr, "{summary}").map_err(Error::Output)?;
     match completeness {
-        Some(value) => writeln!(stderr, "inventory: {}; {written}", super::safe(&value)),
+        Some(value) => writeln!(
+            stderr,
+            "inventory: {}; {written}",
+            super::evidence::completeness(&value)
+        ),
         None => writeln!(stderr, "{written}"),
     }
     .map_err(Error::Output)?;
@@ -330,7 +331,7 @@ mod tests {
         assert_eq!(
             run.stderr,
             format!(
-                "scanning repository...\npreparing upload...\nsubmitting 3 lockfiles and 2 manifests...\nuploaded 3 lockfiles and 2 manifests (Cargo.toml, web/package.json); 1 manifest-only project not uploaded (legacy/package.json; --lockfiles-only)\ninventory: recorded_lockfile_inventory; wrote {} bytes to stdout\n",
+                "scanning repository...\npreparing upload...\nsubmitting 3 lockfiles and 2 manifests...\nuploaded 3 lockfiles and 2 manifests (Cargo.toml, web/package.json); 1 manifest-only project not uploaded (legacy/package.json; --lockfiles-only)\ninventory: recorded lockfile inventory; wrote {} bytes to stdout\n",
                 CYCLONEDX.len()
             )
         );

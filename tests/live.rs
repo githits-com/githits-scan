@@ -732,3 +732,73 @@ fn assert_compact_audit_report(report: &serde_json::Value) {
         );
     }
 }
+
+#[test]
+#[ignore = "requires a supplied API token or explicitly selected signed-in CLI environment, and network access"]
+fn resolves_maven_parent_and_imported_bom() {
+    let token = live_token();
+    let repo = tempfile::tempdir().expect("tempdir");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sbom/maven");
+    for path in ["pom.xml", "app/pom.xml", "bom/pom.xml"] {
+        write_file(
+            &repo.path().join(path),
+            &std::fs::read(fixtures.join(path)).expect("POM"),
+        );
+    }
+    let generate = |flags: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_githits-scan"))
+            .args(["sbom", "generate"])
+            .arg(repo.path())
+            .args(flags)
+            .env("GITHITS_API_TOKEN", &token)
+            .output()
+            .expect("run Maven SBOM");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stderr.contains(&token) && !String::from_utf8_lossy(&output.stdout).contains(&token),
+            "credential found; output withheld"
+        );
+        assert_eq!(output.status.code(), Some(0), "{stderr}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("CycloneDX")
+    };
+    let document = generate(&[]);
+    assert_eq!(
+        property(&document, "githits:completeness"),
+        Some("resolved_manifest_inventory")
+    );
+    assert_eq!(
+        resolved_dependency_names(&document, "app/pom.xml"),
+        Some(vec!["junit:junit"])
+    );
+    let package = |name: &str, version: &str| {
+        document["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .find(|c| {
+                c["name"] == name
+                    && c["version"] == version
+                    && property(c, "githits:registry") == Some("maven")
+            })
+            .expect("resolved Maven package")
+    };
+    let junit = package("junit:junit", "4.13.2");
+    let hamcrest = package("org.hamcrest:hamcrest-core", "1.3");
+    assert!(
+        document["dependencies"]
+            .as_array()
+            .expect("edges")
+            .iter()
+            .any(|edge| {
+                edge["ref"] == junit["bom-ref"]
+                    && edge["dependsOn"]
+                        .as_array()
+                        .is_some_and(|targets| targets.contains(&hamcrest["bom-ref"]))
+            })
+    );
+    let partial = generate(&["--exclude", "bom/**"]);
+    assert_eq!(
+        property(&partial, "githits:completeness"),
+        Some("partial_manifest_inventory")
+    );
+}
