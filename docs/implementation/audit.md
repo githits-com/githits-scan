@@ -209,7 +209,15 @@ unignored advisory, registry, package name and input file. A version bump that
 remains vulnerable keeps the same alert identity. Concurrent affected versions
 share one alert with separate guidance for each version. Conditional bundled
 matches also distinguish platform, archive path and digest, component and
-component version. Only verified lockfile bindings locate these results.
+component version. A verified lockfile binding locates an archive alert.
+For selected components, Scan can instead link the archive to the authored
+manifest when each referenced usage resolves uniquely.
+
+Observed component rules use the usage ID, advisory and assessment scope.
+The selected `githits-components.yml` locates these alerts. An upstream action
+path belongs to the source repository and cannot locate a file in the checkout.
+Without a unique recorded manifest, findings remain in run notices. Component
+gaps retain their usage and any advisory restriction.
 Archive members and observation IDs are never treated as repository files.
 Paths are relative to the original scan root, which should be the checkout
 root. Scan validates and percent-encodes paths without opening files. Line 1,
@@ -230,7 +238,7 @@ for GHSA, NVD for CVE and OSV for other simple identifiers.
 Advisory fix lists and versions checked against known advisories carry no
 project compatibility guarantee. A shared compact plan accompanies only
 explicitly addressed findings, restricted to the change paths when supplied.
-Ignored findings and reasons, unusable bindings, observation-only matches
+Ignored findings and reasons, unusable bindings, unlocated matches
 and coverage gaps appear in `invocations[].toolExecutionNotifications`.
 These notices also retain upgrade decisions and search limits that apply
 beyond a single alert, including plans with no matching active location.

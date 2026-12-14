@@ -8,6 +8,7 @@ use super::view::{BundledMatch, View};
 use crate::api::upload::check_path;
 use crate::commands::safe;
 
+mod components;
 mod messages;
 use messages::{message, notice};
 
@@ -22,9 +23,13 @@ pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
         notes: messages::coverage(view)?,
     };
     packages(&mut run, view)?;
+    let manifest = components::manifest(view);
+    if let Some(data) = &view.components {
+        components::write(&mut run, data, manifest)?;
+    }
     if let Some(bundle) = &view.bundled {
         for group in &bundle.groups {
-            bundled(&mut run, group)?;
+            bundled(&mut run, group, view, manifest)?;
         }
     }
     run.finish(view)
@@ -38,10 +43,16 @@ struct Run<'a> {
     notes: Vec<Value>,
 }
 
+enum Source<'a> {
+    Package,
+    Bundled(&'a [&'a str]),
+    Component { usage: &'a str, scope: &'a str },
+}
+
 struct Alert<'a> {
     id: &'a str,
     package: &'a str,
-    archive: &'a [&'a str],
+    source: Source<'a>,
     score: Option<f64>,
     level: &'static str,
 }
@@ -62,7 +73,7 @@ fn packages(run: &mut Run<'_>, view: &View) -> io::Result<()> {
             let alert = Alert {
                 id,
                 package,
-                archive: &[],
+                source: Source::Package,
                 score: group.score,
                 level,
             };
@@ -133,10 +144,20 @@ fn score(f: &super::view::Finding) -> Option<f64> {
     f.severity_score.filter(|s| *s > 0.0 && *s <= 10.0)
 }
 
-fn bundled(run: &mut Run<'_>, group: &BundledMatch) -> io::Result<()> {
+fn bundled(
+    run: &mut Run<'_>,
+    group: &BundledMatch,
+    view: &View,
+    manifest: Option<&str>,
+) -> io::Result<()> {
     let g = &group.facts;
     let package = g.coordinate.to_string();
-    let files: BTreeSet<_> = g.inputs.iter().flatten().map(|i| &i.path).collect();
+    let mut files: BTreeSet<_> = g.inputs.iter().flatten().map(|i| i.path.as_str()).collect();
+    if let Some(path) = manifest
+        && components::bound(group, view)
+    {
+        files.insert(path);
+    }
     let archive = [
         g.platform.as_str(),
         &g.artifact_path,
@@ -163,7 +184,7 @@ fn bundled(run: &mut Run<'_>, group: &BundledMatch) -> io::Result<()> {
         let alert = Alert {
             id,
             package: &package,
-            archive: &archive,
+            source: Source::Bundled(&archive),
             score: None,
             level: "warning",
         };
@@ -199,19 +220,20 @@ impl Run<'_> {
             ));
             return Ok(());
         }
-        let hash = fingerprint(alert, file);
+        let id = encode(alert.id, false);
+        let rule_id = match alert.source {
+            Source::Package => format!("package/{id}/{}", encode(alert.package, false)),
+            Source::Bundled(_) => format!("bundled/{id}"),
+            Source::Component { usage, scope } => format!(
+                "component/{id}/{}/{}",
+                encode(usage, false),
+                encode(scope, false)
+            ),
+        };
+        let hash = fingerprint(alert, &rule_id, file);
         if !self.seen.insert(hash) {
             return Ok(());
         }
-        let rule_id = if alert.archive.is_empty() {
-            format!(
-                "package/{}/{}",
-                encode(alert.id, false),
-                encode(alert.package, false)
-            )
-        } else {
-            format!("bundled/{}", encode(alert.id, false))
-        };
         let index = *self.indices.entry(rule_id.clone()).or_insert_with(|| {
             self.rules.push(rule(&rule_id, alert));
             self.rules.len() - 1
@@ -251,18 +273,22 @@ impl Run<'_> {
 
 fn rule(rule_id: &str, alert: &Alert<'_>) -> Value {
     let id = alert.id;
-    let (title, description, help) = if alert.archive.is_empty() {
-        (
+    let (title, description, help) = match alert.source {
+        Source::Component { .. } => (
+            "Observed component advisory",
+            "An observed component version or source commit matches a security advisory.",
+            "Check the declared usage against the deployed component and review any limits on applicability.",
+        ),
+        Source::Package => (
             "Dependency advisory",
             "A dependency in the indicated file matches a security advisory.",
             "Check the affected versions and any proposed changes against your project requirements. The location marks the beginning of the file.",
-        )
-    } else {
-        (
+        ),
+        Source::Bundled(_) => (
             "Conditional bundled component advisory",
             "A component shipped inside a selected package archive matches a security advisory.",
             "Compare the installed archive’s platform and digest with the reported archive. The location marks the beginning of the input file.",
-        )
+        ),
     };
     let mut rule = json!({
         "id":rule_id,"shortDescription":message(&format!("{title} {}",safe(id))),
@@ -287,12 +313,13 @@ fn rule(rule_id: &str, alert: &Alert<'_>) -> Value {
 
 // FNV-1a over length-prefixed UTF-8 fields. A reproducible comparison key,
 // independent of Rust's hasher, input order, prose, scores and fix suggestions.
-fn fingerprint(alert: &Alert<'_>, file: &str) -> u64 {
+fn fingerprint(alert: &Alert<'_>, rule_id: &str, file: &str) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for field in [alert.id, alert.package, file]
-        .into_iter()
-        .chain(alert.archive.iter().copied())
-    {
+    let extra = match alert.source {
+        Source::Bundled(archive) => archive,
+        Source::Package | Source::Component { .. } => &[][..],
+    };
+    for field in [rule_id, file].into_iter().chain(extra.iter().copied()) {
         for byte in (field.len() as u64)
             .to_le_bytes()
             .into_iter()

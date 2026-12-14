@@ -25,6 +25,17 @@ pub(super) fn write(
 }
 
 fn write_usage(row: &Row, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    usage_label(row, out)?;
+    for finding in &row.findings {
+        write_finding(finding, details, out)?;
+    }
+    for gap in &row.incomplete_checks {
+        write_gap(gap, out)?;
+    }
+    Ok(())
+}
+
+pub(in crate::commands::audit) fn usage_label(row: &Row, out: &mut dyn Write) -> io::Result<()> {
     let usage = &row.observation;
     write!(out, "  {} ({})", safe(&usage.id), safe(&usage.target))?;
     if let Some(version) = &usage.version
@@ -36,16 +47,14 @@ fn write_usage(row: &Row, details: bool, out: &mut dyn Write) -> io::Result<()> 
         write!(out, " [{}]", safe(path))?;
     }
     writeln!(out)?;
-    for finding in &row.findings {
-        write_finding(finding, details, out)?;
-    }
-    for gap in &row.incomplete_checks {
-        write_gap(gap, out)?;
-    }
     Ok(())
 }
 
-fn write_finding(finding: &Finding, details: bool, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn write_finding(
+    finding: &Finding,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let facts = &finding.facts;
     write!(out, "    {}", safe(&facts.advisory_id))?;
     if let Some(severity) = human_severity(facts.severity_score, facts.severity_type.as_deref()) {
@@ -100,7 +109,7 @@ fn write_finding(finding: &Finding, details: bool, out: &mut dyn Write) -> io::R
     Ok(())
 }
 
-fn write_gap(gap: &Gap, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> io::Result<()> {
     let facts = &gap.facts;
     let explanation = if facts.message.trim().is_empty() {
         "The service could not complete a component check and gave no explanation."

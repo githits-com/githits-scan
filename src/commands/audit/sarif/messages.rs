@@ -76,6 +76,9 @@ pub(super) fn bundled(group: &BundledMatch, id: &str) -> String {
         safe(&g.component_version)
     );
     let _ = write!(text, " Archive digest: {}.", safe(&g.artifact_digest));
+    if let Some(ids) = &g.component_observation_ids {
+        let _ = write!(text, " Component usages: {}.", list(ids));
+    }
     if group.attribution_unverified {
         text.push_str(" Scan could not verify the archive binding or advisory count.");
     }

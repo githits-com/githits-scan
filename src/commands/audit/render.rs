@@ -8,7 +8,7 @@ use crate::coverage::Attention;
 use crate::style::Palette;
 
 pub(super) mod bundled;
-mod components;
+pub(super) mod components;
 pub(super) mod composer_advisory;
 pub(super) mod composer_platform;
 pub(super) mod lifecycle;
