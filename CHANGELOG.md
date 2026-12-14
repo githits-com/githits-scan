@@ -13,10 +13,33 @@ pre-public baseline, not a supported installation target. Historical flags in
 that section describe 0.2.0 only; use the README for current commands and the
 0.3.0 migration notes when updating pre-public automation.
 
-## [0.8.0] - 2026-12-08
+## [0.8.0] - 2026-12-15
 
 ### Added
 
+- **Maven projects** - Scan now uploads selected `pom.xml` files by default
+  for SBOM generation, audits, license reports and dependency comparisons.
+  Include parent POMs and imported BOMs to resolve versions. Run `detect` to
+  review the selection and use `--exclude` to omit unrelated projects.
+- **Deployed software and CI actions** - List the versions or repository refs
+  you use in `githits-components.yml`. Audit checks the file on its own or
+  alongside lockfiles. Review the file before scanning because audit uploads
+  it in full. Coverage warnings identify the advisory when available.
+- **Existing SBOMs** - Use `audit --sbom FILE` to check CycloneDX 1.4–1.7 JSON
+  or SPDX 2.2–2.3 in JSON or tag-value format without a checkout. Scan accepts
+  GitHub dependency graph exports, including the REST response, and SBOMs from
+  Syft and Trivy. It explains skipped entries such as GitHub Action version
+  ranges and preserves incomplete checks for offline review. Saved analyses
+  with component evidence use archive format 3 and require a compatible reader.
+- **GitHub code scanning** - Run `audit . --sarif -o audit.sarif` from the
+  checkout root to export alerts. Check the exit code and run notices for
+  incomplete checks. Standalone SBOM findings appear only in notices because
+  they have no repository paths.
+- **Unresolved licenses** - `license check` shows observed terms, why a license
+  could not be established and where to look. Use `--details` for all retained
+  sources and limitations. Schema 1 JSON adds optional
+  `unresolved_license_evidence` to findings. For SBOMs without coverage
+  information, the warning explains the limits of the license check.
 - **Combined audit and bundled advisories** - Live audits request version 5 to
   show lifecycle warnings and fix guidance together. Check which archive your
   deployment installs before acting on a bundled advisory. Unignored matches
@@ -49,12 +72,20 @@ that section describe 0.2.0 only; use the README for current commands and the
 
 - **Qualified license terms** - Releases with missing license declarations,
   including Go modules, can pass when policy allows every qualified SPDX term.
-  Denials name the rejected IDs and show where the evidence was found.
+  Denials name rejected IDs and preview up to two sources. Use `--details`
+  for all references. Matching declared and concluded expressions appear once.
+  For qualified denials, `expression` is null. Read
+  `license_policy_evidence.terms` and `license_policy_evidence.rejected_ids` instead.
 - **Audit remediation progress** - Audit shows when the service is checking
   remediation options.
-- **Rust API migration** - Handle `api::jobs::Phase::Remediating` and
-  `catalog::Ecosystem::Deno` in exhaustive matches. `Ecosystem::ALL` now
-  includes 17 entries.
+- **Rust API migration** - Pass `api::audit::Submission::repository(upload, days)`
+  to `AuditApi::audit` and update implementations to take a `Submission`.
+  Handle `Phase::Remediating`, `Ecosystem::Deno`, `Ecosystem::Maven`,
+  `Code::InvalidComponentManifest` and `UploadError::ComponentEncoding` in
+  exhaustive matches. `Ecosystem::ALL` has 18 entries. Update struct literals
+  for `Inventory::audit_manifests` and the two new optional evidence fields
+  on `license::Violation`. The `reason` field of `commands::Error::InvalidInventory`
+  now owns a `String` so errors can name the detected format or package.
 - **Published 0.7.0 installation examples** - Pin the Cargo installation and
   CI examples to the published crates.io 0.7.0 release.
 

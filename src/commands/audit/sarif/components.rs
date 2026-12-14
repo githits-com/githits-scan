@@ -148,9 +148,8 @@ fn context<'a>(run: &mut Run<'_>, row: &'a Row) -> io::Result<Context<'a>> {
             "note"
         };
         let id = gap.facts.advisory_id.as_deref();
-        let advisory = id.map_or_else(String::new, |id| format!("{}: ", crate::commands::safe(id)));
         let text = format!(
-            "{}{advisory}{}",
+            "{}{}",
             String::from_utf8_lossy(&label),
             String::from_utf8_lossy(&detail)
         );

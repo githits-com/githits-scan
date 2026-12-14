@@ -203,7 +203,11 @@ pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> i
     } else {
         &facts.message
     };
-    writeln!(out, "    {}", safe(explanation))?;
+    if let Some(id) = &facts.advisory_id {
+        writeln!(out, "    {} — {}", safe(id), safe(explanation))?;
+    } else {
+        writeln!(out, "    {}", safe(explanation))?;
+    }
     if !facts.next_step.trim().is_empty() {
         writeln!(out, "      {}", safe(&facts.next_step))?;
     }

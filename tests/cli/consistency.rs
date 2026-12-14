@@ -48,7 +48,7 @@ fn consistency_check_file_validation_details_and_output() {
     assert_eq!(basic.status.code(), Some(1));
     assert_eq!(
         stderr(&basic),
-        "warning: SBOM has no githits:completeness property; inventory completeness is unknown\n"
+        "warning: The SBOM does not say whether it lists all dependencies. The license check covers only the entries it contains.\n"
     );
     let target = repo.path().join("verdict.txt");
     let detailed = check(
@@ -298,7 +298,7 @@ fn consistency_check_json_file_and_stdout_are_equivalent() {
     assert_eq!(output.stdout, Vec::<u8>::new());
     assert_eq!(
         stderr(&output),
-        "warning: SBOM has no githits:completeness property; inventory completeness is unknown\n"
+        "warning: The SBOM does not say whether it lists all dependencies. The license check covers only the entries it contains.\n"
     );
     let stdout_report = check(
         repo.path(),

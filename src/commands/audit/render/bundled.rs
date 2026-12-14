@@ -81,10 +81,13 @@ fn match_details(group: &BundledMatch, sbom: bool, out: &mut dyn Write) -> io::R
         writeln!(out)?;
     }
     if sbom {
-        for id in g.component_observation_ids.iter().flatten() {
-            if let Some(position) = crate::audit::inventory::Observation::position(id) {
-                writeln!(out, "    SBOM entry {position}")?;
-            }
+        let entries = g
+            .component_observation_ids
+            .iter()
+            .flatten()
+            .filter_map(|id| crate::audit::inventory::Observation::position(id));
+        for position in entries {
+            writeln!(out, "    SBOM entry {position}")?;
         }
     } else if !group.attribution_unverified && g.scope == "selected_component" {
         writeln!(out, "    The submitted component identifies this archive.")?;

@@ -35,8 +35,7 @@ fn evaluate(document: &serde_json::Value, policy: &str, flags: &[&str]) -> Outpu
 
 const EMPTY_WARNING: &str =
     "warning: no components were evaluated; no license coverage was established";
-const COMPLETENESS_WARNING: &str =
-    "warning: SBOM has no githits:completeness property; inventory completeness is unknown";
+const COMPLETENESS_WARNING: &str = "warning: The SBOM does not say whether it lists all dependencies. The license check covers only the entries it contains.";
 const PARTIAL_WARNING: &str = "warning: dependency resolution is incomplete";
 const UNRESOLVED_POLICY: &str = "version = 1\n[licenses]\nallow = [\"MIT\", \"BSD-3-Clause\"]\n";
 

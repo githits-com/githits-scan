@@ -526,6 +526,15 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
     );
     let row = &mut report["components"]["rows"][0];
     row["incomplete_checks"][0]["advisory_id"] = "GHSA-other".into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let human = run(root.path(), Some(&mock.origin()), &[]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(
+        stdout(&human).contains("GHSA-other — The service could not check this advisory source."),
+        "{}",
+        stdout(&human)
+    );
+    let row = &mut report["components"]["rows"][0];
     row["findings"][0]["verified_remedies"] = json!([]);
     row["findings"][0]["fixed_in_versions"] = json!([]);
     let mock = server(&serde_json::to_vec(&report).expect("fixture"));
@@ -542,7 +551,8 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
             .to_string()
             .contains("Verify project compatibility")
     );
-    assert!(notes.contains("GHSA-other") && notes.contains("Verify the deployed version"));
+    assert_eq!(notes.matches("GHSA-other").count(), 1);
+    assert!(notes.contains("Verify the deployed version"));
 }
 
 #[test]
