@@ -314,8 +314,8 @@ fn save_drops_a_listed_companion_when_its_lockfile_is_excluded() {
 fn fixture_defaults_silence_unsupported_notices_in_detect_and_upload() {
     let repo = repository(&[
         ("Cargo.lock", ""),
-        ("requirements.txt", "normal unsupported input"),
-        ("fixtures/requirements.txt", "fixture unsupported input"),
+        ("Requirements.txt", "normal unsupported input"),
+        ("fixtures/Requirements.txt", "fixture unsupported input"),
         ("testdata/pom.xml", "fixture unsupported input"),
     ]);
     let output = detect(repo.path(), &["--json"]);
@@ -325,7 +325,7 @@ fn fixture_defaults_silence_unsupported_notices_in_detect_and_upload() {
         .as_array()
         .expect("unsupported formats");
     assert_eq!(unsupported.len(), 1, "{value}");
-    assert_eq!(unsupported[0]["path"], "requirements.txt");
+    assert_eq!(unsupported[0]["path"], "Requirements.txt");
 
     let server = ScriptedServer::success("cyclonedx", b"{}");
     let output = generate(repo.path(), Some("test-token"), Some(&server.origin()), &[]);
@@ -340,7 +340,7 @@ fn fixture_defaults_silence_unsupported_notices_in_detect_and_upload() {
     let diagnostic = stderr(&output);
     assert!(
         diagnostic.contains("warning: 1 file is not supported yet")
-            && diagnostic.contains("example: requirements.txt"),
+            && diagnostic.contains("example: Requirements.txt"),
         "{diagnostic}"
     );
     assert!(

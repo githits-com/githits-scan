@@ -619,7 +619,7 @@ fn write_human(view: &View<'_>, out: &mut dyn Write, palette: Palette) -> std::i
         let rows = skipped;
         write_table(&rows, with_status, out, palette)?;
     }
-    write_go_supplements(view, out)?;
+    write_supplements(view, out)?;
     write_directory_patterns(view, out)?;
     write_automatic(view, out, palette)?;
     write_nested(view, with_status, out, palette)?;
@@ -663,6 +663,24 @@ fn write_human(view: &View<'_>, out: &mut dyn Write, palette: Palette) -> std::i
     }
     write_test_paths(view, out)?;
     write_missing(view, out, palette)
+}
+
+fn write_supplements(view: &View<'_>, out: &mut dyn Write) -> std::io::Result<()> {
+    let mut linked = view
+        .upload_paths
+        .iter()
+        .filter(|path| view.inventory.python_supplements.contains_key(*path))
+        .peekable();
+    if linked.peek().is_some() {
+        writeln!(
+            out,
+            "\nLinked Python requirements and constraints included in the upload"
+        )?;
+        for path in linked {
+            writeln!(out, "  {}", super::safe(path))?;
+        }
+    }
+    write_go_supplements(view, out)
 }
 
 fn write_go_supplements(view: &View<'_>, out: &mut dyn Write) -> std::io::Result<()> {

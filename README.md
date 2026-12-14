@@ -109,7 +109,8 @@ make its format supported. Owning manifests are included when present.
 | Rust | `Cargo.lock` | `Cargo.toml` |
 | JavaScript (npm, pnpm, Yarn, Bun) | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` |
 | Deno | `deno.lock` versions 3–5 | No paired manifest |
-| Python (uv, Poetry, PDM) | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` |
+| Python (uv, Poetry, PDM, PEP 751) | `uv.lock`, `poetry.lock`, `pdm.lock`, `pylock.toml`, `pylock.<name>.toml` | `pyproject.toml` |
+| Python (pip) | None | `requirements.txt` with linked local requirements and constraints |
 | Python (Pipenv) | `Pipfile.lock` | No paired manifest |
 | Swift | `Package.resolved` | `Package.swift` |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | `build.gradle` or `build.gradle.kts` only as manifest-only or explicitly configured evidence |
@@ -132,6 +133,20 @@ build. Resolution and audit coverage vary by ecosystem; incomplete evidence
 remains visible. `--lockfiles-only` skips unconfigured manifest-only projects,
 while retaining owning companions and eligible Cargo/npm/Bun workspace members.
 
+Python locks such as `pylock.dev.toml` can stand alone or share a
+`pyproject.toml` in the same directory. The name between the dots must be
+nonempty and contain no dots. A package without a recorded registry index
+can appear in the inventory without registry vulnerability or update checks.
+
+Each `requirements.txt` is an independent manifest, even beside a Python
+lock. Scan sends the complete selected file, including comments. Keep
+credentials out of these files. URL, direct reference and environment
+substitution syntax can block submission. Use `detect` to review the paths.
+Local `-r` includes and `-c` constraints must be discoverable under the scan
+root. Use [supported names](docs/implementation/package-file-catalog.md#pip-requirements)
+such as `requirements/base.txt` and `constraints.txt`. Constraints restrict
+versions without requesting installation. Scan does not run pip.
+
 For Maven, scan from a common root so the service receives the module POMs,
 parents and imported bills of materials (BOMs) together. If you configure
 `[lockfiles].manifests`, list each required `pom.xml`. Scan uploads the full
@@ -150,11 +165,11 @@ See the [catalog](docs/implementation/package-file-catalog.md) and
 
 | Unsupported input | Alternative / limitation |
 | --- | --- |
-| Python `requirements.txt`, `constraints.txt`, `setup.py`, `setup.cfg` | Use a supported lockfile or `pyproject.toml` |
+| Python standalone `constraints.txt`, `setup.py`, `setup.cfg` | Supply a lockfile, `requirements.txt` or `pyproject.toml` |
 | Binary Bun `bun.lockb` | Use text `bun.lock` |
 | CocoaPods `Podfile.lock`, Nix `flake.lock`, NuGet `packages.config` / `project.assets.json` | Not cataloged |
 
-Notices identify `requirements.txt`. Other omitted
+Notices identify miscapitalized `requirements.txt` names. Other omitted
 formats are listed in the [catalog](docs/implementation/package-file-catalog.md#deliberate-omissions).
 
 Discovery honors Git ignore rules and skips hidden entries, symbolic links, and

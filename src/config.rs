@@ -484,9 +484,8 @@ pub fn evaluate(
             evaluation.statuses.insert(path.to_owned(), status);
         }
     }
-    evaluation
-        .statuses
-        .extend(go_exclusions(inventory, config, invocation_excludes));
+    let excluded = supplement_exclusions(inventory, config, invocation_excludes);
+    evaluation.statuses.extend(excluded);
     for path in include
         .iter()
         .chain(&manifests)
@@ -505,9 +504,9 @@ pub fn evaluate(
     evaluation
 }
 
-// Selected modules already passed the fixture policy. Explicit file exclusions
-// can still omit their automatically attached evidence.
-fn go_exclusions<'a>(
+// Go sums share the selected module's fixture policy. Python includes
+// can reach other directories, so they also need their own fixture check.
+fn supplement_exclusions<'a>(
     inventory: &'a Inventory,
     config: Option<&'a Config>,
     invocation: &'a GlobSet,
@@ -515,7 +514,11 @@ fn go_exclusions<'a>(
     inventory
         .go_supplements
         .keys()
-        .filter(move |path| has_authored_exclusion(config, invocation, path))
+        .chain(inventory.python_supplements.keys())
+        .filter(move |path| {
+            has_authored_exclusion(config, invocation, path)
+                || (inventory.python_supplements.contains_key(*path) && is_default_excluded(path))
+        })
         .map(|path| (path.clone(), Status::Excluded))
 }
 

@@ -73,15 +73,15 @@ fn consistency_check_file_validation_details_and_output() {
 #[test]
 fn consistency_unsupported_files_and_ecosystem_headings() {
     let repo = repository(&[
-        ("requirements.txt", "invalid"),
-        ("node_modules/requirements.txt", "ignored"),
+        ("Requirements.txt", "invalid"),
+        ("node_modules/Requirements.txt", "ignored"),
     ]);
     let output = detect(repo.path(), &["--json"]);
     assert_eq!(output.status.code(), Some(1));
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
     assert_eq!(value["unsupported"].as_array().expect("files").len(), 1);
     let human = detect(repo.path(), &[]);
-    assert!(stdout(&human).contains("requirements.txt"));
+    assert!(stdout(&human).contains("Requirements.txt"));
     assert!(stdout(&human).contains("not supported yet"));
     let online = generate(
         repo.path(),
@@ -92,7 +92,7 @@ fn consistency_unsupported_files_and_ecosystem_headings() {
     assert_eq!(online.status.code(), Some(1));
     assert!(
         stderr(&online).contains("1 file is not supported yet")
-            && stderr(&online).contains("example: requirements.txt")
+            && stderr(&online).contains("example: Requirements.txt")
     );
     for lock in ["package-lock.json", "yarn.lock", "pnpm-lock.yaml"] {
         let repo = repository(&[(lock, ""), ("member/package.json", "{}")]);
@@ -217,8 +217,8 @@ fn consistency_help_uses_clap_path_defaults_and_common_flags() {
 fn consistency_unsupported_notices_respect_invocation_and_config_exclusions() {
     for configuration in [false, true] {
         let repo = repository(&[
-            ("requirements.txt", "never read"),
-            ("module/requirements.txt", "never read"),
+            ("Requirements.txt", "never read"),
+            ("module/Requirements.txt", "never read"),
         ]);
         let args = if configuration {
             fs::write(
@@ -361,11 +361,11 @@ fn consistency_unsupported_non_utf8_paths_do_not_block_supported_evidence() {
     let repo = repository(&[("Cargo.lock", "")]);
     let directory = repo.path().join(std::ffi::OsString::from_vec(vec![0xff]));
     fs::create_dir(&directory).expect("directory");
-    fs::write(directory.join("requirements.txt"), [0xff]).expect("unsupported file");
+    fs::write(directory.join("Requirements.txt"), [0xff]).expect("unsupported file");
     let output = detect(repo.path(), &["--json"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
-    assert_eq!(value["unsupported"][0]["path"], "\u{fffd}/requirements.txt");
+    assert_eq!(value["unsupported"][0]["path"], "\u{fffd}/Requirements.txt");
     assert_eq!(value["lockfiles"][0]["path"], "Cargo.lock");
 }
 
@@ -395,4 +395,212 @@ fn consistency_generated_license_check_quiet_keeps_verdict_without_routine_stder
         }
         assert_eq!(server.requests().len(), 3);
     }
+}
+
+#[test]
+fn detect_pylock_pairs_only_local_projects_and_deduplicates_shared_owners() {
+    let repo = repository(&[
+        ("pylock.toml", ""),
+        ("app/pylock.dev-test_2.toml", ""),
+        ("app/pylock.prod.toml", ""),
+        ("app/pyproject.toml", ""),
+        ("app/requirements.txt", "six==1.17.0"),
+        ("app/pylock.dev.test.toml", ""),
+        ("site-packages/pkg/pylock.toml", ""),
+        ("app/child/pyproject.toml", ""),
+    ]);
+    let output = detect(repo.path(), &["--json", "--lockfiles-only"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!([
+            "app/pylock.dev-test_2.toml",
+            "app/pylock.prod.toml",
+            "app/pyproject.toml",
+            "pylock.toml"
+        ])
+    );
+    for index in [0, 1] {
+        assert_eq!(
+            report["lockfiles"][index]["manifests"],
+            serde_json::json!([
+                {"path":"app/pyproject.toml","bytes":0}
+            ])
+        );
+    }
+    assert_eq!(report["lockfiles"][2]["manifests"], serde_json::json!([]));
+}
+
+#[test]
+fn requirements_selects_reachable_files_independently_of_python_locks() {
+    let repo = repository(&[
+        ("pylock.toml", ""),
+        ("pyproject.toml", ""),
+        (
+            "requirements.txt",
+            "-r requirements/base.txt\n-cconstraints.txt\n",
+        ),
+        (
+            "requirements/base.txt",
+            "--requirement=dev.txt\n--constraint ../constraints.txt\n",
+        ),
+        ("requirements/dev.txt", "six==1.17.0\n"),
+        ("requirements/unused.txt", "unused"),
+        ("constraints.txt", "six<2\n"),
+        ("child/requirements.txt", "idna==3.11\n"),
+    ]);
+    let output = detect(repo.path(), &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!([
+            "child/requirements.txt",
+            "constraints.txt",
+            "pylock.toml",
+            "pyproject.toml",
+            "requirements.txt",
+            "requirements/base.txt",
+            "requirements/dev.txt"
+        ])
+    );
+    assert_eq!(report["unsupported"], serde_json::json!([]));
+    let human = detect(repo.path(), &[]);
+    assert!(stdout(&human).contains("requirements/dev.txt"));
+    let output = detect(repo.path(), &["--lockfiles-only", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!(["pylock.toml", "pyproject.toml"])
+    );
+}
+
+#[test]
+fn requirements_rejects_unavailable_or_unsafe_links_before_upload() {
+    for link in [
+        "-r ../requirements.txt",
+        "-r /requirements.txt",
+        "-r secret.txt",
+        "-c constraints.txt",
+        "-r fixtures/requirements.txt",
+        "-r requirements/missing.txt",
+        "--requirement https://example.invalid/private",
+        "-r requirements/ignored.txt",
+        "-r requirements/excluded.txt",
+        "-r requirements/../.hidden/requirements.txt",
+    ] {
+        let repo = repository(&[
+            ("requirements.txt", link),
+            ("secret.txt", "private"),
+            ("fixtures/requirements.txt", ""),
+            (".gitignore", "requirements/ignored.txt"),
+            ("requirements/ignored.txt", ""),
+            ("requirements/excluded.txt", ""),
+        ]);
+        let output = generate(
+            repo.path(),
+            Some("test-token"),
+            Some("http://127.0.0.1:1"),
+            &["--exclude", "requirements/excluded.txt"],
+        );
+        assert_eq!(output.status.code(), Some(2), "{link}: {}", stderr(&output));
+        assert!(
+            stderr(&output).contains("requirements.txt"),
+            "{}",
+            stderr(&output)
+        );
+        assert!(!stderr(&output).contains("private"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn requirements_links_never_follow_symlinks() {
+    let repo = repository(&[
+        ("requirements.txt", "-r requirements/base.txt"),
+        ("elsewhere/base.txt", "private"),
+    ]);
+    std::os::unix::fs::symlink(
+        repo.path().join("elsewhere"),
+        repo.path().join("requirements"),
+    )
+    .expect("link");
+    let output = detect(repo.path(), &["--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("requirements.txt line 1"));
+}
+
+#[test]
+fn requirements_upload_keeps_directives_and_constraints_once() {
+    let repo = repository(&[
+        (
+            "requirements.txt",
+            "-r requirements/base.txt\n-c constraints.txt\n",
+        ),
+        (
+            "requirements/base.txt",
+            "six>=1  # runtime\n-c ../constraints.txt\n",
+        ),
+        ("constraints.txt", "six==1.17.0\n"),
+        ("requirements/unused.txt", "unselected"),
+    ]);
+    let server = ScriptedServer::success("cyclonedx", b"{}");
+    let output = generate(repo.path(), Some("test-token"), Some(&server.origin()), &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let requests = server.requests();
+    let body = String::from_utf8_lossy(&requests[0]);
+    assert_eq!(body.matches("filename=").count(), 3);
+    for input in [
+        "-r requirements/base.txt\n-c constraints.txt\n",
+        "six>=1  # runtime\n-c ../constraints.txt\n",
+        "six==1.17.0\n",
+    ] {
+        assert!(body.contains(input));
+    }
+    assert!(!body.contains("unselected"));
+    assert!(!stderr(&output).contains("Go evidence"));
+}
+
+#[test]
+fn requirements_links_preserve_quotes_continuations_and_config_exclusions() {
+    let repo = repository(&[
+        (
+            "requirements.txt",
+            "--requirement \\\n# comment\n'requirements/base env.txt' # environment\n",
+        ),
+        ("requirements/base env.txt", "six==1.17.0\n"),
+    ]);
+    let output = detect(repo.path(), &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!(["requirements.txt", "requirements/base env.txt"])
+    );
+    fs::write(repo.path().join("githits-scan.toml"), "version = 1\n[lockfiles]\nmanifests = [\"requirements.txt\"]\nexclude = [\"requirements/*.txt\"]\n").expect("config");
+    let blocked = detect(repo.path(), &[]);
+    assert_eq!(blocked.status.code(), Some(2), "{}", stderr(&blocked));
+    assert!(stderr(&blocked).contains("linked requirements or constraints file is excluded"));
+}
+
+#[test]
+fn requirements_expansion_checks_the_file_limit_before_reading_links() {
+    let repo = repository(&[]);
+    let mut root = String::new();
+    for index in 0..githits_scan::api::MAX_FILES {
+        let path = format!("requirements-{index}.txt");
+        fs::write(repo.path().join(&path), [0xff]).expect("unreadable text");
+        root.push_str("-r ");
+        root.push_str(&path);
+        root.push('\n');
+    }
+    fs::write(repo.path().join("requirements.txt"), root).expect("root");
+    let output = detect(repo.path(), &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("257 files exceed"),
+        "{}",
+        stderr(&output)
+    );
 }

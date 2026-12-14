@@ -145,6 +145,8 @@ pub struct Inventory {
     pub manifest_only: Vec<ManifestOnly>,
     /// Cataloged Go checksum and workspace paths with their metadata sizes.
     pub go_supplements: BTreeMap<String, u64>,
+    /// Candidate pip includes and constraints. Only reachable files are read.
+    pub python_supplements: BTreeMap<String, u64>,
 }
 
 impl Inventory {
@@ -387,6 +389,14 @@ fn add_candidate(
                 .or_default()
                 .lockfiles
                 .push(LockCandidate { file, owner });
+        }
+        Role::PythonSupplement => {
+            inventory.python_supplements.insert(file.path, file.bytes);
+        }
+        Role::Manifest if catalog::is_requirements(&file.path) => {
+            inventory
+                .manifest_only
+                .push(manifest_only(&file, ecosystem));
         }
         Role::Manifest => groups
             .entry((directory_of(&file.path), ecosystem))

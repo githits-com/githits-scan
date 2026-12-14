@@ -87,7 +87,9 @@ fn prepare(request: &Request<'_>, revision: Option<&str>) -> Result<Input, Error
     let mut notices: Vec<_> = snapshot
         .files
         .keys()
-        .filter(|p| !selected.contains(p.as_str()))
+        .filter(|p| {
+            !selected.contains(p.as_str()) && !inventory.python_supplements.contains_key(*p)
+        })
         .map(|p| {
             format!(
                 "{}: package evidence not selected/supported: {p}",

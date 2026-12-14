@@ -617,3 +617,37 @@ fn diff_go_modules_preserve_supplemental_paths_in_each_snapshot() {
         assert!(!body.contains(&format!("filename=\"{path}\"")), "{path}");
     }
 }
+
+#[test]
+fn diff_requirements_follows_links_in_each_revision() {
+    use super::support::{diff as fixture, jobs::ScriptedServer};
+
+    let repo = super::support::repository(&[
+        ("requirements.txt", "-r requirements/base.txt\n"),
+        ("requirements/base.txt", "idna==3.10\n"),
+        ("requirements/dev.txt", "six==1.17.0\n"),
+    ]);
+    committed(repo.path());
+    fs::write(
+        repo.path().join("requirements.txt"),
+        "-r requirements/dev.txt\n",
+    )
+    .expect("head");
+    git(
+        repo.path(),
+        &["commit", "--quiet", "-am", "change included file"],
+    );
+    let report = serde_json::to_vec(&fixture::report()).expect("report");
+    let server = ScriptedServer::respond_with(fixture::exchanges(&report));
+    let output = online(repo.path(), &server.origin());
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let requests = server.requests();
+    let body = String::from_utf8_lossy(&requests[0]);
+    assert_eq!(body.matches("filename=").count(), 4);
+    for (side, file) in [("base", "base"), ("head", "dev")] {
+        assert!(body.contains(&format!(
+            "name=\"{side}_files[]\"; filename=\"requirements/{file}.txt\""
+        )));
+    }
+    assert!(body.contains("idna==3.10") && body.contains("six==1.17.0"));
+}

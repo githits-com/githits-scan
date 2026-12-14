@@ -90,6 +90,16 @@ pub enum Error {
         /// Example exclusion switches naming automatically added member paths.
         exclusions: String,
     },
+    /// A pip input cannot be safely submitted.
+    #[error("{path} line {line}: {reason}")]
+    Requirements {
+        /// Declaring file, without the potentially sensitive directive.
+        path: String,
+        /// Last physical line of the logical requirement.
+        line: usize,
+        /// Public explanation, independent of file contents.
+        reason: &'static str,
+    },
     /// The service did not return a document.
     #[error(transparent)]
     Api(#[from] ApiError),
@@ -223,6 +233,7 @@ impl Error {
             | Self::Environment(_)
             | Self::Upload(_)
             | Self::WorkspaceMemberLimit { .. }
+            | Self::Requirements { .. }
             | Self::MissingLicenseConfig { .. }
             | Self::NoLicensePolicy { .. }
             | Self::LicensePolicy { .. }

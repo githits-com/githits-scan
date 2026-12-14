@@ -31,9 +31,9 @@ pub enum Ecosystem {
     JavaScript,
     /// Deno: `deno.lock` contains the evidence accepted by the service.
     Deno,
-    /// uv, Poetry, PDM, and Pipenv: `uv.lock`, `poetry.lock`, `pdm.lock`, or
-    /// `Pipfile.lock`. Only uv, Poetry, and PDM locks pair with `pyproject.toml`;
-    /// `Pipfile` is not cataloged.
+    /// uv, Poetry, PDM, PEP 751 and Pipenv: `uv.lock`, `poetry.lock`, `pdm.lock`,
+    /// `pylock.toml`, named pylocks or `Pipfile.lock`. All but Pipenv pair with `pyproject.toml`;
+    /// `requirements.txt` resolves independently. `Pipfile` is not cataloged.
     Python,
     /// Swift Package Manager: `Package.resolved` with `Package.swift`.
     Swift,
@@ -160,6 +160,8 @@ pub enum Role {
     Manifest,
     /// Checksum or workspace evidence that requires a selected Go module.
     GoSupplement,
+    /// Local pip input considered only through an explicit requirement or constraint link.
+    PythonSupplement,
 }
 
 /// The same-directory manifest a lockfile belongs to: the file its tool writes
@@ -195,6 +197,10 @@ pub struct Classification {
 enum Matcher {
     /// The final path component equals this name (case-sensitive).
     Name(&'static str),
+    /// An explicitly linked pip input may use a conventional file or directory name.
+    PipInput,
+    /// PEP 751 lock with one nonempty, dot-free name segment.
+    NamedPylock,
     /// The final path component ends with this suffix, including the leading dot.
     Suffix(&'static str),
     /// The final component ends with this suffix and the two parent components
@@ -337,6 +343,13 @@ const NPM_SHRINKWRAP_LOCKFILE: &str = "npm-shrinkwrap.json";
 const NPM_MANIFEST: &str = "package.json";
 
 const PACKAGE_JSON: Owner = Owner::Named(NPM_MANIFEST);
+const REQUIREMENTS: &str = "requirements.txt";
+
+/// Pip roots resolve independently even when the project also records a Python lock.
+pub(crate) fn is_requirements(path: &str) -> bool {
+    path.rsplit('/').next() == Some(REQUIREMENTS)
+}
+
 const PYPROJECT: Owner = Owner::Named("pyproject.toml");
 
 /// Legacy Gradle dependency locks live two directories below their project.
@@ -361,9 +374,21 @@ const RULES: &[Rule] = &[
     lockfile("uv.lock", Ecosystem::Python, PYPROJECT),
     lockfile("poetry.lock", Ecosystem::Python, PYPROJECT),
     lockfile("pdm.lock", Ecosystem::Python, PYPROJECT),
+    lockfile("pylock.toml", Ecosystem::Python, PYPROJECT),
+    Rule {
+        matcher: Matcher::NamedPylock,
+        ecosystem: Ecosystem::Python,
+        role: Role::Lockfile(PYPROJECT),
+    },
     // Owned by `Pipfile`, which the service does not accept as a manifest.
     lockfile("Pipfile.lock", Ecosystem::Python, Owner::Uncombinable),
     manifest("pyproject.toml", Ecosystem::Python),
+    manifest(REQUIREMENTS, Ecosystem::Python),
+    Rule {
+        matcher: Matcher::PipInput,
+        ecosystem: Ecosystem::Python,
+        role: Role::PythonSupplement,
+    },
     lockfile(
         "Package.resolved",
         Ecosystem::Swift,
@@ -455,7 +480,7 @@ const EXCLUDED_COMPONENTS: &[&str] = &[
 /// The exact lockfile names the scanner looks for, in catalog order.
 ///
 /// Meant for messages that tell a user what a scan would have accepted. Pattern
-/// rules (legacy Gradle dependency locks) are not names and are not listed.
+/// rules (named pylocks and legacy Gradle dependency locks) are not names and are not listed.
 pub fn lockfile_names() -> impl Iterator<Item = &'static str> {
     RULES
         .iter()
@@ -513,12 +538,9 @@ pub fn unsupported_hint(path: &Path) -> Option<&'static str> {
     if is_under_excluded_directory(path) {
         return None;
     }
-    match path.file_name()?.to_str()? {
-        "requirements.txt" => Some(
-            "use a supported Python lockfile (uv, Poetry, PDM or Pipenv), or pyproject.toml for manifest resolution",
-        ),
-        _ => None,
-    }
+    let name = path.file_name()?.to_str()?;
+    (name != REQUIREMENTS && name.eq_ignore_ascii_case(REQUIREMENTS))
+        .then_some("pip input names are case-sensitive; use requirements.txt")
 }
 
 /// The directory whose manifests own a lockfile at `relative_path`: its own
@@ -535,8 +557,36 @@ pub fn owning_directory(relative_path: &Path) -> Option<&Path> {
     Some(directory)
 }
 
+// A link cannot turn arbitrary repository text (for example secrets.txt) into evidence.
+fn is_pip_input(path: &Path, name: &str) -> bool {
+    let Some(stem) = name
+        .strip_suffix(".txt")
+        .or_else(|| name.strip_suffix(".in"))
+    else {
+        return false;
+    };
+    if name.eq_ignore_ascii_case(REQUIREMENTS) || stem.is_empty() {
+        return false;
+    }
+    ["requirements", "constraints"].iter().any(|prefix| {
+        stem == *prefix
+            || stem
+                .strip_prefix(prefix)
+                .is_some_and(|tail| tail.starts_with(['-', '_', '.']))
+            || path
+                .ancestors()
+                .skip(1)
+                .any(|dir| dir.file_name().is_some_and(|part| part == *prefix))
+    })
+}
+
 fn matches(matcher: Matcher, path: &Path, file_name: &str) -> bool {
     match matcher {
+        Matcher::PipInput => is_pip_input(path, file_name),
+        Matcher::NamedPylock => file_name
+            .strip_prefix("pylock.")
+            .and_then(|rest| rest.strip_suffix(".toml"))
+            .is_some_and(|segment| !segment.is_empty() && !segment.contains('.')),
         Matcher::Name(expected) => file_name == expected,
         Matcher::Suffix(expected) => has_stem_and_suffix(file_name, expected),
         Matcher::SuffixUnderDirectories(expected, directories) => {
@@ -599,7 +649,7 @@ mod tests {
     fn owner(path: &str) -> Option<Owner> {
         match classification(path)?.role {
             Role::Lockfile(owner) => Some(owner),
-            Role::Manifest | Role::GoSupplement => None,
+            Role::Manifest | Role::GoSupplement | Role::PythonSupplement => None,
         }
     }
 
@@ -623,6 +673,8 @@ mod tests {
             ("uv.lock", Ecosystem::Python),
             ("poetry.lock", Ecosystem::Python),
             ("pdm.lock", Ecosystem::Python),
+            ("pylock.toml", Ecosystem::Python),
+            ("pylock.dev-test_2.toml", Ecosystem::Python),
             ("Pipfile.lock", Ecosystem::Python),
             ("Package.resolved", Ecosystem::Swift),
             ("gradle.lockfile", Ecosystem::Gradle),
@@ -655,6 +707,7 @@ mod tests {
             ("Cargo.toml", Ecosystem::Rust),
             ("package.json", Ecosystem::JavaScript),
             ("pyproject.toml", Ecosystem::Python),
+            ("requirements.txt", Ecosystem::Python),
             ("Package.swift", Ecosystem::Swift),
             ("build.gradle", Ecosystem::Gradle),
             ("build.gradle.kts", Ecosystem::Gradle),
@@ -728,7 +781,13 @@ mod tests {
             "POM.xml",
             "settings.xml",
             "project.pom",
-            "requirements.txt",
+            "pylock..toml",
+            "pylock.dev.test.toml",
+            "Pylock.toml",
+            "pylock.dev.TOML",
+            "pylock.toml.bak",
+            "Requirements.txt",
+            "requirements/Requirements.txt",
             "Pipfile",
             "Cartfile.resolved",
             "paket.lock",
@@ -792,7 +851,7 @@ mod tests {
         let names: Vec<_> = lockfile_names().collect();
         assert_eq!(names.first(), Some(&"Cargo.lock"));
         assert_eq!(names.last(), Some(&"Gopkg.lock"));
-        assert_eq!(names.len(), 24);
+        assert_eq!(names.len(), 25);
         assert!(names.contains(&"bun.lock"));
         for name in &names {
             assert!(lockfile_ecosystem(name).is_some(), "{name}");
@@ -856,6 +915,8 @@ mod tests {
             ("uv.lock", Owner::Named("pyproject.toml")),
             ("poetry.lock", Owner::Named("pyproject.toml")),
             ("pdm.lock", Owner::Named("pyproject.toml")),
+            ("pylock.toml", PYPROJECT),
+            ("pylock.dev.toml", PYPROJECT),
             ("Pipfile.lock", Owner::Uncombinable),
             ("Package.resolved", Owner::Named("Package.swift")),
             ("gradle.lockfile", Owner::Uncombinable),
@@ -880,7 +941,7 @@ mod tests {
         }
         assert_eq!(
             cases.len(),
-            lockfile_names().count() + 1,
+            lockfile_names().count() + 2,
             "every lockfile rule"
         );
     }
@@ -890,7 +951,10 @@ mod tests {
         let owned = RULES.iter().filter_map(|rule| match rule.role {
             Role::Lockfile(Owner::Named(name)) => Some((rule, name.to_owned())),
             Role::Lockfile(Owner::OnlyWithSuffix(suffix)) => Some((rule, format!("App{suffix}"))),
-            Role::Lockfile(Owner::Uncombinable) | Role::Manifest | Role::GoSupplement => None,
+            Role::Lockfile(Owner::Uncombinable)
+            | Role::Manifest
+            | Role::GoSupplement
+            | Role::PythonSupplement => None,
         });
         for (rule, owner) in owned {
             let manifest = classification(&owner);
