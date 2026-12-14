@@ -136,6 +136,9 @@ struct AuditArgs {
     /// Write versioned facts and shared remediation explanations as plain-text JSON blocks
     #[arg(long, conflicts_with_all = ["json", "explain"], display_order = 61)]
     presentation_json: bool,
+    /// Write vulnerability alerts and audit notices as SARIF 2.1.0 for GitHub Code Scanning
+    #[arg(long, conflicts_with_all = ["json", "presentation_json", "explain"], display_order = 62)]
+    sarif: bool,
     /// Show full fix guidance, advisory and archive evidence, search evidence, manifests, outdated versions, and duplicates
     #[arg(long, display_order = 65)]
     details: bool,
@@ -597,7 +600,9 @@ fn run_audit(args: &AuditArgs) -> Result<Outcome, commands::Error> {
 }
 
 const fn audit_format(args: &AuditArgs) -> audit::Format {
-    if args.presentation_json {
+    if args.sarif {
+        audit::Format::Sarif
+    } else if args.presentation_json {
         audit::Format::PresentationJson
     } else if args.json {
         audit::Format::Json

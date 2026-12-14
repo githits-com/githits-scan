@@ -277,7 +277,11 @@ impl Plan {
     }
 
     /// Compose the inline summary and indicate whether a Details link is useful.
-    pub(super) fn compact(&self, r: &Record, report_limits: &[String]) -> (String, bool) {
+    pub(in crate::commands::audit) fn compact(
+        &self,
+        r: &Record,
+        report_limits: &[String],
+    ) -> (String, bool) {
         let addition = super::added::compact_changes(
             r.changes
                 .iter()

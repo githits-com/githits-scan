@@ -7,10 +7,10 @@ use crate::api::audit::routine::{Advice, HeldRelease, KnownAdvice, ReleaseAge, R
 use crate::coverage::Attention;
 use crate::style::Palette;
 
-mod bundled;
+pub(super) mod bundled;
 mod components;
-mod composer_advisory;
-mod composer_platform;
+pub(super) mod composer_advisory;
+pub(super) mod composer_platform;
 pub(super) mod lifecycle;
 mod native;
 pub(super) mod remediation;

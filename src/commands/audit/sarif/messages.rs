@@ -1,0 +1,177 @@
+//! Reader-facing alert text and notices that must not create active vulnerabilities.
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::io;
+use std::rc::Rc;
+
+use serde_json::{Value, json};
+
+use super::super::{
+    presentation::{self, Plan, ReasonDetail, context, list},
+    render,
+    view::{BundledMatch, Finding, View, remediation::State},
+};
+use crate::{commands::safe, coverage::Attention, style::Palette};
+
+pub(super) fn message(text: &str) -> Value {
+    // Literal braces in SARIF messages must survive placeholder substitution.
+    json!({"text":text.replace('{',"{{").replace('}',"}}")})
+}
+
+pub(super) fn notice(level: &str, text: &str) -> Value {
+    json!({"level":level,"message":message(text)})
+}
+
+pub(super) fn package(f: &Finding, id: &str) -> String {
+    let kind = if f.malicious {
+        "reported as malicious"
+    } else {
+        "affected"
+    };
+    let mut text = format!("{} is {kind} ({}).", safe(&f.package), safe(id));
+    if let Some(title) = &f.title {
+        let _ = write!(text, " {}", safe(title.trim()));
+        if !text.ends_with(['.', '?', '!']) {
+            text.push('.');
+        }
+    }
+    if !f.aliases.is_empty() {
+        let _ = write!(text, " Aliases: {}.", list(&f.aliases));
+    }
+    if !f.proposed_fixes.is_empty() {
+        let _ = write!(
+            text,
+            " Advisory-reported fix versions: {}.",
+            list(&f.proposed_fixes)
+        );
+    }
+    if !f.verified_advisory_fixes.is_empty() {
+        let _ = write!(
+            text,
+            " Versions checked against the package’s known advisories: {}.",
+            list(&f.verified_advisory_fixes)
+        );
+    }
+    if !f.verified_advisory_fixes.is_empty() || !f.proposed_fixes.is_empty() {
+        text.push_str(" Verify project compatibility before upgrading.");
+    }
+    text
+}
+
+pub(super) fn bundled(group: &BundledMatch, id: &str) -> String {
+    let g = &group.facts;
+    let mut text = format!(
+        "{} applies only if you install {} archive {} ({}) containing {} {}.",
+        safe(id),
+        safe(&g.coordinate.to_string()),
+        safe(&g.artifact_path),
+        safe(&g.platform),
+        safe(&g.component),
+        safe(&g.component_version)
+    );
+    if group.attribution_unverified {
+        text.push_str(" Scan could not verify the archive binding or advisory count.");
+    }
+    text
+}
+
+pub(super) struct Candidate<'a> {
+    files: BTreeSet<&'a str>,
+    text: String,
+}
+
+pub(super) fn for_file(
+    text: &str,
+    file: &str,
+    candidates: &[Rc<Candidate<'_>>],
+    tentative: bool,
+) -> String {
+    let mut result = String::new();
+    if tentative {
+        result.push_str("Composer retained this candidate after selection failed. ");
+    }
+    result.push_str(text);
+    for candidate in candidates {
+        if candidate.files.is_empty() || candidate.files.contains(file) {
+            result.push_str(&candidate.text);
+        }
+    }
+    result
+}
+
+// Joint guidance can cover several findings. Retain one explanation per record.
+pub(super) fn guidance<'a>(
+    view: &'a View,
+    notes: &mut Vec<Value>,
+) -> BTreeMap<usize, Vec<Rc<Candidate<'a>>>> {
+    let mut guidance = BTreeMap::<_, Vec<_>>::new();
+    let State::Present(data) = &view.remediation else {
+        return guidance;
+    };
+    for r in &data.recommendations {
+        let plan = Plan::new(
+            r,
+            &data.status,
+            &context::Context::record(r),
+            ReasonDetail::Evidence,
+        );
+        let (summary, _) = plan.compact(r, &data.limits.reasons);
+        if r.addressed_indices.is_empty() {
+            notes.push(notice("note", &format!("{} — {summary}", safe(&r.subject))));
+            continue;
+        }
+        let candidate = Rc::new(Candidate {
+            files: r
+                .changes
+                .iter()
+                .flat_map(|c| &c.data.paths)
+                .map(String::as_str)
+                .collect(),
+            text: format!(" Candidate for {} — {summary}", safe(&r.subject)),
+        });
+        for &key in &r.addressed_indices {
+            guidance.entry(key).or_default().push(Rc::clone(&candidate));
+        }
+    }
+    guidance
+}
+
+pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
+    let mut notes = Vec::new();
+    let mut buffer = Vec::new();
+    for issue in &view.issues {
+        render::issue(issue, &mut buffer)?;
+        let level = if issue.attention == Attention::Actionable {
+            "warning"
+        } else {
+            "note"
+        };
+        notes.push(notice(level, String::from_utf8_lossy(&buffer).trim()));
+        buffer.clear();
+    }
+    if let Some(bundle) = &view.bundled
+        && bundle.coverage_incomplete
+    {
+        render::bundled::coverage(bundle, true, &mut buffer, Palette::PLAIN)?;
+    }
+    render::composer_advisory::write(view, &mut buffer)?;
+    render::composer_platform::write(&view.composer_platform, false, &mut buffer)?;
+    if !buffer.is_empty() {
+        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+    }
+    if let State::Present(data) = &view.remediation {
+        buffer.clear();
+        render::remediation::decisions(data, &mut buffer)?;
+        render::remediation::shared_limits(data, &mut buffer)?;
+        if !buffer.is_empty() {
+            notes.push(notice("note", String::from_utf8_lossy(&buffer).trim()));
+        }
+    }
+    for note in &view.limitations {
+        notes.push(notice("note", &safe(note)));
+    }
+    for note in presentation::messages(view) {
+        notes.push(notice("note", &note));
+    }
+    Ok(notes)
+}

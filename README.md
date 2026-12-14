@@ -210,8 +210,10 @@ githits-scan audit
 githits-scan audit --details
 githits-scan audit --json -o audit.json
 githits-scan audit --presentation-json -o audit-presentation.json
+githits-scan audit --sarif -o audit.sarif
 githits-scan audit . --json --save-analysis analysis.json > audit.json
 githits-scan audit --from-analysis analysis.json --details -o audit.txt
+githits-scan audit --from-analysis analysis.json --sarif -o audit.sarif
 ```
 
 The default report leads with suggested updates and explains what blocks or
@@ -223,6 +225,14 @@ reading the report from a script.
 both files, redirect stdout to a separate path. `--from-analysis` reads the saved
 archive offline. When replaying, omit the repository path, `--config`,
 `--no-check`, `--lockfiles-only`, `--exclude` and `--save-analysis`.
+
+For [GitHub code scanning](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support),
+run the audit from the checkout root so alert paths match the repository.
+Upload the freshly generated `audit.sarif` even when Scan exits 1 with findings.
+Keep the audit exit code as your gate. Maintenance findings and coverage gaps
+can trigger exit 1 with no vulnerability alerts. Check the [SARIF run notices](docs/implementation/audit.md#sarif-for-github-code-scanning)
+for ignored advisories, missing file evidence and incomplete checks.
+SARIF can contain private package names, file paths and ignore reasons.
 
 Audit requests report v5 automatically to show native lifecycle warnings and compact
 fix guidance from a single job. Reports can include potentially applicable advisories

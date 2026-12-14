@@ -91,7 +91,7 @@ fn match_details(group: &BundledMatch, out: &mut dyn Write) -> io::Result<()> {
     Ok(())
 }
 
-fn coverage(
+pub(in crate::commands::audit) fn coverage(
     bundle: &Bundled,
     details: bool,
     out: &mut dyn Write,

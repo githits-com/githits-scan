@@ -43,6 +43,8 @@ mod audit_release_age;
 mod audit_remediation;
 #[path = "audit_report.rs"]
 mod audit_report;
+#[path = "audit_sarif.rs"]
+mod audit_sarif;
 #[path = "audit_saved_flags.rs"]
 mod audit_saved_flags;
 #[path = "audit_search.rs"]
