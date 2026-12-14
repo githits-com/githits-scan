@@ -19,6 +19,7 @@ use crate::env::EnvError;
 use crate::license::DocumentError;
 
 pub mod audit;
+mod destination;
 pub mod detect;
 pub mod diff;
 mod evidence;
@@ -169,6 +170,25 @@ pub enum Error {
         /// Safe structural diagnostic without input excerpts.
         source: crate::api::licenses::ReportError,
     },
+    /// The service rejected the inventory Scan derived from the supplied SBOM.
+    #[error(
+        "the service rejected the package inventory Scan generated from {}. Contact support with request ID {request_id}",
+        safe_path(path)
+    )]
+    InventoryRejected {
+        /// Selected SBOM.
+        path: PathBuf,
+        /// Service request reference.
+        request_id: String,
+    },
+    /// The selected inventory has no usable package evidence or is malformed.
+    #[error("cannot audit {}: {reason}", safe_path(path))]
+    InvalidInventory {
+        /// Selected SBOM.
+        path: PathBuf,
+        /// Diagnostic without document excerpts.
+        reason: &'static str,
+    },
     /// The saved analysis format or contained report is invalid.
     #[error("invalid analysis {}: {reason}", path.display())]
     InvalidAnalysis {
@@ -249,6 +269,7 @@ impl Error {
             | Self::Document(_)
             | Self::DocumentTooLarge { .. }
             | Self::InvalidAnalysis { .. }
+            | Self::InvalidInventory { .. }
             | Self::InvalidLicenseReport { .. }
             | Self::AnalysisExists { .. }
             | Self::NoAuditPackage { .. } => ErrorKind::Usage,
@@ -262,6 +283,7 @@ impl Error {
             | Self::Output(_)
             | Self::ReadDocument { .. }
             | Self::OutputFile { .. }
+            | Self::InventoryRejected { .. }
             | Self::SaveAnalysis { .. } => ErrorKind::Execution,
         }
     }

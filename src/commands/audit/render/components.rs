@@ -3,6 +3,7 @@
 use std::io::{self, Write};
 
 use super::{list, safe};
+use crate::audit::inventory::{Reason, Skipped};
 use crate::commands::audit::view::{
     components::{Components, Finding, Gap, Row},
     human_severity,
@@ -11,6 +12,7 @@ use crate::style::Palette;
 
 pub(super) fn write(
     results: &Components,
+    skipped: Option<&[Skipped]>,
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
@@ -18,19 +20,100 @@ pub(super) fn write(
     super::heading("Components audited", results.rows.len(), out, palette)?;
     for row in &results.rows {
         if details || !row.findings.is_empty() || !row.incomplete_checks.is_empty() {
-            write_usage(row, details, out)?;
+            write_usage(row, skipped.is_some(), details, out)?;
         }
+    }
+    if let Some(entries) = skipped {
+        write_skipped(entries, details, out)?;
+    }
+    Ok(())
+}
+pub(in crate::commands::audit) fn write_skipped(
+    entries: &[Skipped],
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    if details && let Some(note) = entries.iter().find(|e| !e.reason.actionable()) {
+        writeln!(out, "\nInventory scope — {}.", note.reason.message())?;
+    }
+    let entries = entries.iter().filter(|e| e.reason.actionable());
+    if entries.clone().next().is_none() {
+        return Ok(());
+    }
+    writeln!(out, "\nIncomplete SBOM coverage")?;
+    let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for entry in entries {
+        if !details
+            && matches!(entry.reason, Reason::Unsupported)
+            && let Some(kind) = &entry.package_type
+        {
+            groups.entry(kind).or_default().push(entry.name.as_str());
+            continue;
+        }
+        let name = if entry.name.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", safe(&entry.name))
+        };
+        let Some(position) = entry.position else {
+            writeln!(out, "  Inventory{name} — {}.", entry.reason.message())?;
+            resolution_reasons(&entry.reasons, out)?;
+            continue;
+        };
+        writeln!(
+            out,
+            "  Entry {}{name} — {}.",
+            position,
+            entry.reason.message()
+        )?;
+    }
+    for (kind, names) in groups {
+        let examples = names
+            .iter()
+            .copied()
+            .filter(|name| !name.trim().is_empty())
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(", ");
+        write!(
+            out,
+            "  Scan could not map {} with {} package URLs to a supported source.",
+            crate::commands::plural(names.len(), "package"),
+            safe(kind)
+        )?;
+        if !examples.is_empty() {
+            write!(out, " Examples: {}", safe(&examples))?;
+        }
+        writeln!(out)?;
     }
     Ok(())
 }
 
-fn write_usage(row: &Row, details: bool, out: &mut dyn Write) -> io::Result<()> {
+fn resolution_reasons(reasons: &[String], out: &mut dyn Write) -> io::Result<()> {
+    for reason in reasons {
+        let text=crate::commands::evidence::reason(reason)
+            .unwrap_or("Scan cannot interpret the recorded resolution reason. See JSON for the original value.");
+        writeln!(out, "    {text}")?;
+    }
+    Ok(())
+}
+
+pub(in crate::commands::audit) fn write_usage(
+    row: &Row,
+    sbom: bool,
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let usage = &row.observation;
-    write!(out, "  {} ({})", safe(&usage.id), safe(&usage.target))?;
-    if let Some(version) = &usage.version
-        && !usage.target.ends_with(&format!("@{version}"))
-    {
-        write!(out, " at {}", safe(version))?;
+    if sbom {
+        write!(out, "  {}", safe(&usage.coordinate()))?;
+    } else {
+        write!(out, "  {} ({})", safe(&usage.id), safe(&usage.target))?;
+        if let Some(version) = &usage.version
+            && !usage.target.ends_with(&format!("@{version}"))
+        {
+            write!(out, " at {}", safe(version))?;
+        }
     }
     if let Some(path) = &usage.path {
         write!(out, " [{}]", safe(path))?;
@@ -110,6 +193,13 @@ fn write_gap(gap: &Gap, out: &mut dyn Write) -> io::Result<()> {
     writeln!(out, "    {}", safe(explanation))?;
     if !facts.next_step.trim().is_empty() {
         writeln!(out, "      {}", safe(&facts.next_step))?;
+    }
+    if let Some(retry) = &facts.retry_at {
+        writeln!(
+            out,
+            "      The service supplied a retry time of {}.",
+            safe(retry)
+        )?;
     }
     Ok(())
 }

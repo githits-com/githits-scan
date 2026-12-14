@@ -95,6 +95,25 @@ zero-based index into that lockfile view's `next_steps` array of Scan guidance.
 `issues` entries still describe audit attention and preserve their exit behavior.
 Older Audit v3 reports and their saved analyses can omit `composer_platform`.
 
+### Component audits
+
+For `audit --sbom`, read `components.summary` (observations, findings and gaps)
+and `components.rows` in inventory order. Each row includes the generated usage
+ID, target, supplied version, findings with advisory evidence and verified
+remedies, and incomplete checks with messages and next steps. Dependency
+summary counts and `vulnerabilities` remain scoped to dependency evidence.
+Local omissions appear in `skipped_components` with position, name preview,
+package type when available and reason. Incomplete project resolution uses the project path when available
+and omits position. Resolution causes are retained in `reasons`. A composition
+limitation also omits position and sets only `incomplete`. A skipped package,
+unresolved project or actionable service gap sets `incomplete` and `actionable_incomplete`.
+Informational service gaps set only `incomplete`.
+Presentation JSON includes these fields under `audit`. A focused offline
+explanation includes matching vulnerable rows in `components`, all rows with
+service gaps in `audit_component_gaps`, and the same local `skipped_components`.
+
+### Dependency facts
+
 Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
 provenance, required `summary`, and useful common groups:
 `vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,

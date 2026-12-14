@@ -32,6 +32,8 @@ pub(super) struct View {
     pub minimum_release_age_days: Option<u16>,
     pub summary: Summary,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_components: Option<Vec<crate::audit::inventory::Skipped>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub lifecycle: Option<crate::api::audit::lifecycle::Lifecycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deprecation_coverage: Option<DeprecationCoverage>,
@@ -335,6 +337,7 @@ impl View {
             incomplete: a.incomplete,
             actionable_incomplete: a.actionable_incomplete,
             analysis: None,
+            skipped_components: None,
             minimum_release_age_days: report.data.minimum_release_age_days,
             summary: Summary {
                 dependencies: s.dependencies,

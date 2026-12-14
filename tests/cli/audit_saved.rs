@@ -349,22 +349,74 @@ fn audit_saved_binary_existing_destination_stops_before_discovery_or_upload() {
 }
 
 #[test]
+fn audit_saved_missing_parent_fails_before_upload() {
+    let root = repo();
+    let file = root.path().join("missing-parent").join("analysis.json");
+    let origin = "http://127.0.0.1:1";
+    let output = run(
+        root.path(),
+        Some(origin),
+        &["--save-analysis", file.to_str().expect("path"), "--json"],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("missing-parent"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(output.stdout, b"");
+    assert!(!file.exists());
+}
+
+#[test]
 fn audit_saved_binary_late_save_failure_writes_no_report() {
-    for report in [json!({"schema_version":5}), graph()] {
-        let root = repo();
-        let file = root.path().join("missing-parent").join("analysis.json");
-        let mock = server(&serde_json::to_vec(&report).expect("report"));
-        let output = run(
-            root.path(),
-            Some(&mock.origin()),
-            &["--save-analysis", file.to_str().expect("path"), "--json"],
-        );
-        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-        assert!(output.stdout.is_empty(), "{:?}", output.stdout);
-        assert!(!file.exists());
-        assert!(!stderr(&output).contains("saved "));
-        assert_eq!(mock.requests().len(), 3);
-    }
+    use crate::support::jobs::response_handler;
+    let root = repo();
+    let file = root.path().join("analysis.json");
+    let other = file.clone();
+    let mut terminal = snapshot("succeeded", "succeeded", 1);
+    terminal["kind"] = "audit".into();
+    terminal["format"] = "json".into();
+    let mut report = combined(clean());
+    acknowledge_default_release_age(&mut report);
+    let body = serde_json::to_vec(&report).expect("report");
+    let mock = ScriptedServer::with_handlers(vec![
+        Box::new(move |stream| {
+            fs::write(other, b"concurrent writer").expect("create during audit");
+            response_handler(accept_response())(stream);
+        }),
+        response_handler(events_response(&[terminal])),
+        response_handler(response(
+            "200 OK",
+            &[("Content-Type", "application/json")],
+            &body,
+        )),
+    ]);
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--save-analysis", file.to_str().expect("path"), "--json"],
+    );
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("analysis.json"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(output.stdout, b"");
+    assert_eq!(fs::read(file).expect("retained"), b"concurrent writer");
+    assert_eq!(mock.requests().len(), 3);
+}
+
+#[test]
+fn audit_saved_replay_preserves_input() {
+    let root = repo();
+    let file = root.path().join("analysis.json");
+    let data = include_bytes!("../fixtures/audit/analysis.json");
+    fs::write(&file, data).expect("write");
+    let output = offline(&file, &["--output", file.to_str().expect("file")]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(fs::read(file).expect("read"), data);
 }
 
 #[test]

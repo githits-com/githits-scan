@@ -1,0 +1,594 @@
+use super::*;
+use serde_json::{Value, json};
+
+const CDX: &str = include_str!("../fixtures/sbom/audit/minimist.cdx.json");
+const SPDX: &str = include_str!("../fixtures/sbom/audit/minimist.spdx");
+
+fn result(finding: bool, gap: bool) -> Value {
+    let mut report = clean();
+    report["summary"]["dependencies"] = 0.into();
+    for field in ["vulnerabilities", "outdated"] {
+        report["coverage"][field]["candidates_count"] = 0.into();
+        report["coverage"][field]["checked_count"] = 0.into();
+    }
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("coverage")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(0, 0, 0, 0, 0, "npm");
+    }
+    let mut row = json!({"id":"item-1","target":"npm:minimist","version":"0.0.8","kind":null,"path":null,"findings":[],"incomplete_checks":[]});
+    if finding {
+        row["findings"] = json!([{"advisory_id":"GHSA-demo","summary":"Prototype pollution","aliases":[],"related_advisory_ids":[],"severity_score":7.5,"severity_type":"CVSS","scope":"package_version","verified_remedies":["1.2.6"],"evidence":[{"advisory_id":"GHSA-demo","source":"osv","kind":"package_version"}]}]);
+    }
+    if gap {
+        row["incomplete_checks"] = json!([{"check":"internal_check","reason":"internal_reason","message":"The advisory feed was incomplete.","next_step":"Check the publisher's advisory.","retry_at":null}]);
+    }
+    report["components"] = json!({"summary":{"observations":1,"findings":u8::from(finding),"gaps":u8::from(gap)},"rows":[row]});
+    report
+}
+
+fn fresh(input: &str, report: &Value, extra: &[&str]) -> Output {
+    let dir = repository(&[("bom", input), ("githits-scan.toml", "invalid")]);
+    let r = if report["schema_version"] == 3 {
+        combined(report.clone())
+    } else {
+        report.clone()
+    };
+    let s = raw_server(&serde_json::to_vec(&r).expect("report"));
+    let output = githits_scan()
+        .current_dir(dir.path())
+        .args(["audit", "--sbom", "bom", "--no-color"])
+        .args(extra)
+        .env("GITHITS_API_TOKEN", "test-token")
+        .env("GITHITS_API_URL", s.origin())
+        .output()
+        .expect("binary");
+    let requests = s.requests();
+    assert_eq!(requests.len(), 3, "{}", stderr(&output));
+    let request = String::from_utf8_lossy(&requests[0]);
+    assert_eq!(request.matches("filename=").count(), 1);
+    assert!(request.contains("filename=\"component.yml\""));
+    let body = request
+        .split_once("filename=\"component.yml\"")
+        .expect("inventory part")
+        .1;
+    let yaml = body
+        .split_once("\r\n\r\n")
+        .expect("part headers")
+        .1
+        .split_once("\r\n--")
+        .expect("boundary")
+        .0;
+    assert_eq!(
+        yaml,
+        "schema_version: 1\ncomponents:\n  - {\"id\":\"item-1\",\"target\":\"npm:minimist\",\"version\":\"0.0.8\"}\n"
+    );
+    assert!(!request.contains("private-note"));
+    output
+}
+
+#[test]
+fn audit_sbom_formats_save_and_replay_findings() {
+    for (format, document) in [("cyclonedx", CDX), ("spdx", SPDX)] {
+        let s = ScriptedServer::success(format, document.as_bytes());
+        let generated = generate(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/audit/live-minimist")
+                .as_path(),
+            Some("test-token"),
+            Some(&s.origin()),
+            &["--format", format],
+        );
+        assert_eq!(generated.status.code(), Some(0), "{}", stderr(&generated));
+        assert_eq!(s.requests().len(), 3);
+        let input = std::str::from_utf8(&generated.stdout).expect("document");
+        let dir = tempfile::tempdir().expect("dir");
+        let file = dir.path().join("analysis");
+        let output = fresh(
+            input,
+            &result(true, false),
+            &["--json", "--save-analysis", file.to_str().expect("path")],
+        );
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let facts: Value = serde_json::from_slice(&output.stdout).expect("json");
+        assert_eq!(facts["components"]["summary"]["findings"], 1);
+        let saved: Value =
+            serde_json::from_slice(&fs::read(&file).expect("archive")).expect("json");
+        assert_eq!(saved["schema_version"], 3);
+        assert_eq!(saved["producer_report"]["schema_version"], 5);
+        assert_eq!(saved["skipped_components"], facts["skipped_components"]);
+        assert!(saved["skipped_components"].is_array());
+        let focused = offline(&file, &["--explain", "npm:minimist@0.0.8", "--json"]);
+        assert_eq!(focused.status.code(), Some(1), "{}", stderr(&focused));
+        assert!(stdout(&focused).contains("GHSA-demo"));
+        let explanation = offline(&file, &["--explain", "npm:minimist@0.0.8"]);
+        assert!(
+            !stdout(&explanation).contains("Audit evidence gaps"),
+            "{}",
+            stdout(&explanation)
+        );
+        if format == "cyclonedx" {
+            let details = offline(&file, &["--explain", "npm:minimist@0.0.8", "--details"]);
+            assert!(
+                stdout(&details).contains("Inventory scope"),
+                "{}",
+                stdout(&details)
+            );
+        }
+        let replay = offline(&file, &["--details"]);
+        assert_eq!(replay.status.code(), Some(1), "{}", stderr(&replay));
+        let text = stdout(&replay);
+        for term in [
+            "npm:minimist@0.0.8",
+            "GHSA-demo",
+            "Prototype pollution",
+            "1.2.6",
+        ] {
+            assert!(text.contains(term), "{text}");
+        }
+        assert!(
+            !text.contains("No vulnerabilities") && !text.contains("No audit findings"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn audit_sbom_informational_checks_keep_shared_attention_policy() {
+    let mut report = result(false, true);
+    let gap = &mut report["components"]["rows"][0]["incomplete_checks"][0];
+    gap["check"] = "artifact_applicability".into();
+    gap["reason"] = "artifact_scope_unproved".into();
+    let output = fresh(SPDX, &report, &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(facts["incomplete"], true);
+    assert_eq!(facts["actionable_incomplete"], false);
+}
+
+#[test]
+fn audit_sbom_coverage_and_missing_response() {
+    let output = fresh(CDX, &result(false, false), &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{} {}",
+        stderr(&output),
+        stdout(&output)
+    );
+    let output = fresh(CDX, &result(false, true), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stdout(&output).contains("feed was incomplete")
+            && !stdout(&output).contains("internal_reason")
+    );
+    for report in [clean(), {
+        let mut r = result(false, false);
+        r["components"]["rows"][0]["id"] = "other".into();
+        r
+    }] {
+        let output = fresh(CDX, &report, &["--json"]);
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(output.stdout, b"");
+        assert!(
+            stderr(&output).contains("req-audit-result"),
+            "{}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn audit_sbom_rejects_repository_flags_and_empty_inventory() {
+    for flag in [
+        ".",
+        "--config=x",
+        "--exclude=x",
+        "--no-check",
+        "--lockfiles-only",
+        "--from-analysis=x",
+    ] {
+        let output = githits_scan()
+            .args(["audit", "--sbom", "bom", flag])
+            .output()
+            .expect("binary");
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            stderr(&output).contains("cannot be used"),
+            "{}",
+            stderr(&output)
+        );
+    }
+    let dir = repository(&[("bom", "SPDXVersion: SPDX-2.3\nPackageName: local\n")]);
+    let output = githits_scan()
+        .current_dir(dir.path())
+        .args(["audit", "--sbom", "bom"])
+        .env("GITHITS_API_TOKEN", "test-token")
+        .env("GITHITS_API_URL", "http://127.0.0.1:1")
+        .output()
+        .expect("binary");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("package URL"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn audit_sbom_skips_survive_presentation_and_replay() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("saved");
+    let input = format!(
+        "{SPDX}\nPackageName: private\nPackageVersion: 1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/private@2\n"
+    );
+    let output = fresh(
+        &input,
+        &result(false, false),
+        &[
+            "--presentation-json",
+            "--save-analysis",
+            file.to_str().expect("path"),
+        ],
+    );
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("presentation");
+    assert_eq!(facts["audit"]["actionable_incomplete"], true);
+    assert_eq!(
+        facts["audit"]["skipped_components"][0]["reason"],
+        "conflict"
+    );
+    let replay = offline(&file, &[]);
+    assert_eq!(replay.status.code(), Some(1), "{}", stderr(&replay));
+    assert!(
+        stdout(&replay).contains("conflicting package URLs"),
+        "{}",
+        stdout(&replay)
+    );
+}
+
+#[test]
+fn audit_sbom_third_party_files_preserve_partial_coverage() {
+    for (input, package, reason) in [
+        (
+            include_str!("../fixtures/sbom/audit/third-party.cdx.json"),
+            "unversioned",
+            "no installed version",
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/third-party.spdx"),
+            "unnamed-source",
+            "no package URL",
+        ),
+    ] {
+        let output = fresh(input, &result(false, false), &["--quiet"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(text.contains(package) && text.contains(reason), "{text}");
+        assert!(
+            !text.contains("fake") && !text.contains("private-note"),
+            "{text}"
+        );
+    }
+}
+
+fn preflight(input: &str, extra: &[&str]) -> Output {
+    let dir = repository(&[("bom", input)]);
+    fs::hard_link(dir.path().join("bom"), dir.path().join("alias")).expect("alias");
+    githits_scan()
+        .current_dir(dir.path())
+        .args(["audit", "--sbom", "bom"])
+        .args(extra)
+        .env("GITHITS_API_TOKEN", "test-token")
+        .env("GITHITS_API_URL", "http://127.0.0.1:1")
+        .output()
+        .expect("binary")
+}
+
+#[test]
+fn audit_sbom_output_alias_preflight() {
+    for name in ["bom", "./bom", "alias"] {
+        let output = preflight(CDX, &["-o", name]);
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert!(stderr(&output).contains("different file"));
+    }
+}
+
+#[test]
+fn audit_sbom_oversized_skips_preflight() {
+    let entry = format!(r#"{{"type":"library","name":"{}"}},"#, "a".repeat(120));
+    let input = format!(
+        r#"{{"bomFormat":"CycloneDX","specVersion":"1.7","components":[{}{{"name":"demo","purl":"pkg:npm/demo@1"}}]}}"#,
+        entry.repeat(108_000)
+    );
+    assert!(input.len() <= githits_scan::api::MAX_RESPONSE_BYTES);
+    let output = preflight(&input, &["--save-analysis", "archive"]);
+    assert!(
+        stderr(&output).contains("skipped entries"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn audit_sbom_malformed_component_preflight() {
+    let mut doc: Value = serde_json::from_str(CDX).expect("fixture");
+    doc["components"][0] = json!(42);
+    let input = doc.to_string();
+    let output = preflight(&input, &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}
+
+#[test]
+fn audit_sbom_declared_incomplete() {
+    let mut doc: Value = serde_json::from_str(CDX).expect("fixture");
+    doc["compositions"] = json!([{"aggregate":"incomplete","assemblies":["root"]}]);
+    let output = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert!(!stdout(&output).contains("Incomplete SBOM coverage"));
+    let details = fresh(&doc.to_string(), &result(false, false), &["--details"]);
+    assert!(stdout(&details).contains("incomplete composition"));
+    let structured = fresh(CDX, &result(false, false), &["--json"]);
+    let facts: Value = serde_json::from_slice(&structured.stdout).expect("json");
+    assert_eq!(facts["incomplete"], true);
+    assert_eq!(facts["actionable_incomplete"], false);
+}
+
+#[test]
+fn audit_sbom_repeated_resolution_and_reasons() {
+    let mut doc: Value = serde_json::from_str(CDX).expect("fixture");
+    doc["properties"].as_array_mut().expect("props").push(json!({"name":"githits:resolutions","value":r#"[{"path":"app/pom.xml","status":"partial","diagnostics":[{"reason":"unsupported_ecosystem"}]}]"#}));
+    let output = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("app/pom.xml")
+            && stdout(&output).contains("ecosystem not supported"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn audit_sbom_focused_gaps() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("archive");
+    let output = fresh(
+        include_str!("../fixtures/sbom/audit/third-party.cdx.json"),
+        &result(true, false),
+        &["--save-analysis", file.to_str().expect("path")],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let output = offline(&file, &["--explain", "npm:minimist@0.0.8"]);
+    assert!(stdout(&output).contains("Replay without --explain"));
+    let output = offline(&file, &["--explain", "npm:minimist@0.0.8", "--json"]);
+    assert!(stdout(&output).contains("unversioned"));
+}
+
+#[test]
+fn audit_sbom_artifact_scope_and_severity() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("report");
+    let mut r = combined(result(true, true));
+    let row = &mut r["components"]["rows"][0];
+    row["target"] = "github:example/tools@v1".into();
+    row["version"] = Value::Null;
+    row["kind"] = "github_workflow".into();
+    row["path"] = ".github/workflows/test.yml".into();
+    row["findings"][0]["severity_type"] = "CVSS_V3".into();
+    row["incomplete_checks"][0]["retry_at"] = "2026-10-15T12:00:00Z".into();
+    fs::write(&file, r.to_string()).expect("report");
+    let out = offline(&file, &["--details"]);
+    let text = stdout(&out);
+    for term in [
+        ".github/workflows/test.yml",
+        "CVSS 7.5",
+        "2026-10-15T12:00:00Z",
+    ] {
+        assert!(text.contains(term), "{text}");
+    }
+}
+
+#[test]
+fn audit_sbom_unbound_bundle() {
+    let mut r = result(false, false);
+    r["bundled"] = crate::support::audit::bundled();
+    let output = fresh(CDX, &r, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(
+        facts["bundled"]["groups"][1]["attribution_unverified"],
+        true
+    );
+}
+
+#[test]
+fn audit_sbom_grace_period() {
+    let mut r = result(false, false);
+    r["minimum_release_age_days"] = 2.into();
+    let output = fresh(CDX, &r, &[]);
+    assert_eq!(output.status.code(), Some(3));
+    assert!(!stderr(&output).contains("[audit]"));
+    assert!(stderr(&output).contains("req-audit-result"));
+}
+
+#[test]
+fn audit_sbom_container_subject_and_package_groups() {
+    let input = include_str!("../fixtures/sbom/audit/container.cdx.json");
+    let output = fresh(input, &result(false, false), &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{} {}",
+        stdout(&output),
+        stderr(&output)
+    );
+    let mut doc: Value = serde_json::from_str(input).expect("document");
+    for i in 0..10 {
+        doc["components"].as_array_mut().expect("components").push(json!({"type":"library","name":format!("lib{i}"),"purl":format!("pkg:deb/debian/lib{i}@1?arch=amd64")}));
+    }
+    let output = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(
+        text.contains("10 packages")
+            && text.contains("deb")
+            && text.contains("lib0")
+            && !text.contains("lib9"),
+        "{text}"
+    );
+    let details = fresh(&doc.to_string(), &result(false, false), &["--details"]);
+    assert!(stdout(&details).contains("lib9"));
+}
+
+#[test]
+fn audit_sbom_malformed_supported_urls_are_not_grouped_with_unknown_types() {
+    let mut doc: Value = serde_json::from_str(CDX).expect("fixture");
+    for url in [
+        "pkg:composer/monolog@1",
+        "pkg:github/owner@1",
+        "pkg:golang/a//b@1",
+    ] {
+        doc["components"]
+            .as_array_mut()
+            .expect("components")
+            .push(json!({"name":"bad","purl":url}));
+    }
+    let report = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert_eq!(
+        stdout(&report).matches("malformed").count(),
+        3,
+        "{}",
+        stdout(&report)
+    );
+}
+
+#[test]
+fn audit_sbom_group_examples_require_names() {
+    let mut doc: Value = serde_json::from_str(CDX).expect("fixture");
+    doc["components"]
+        .as_array_mut()
+        .expect("components")
+        .push(json!({"purl":"pkg:deb/debian/demo@1"}));
+    let report = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert!(
+        !stdout(&report).contains("Examples:"),
+        "{}",
+        stdout(&report)
+    );
+    doc["components"]
+        .as_array_mut()
+        .expect("components")
+        .push(json!({"name":"lib","purl":"pkg:deb/debian/lib@1"}));
+    let report = fresh(&doc.to_string(), &result(false, false), &[]);
+    assert!(
+        stdout(&report).contains("Examples: lib"),
+        "{}",
+        stdout(&report)
+    );
+}
+
+#[test]
+fn audit_sbom_generated_rejection() {
+    let dir = repository(&[("bom.json", CDX)]);
+    let mock = ScriptedServer::respond_with(vec![response("400 Bad Request",
+        &[("Content-Type","application/problem+json")],
+        br#"{"status":400,"code":"INVALID_COMPONENT_MANIFEST","detail":"Submit one valid component.yml","instance":"req-components"}"#)]);
+    let output = githits_scan()
+        .current_dir(dir.path())
+        .args(["audit", "--sbom", "bom.json"])
+        .env("GITHITS_API_TOKEN", "test-token")
+        .env("GITHITS_API_URL", mock.origin())
+        .output()
+        .expect("audit");
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(3), "{text}");
+    assert!(
+        text.contains("bom.json")
+            && text.contains("req-components")
+            && !text.contains("YAML")
+            && !text.contains("unique keys"),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_sbom_bundle_identity_and_details() {
+    let mut r = result(false, false);
+    r["bundled"] = crate::support::audit::bundled();
+    r["bundled"]["groups"][1]["component_observation_ids"] = json!(["item-1"]);
+    let output = fresh(CDX, &r, &["--json"]);
+    let facts: Value = serde_json::from_slice(&output.stdout).expect("report");
+    assert_eq!(
+        facts["bundled"]["groups"][1]["attribution_unverified"],
+        true
+    );
+    r["bundled"]["groups"][1]["coordinate"] =
+        json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    let details = fresh(CDX, &r, &["--details"]);
+    let text = stdout(&details);
+    assert!(
+        text.contains("SBOM entry 1")
+            && !text.contains("item-1")
+            && !text.contains("binding or advisory count unverified"),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_sbom_bundled_supplier_uses_assessed_release() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("report");
+    for (target, version, registry, name, assessed) in [
+        (
+            "pypi:opencv_python",
+            "4.8.0.76",
+            "pypi",
+            "opencv-python",
+            "4.8.0.76",
+        ),
+        (
+            "nuget:Newtonsoft.Json",
+            "13.0.3.0",
+            "nuget",
+            "newtonsoft.json",
+            "13.0.3",
+        ),
+        ("npm:minimist@v0.0.8", "v0.0.8", "npm", "minimist", "0.0.8"),
+    ] {
+        let mut r = combined(result(false, false));
+        let row = &mut r["components"]["rows"][0];
+        row["target"] = target.into();
+        row["version"] = version.into();
+        row["assessed_version"] = assessed.into();
+        r["bundled"] = crate::support::audit::bundled();
+        let group = &mut r["bundled"]["groups"][1];
+        group["component_observation_ids"] = json!(["item-1"]);
+        group["coordinate"] = json!({"registry":registry,"name":name,"version":assessed});
+        fs::write(&file, r.to_string()).expect("report");
+        let output = offline(&file, &["--json"]);
+        let facts: Value = serde_json::from_slice(&output.stdout).expect("json");
+        assert!(
+            facts["bundled"]["groups"][1]
+                .get("attribution_unverified")
+                .is_none(),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn audit_sbom_generated_upload_limit_names_input() {
+    let entry = format!(
+        "PackageName: demo\nExternalRef: PACKAGE-MANAGER purl pkg:npm/{}@1\n",
+        "a".repeat(150)
+    );
+    let input = format!("SPDXVersion: SPDX-2.3\n{}", entry.repeat(26_000));
+    assert!(input.len() < githits_scan::api::MAX_RESPONSE_BYTES);
+    let output = preflight(&input, &[]);
+    let text = stderr(&output);
+    assert_eq!(output.status.code(), Some(2), "{text}");
+    assert!(
+        text.contains("bom") && text.contains("smaller") && !text.contains("component.yml"),
+        "{text}"
+    );
+}

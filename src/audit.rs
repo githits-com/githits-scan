@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 mod assessment;
 pub(crate) mod explain;
+pub(crate) mod inventory;
 mod lifecycle;
 pub(crate) mod remediation;
 pub(crate) mod saved;

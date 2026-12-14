@@ -18,6 +18,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::config::{Exception, Licenses};
+use crate::cyclonedx::{property, property_values, string};
 
 mod evidence;
 mod policy_evidence;
@@ -242,17 +243,7 @@ pub struct Report {
     pub unresolved: Vec<Unresolved>,
 }
 
-/// A project whose dependencies were not fully resolved, so their licenses
-/// were never seen.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unresolved {
-    /// The manifest path, relative to the scanned directory.
-    pub path: String,
-    /// The resolution status the service reported, such as `partial`.
-    pub status: String,
-    /// Distinct diagnostic reasons, such as `unsupported_ecosystem`.
-    pub reasons: Vec<String>,
-}
+pub use crate::cyclonedx::Unresolved;
 
 /// Why the bytes could not be checked.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -284,7 +275,8 @@ pub fn check(document: &[u8], policy: &Policy) -> Result<Report, DocumentError> 
     }
     let mut report = Report {
         completeness: property(&value, "githits:completeness").map(str::to_owned),
-        unresolved: unresolved(&value)?,
+        unresolved: crate::cyclonedx::unresolved(&value)
+            .map_err(|detail| DocumentError::Malformed(detail.into()))?,
         ..Report::default()
     };
     let mut applied: Vec<Applied> = Vec::new();
@@ -364,45 +356,6 @@ fn check_component(
             .flatten(),
         reason,
     });
-}
-
-/// Projects whose `githits:resolutions` status is anything but `complete`. A
-/// resolutions property that cannot be read is malformed: treating it as
-/// absent would let unresolved dependencies pass unseen.
-fn unresolved(document: &Value) -> Result<Vec<Unresolved>, DocumentError> {
-    let Some(text) = property(document, "githits:resolutions") else {
-        return Ok(Vec::new());
-    };
-    let malformed = || {
-        DocumentError::Malformed("`githits:resolutions` is not a list of resolutions".to_owned())
-    };
-    let entries: Vec<Value> = serde_json::from_str(text).map_err(|_| malformed())?;
-    let mut unresolved = Vec::new();
-    for entry in &entries {
-        let (Some(path), Some(status)) = (string(entry, "path"), string(entry, "status")) else {
-            return Err(malformed());
-        };
-        if status == "complete" {
-            continue;
-        }
-        let mut reasons: Vec<String> = entry
-            .get("diagnostics")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|diagnostic| string(diagnostic, "reason").map(str::to_owned))
-            .collect();
-        reasons.sort();
-        reasons.dedup();
-        unresolved.push(Unresolved {
-            path: path.to_owned(),
-            status: status.to_owned(),
-            reasons,
-        });
-    }
-    unresolved.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(unresolved)
 }
 
 /// Reject evidence that would otherwise be silently skipped.
@@ -550,27 +503,6 @@ fn record_exception(applied: &mut Vec<Applied>, exception: &Exception, component
         exception: exception.clone(),
         components: vec![label],
     });
-}
-
-fn string<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value.get(key).and_then(Value::as_str)
-}
-
-/// A named entry of a CycloneDX `properties` array.
-fn property<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
-    property_values(value, name).next().flatten()
-}
-
-// Keep non-string values in the iterator so callers can distinguish a malformed
-// property from an absent one, including when a second occurrence is malformed.
-fn property_values<'a>(value: &'a Value, name: &str) -> impl Iterator<Item = Option<&'a str>> {
-    value
-        .get("properties")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(move |property| string(property, "name") == Some(name))
-        .map(|property| string(property, "value"))
 }
 
 /// A package URL without its `@version`, keeping qualifiers and subpath out

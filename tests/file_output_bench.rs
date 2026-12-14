@@ -30,8 +30,7 @@ impl LicensesApi for FixtureApi {
 impl AuditApi for FixtureApi {
     fn audit(
         &self,
-        _: UploadSet,
-        _: u16,
+        _: api::audit::Submission<'_>,
         _: &mut dyn FnMut(&ProgressEvent) -> io::Result<()>,
     ) -> Result<api::audit::Report, ApiError> {
         api::audit::Report::from_bytes(include_bytes!("fixtures/audit/native-findings.json"))
@@ -86,6 +85,7 @@ fn audit_case(root: &Path, output: &Path, api: &FixtureApi) {
         quiet: true,
         output: sbom::Output::File(output.into()),
         save_analysis: None,
+        sbom: None,
     };
     let outcome = audit::run(
         &request,

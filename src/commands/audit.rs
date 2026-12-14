@@ -5,6 +5,8 @@ use std::path::Path;
 
 use super::{Error, Outcome, sbom, upload};
 use crate::api::AuditApi;
+use crate::api::audit::Submission;
+use crate::audit::inventory::{Inventory, Skipped};
 use crate::style::Palette;
 
 mod explain;
@@ -45,6 +47,8 @@ pub enum ReplayMode<'a> {
     reason = "independent command-line switches"
 )]
 pub struct Request<'a> {
+    /// Existing inventory instead of repository selection.
+    pub sbom: Option<&'a Path>,
     /// Repository root.
     pub root: &'a Path,
     /// Optional inventory configuration override.
@@ -109,43 +113,62 @@ pub fn run(
     if let Some(path) = request.save_analysis {
         saved::preflight(path)?;
     }
-    let options = upload::Options {
-        scope: crate::discover::Scope::Audit,
-        root: request.root,
-        config: request.config,
-        no_check: request.no_check,
-        include_manifests: request.include_manifests,
-        exclude: request.exclude,
-        progress: request.format == Format::Text && !request.quiet,
-    };
-    let Some(prepared) = upload::prepare(&options, stderr, stderr_palette)? else {
-        return Ok(Outcome::Findings);
+    let mut inventory = Inventory::default();
+    let (submission, manifests, policy, component) = if let Some(path) = request.sbom {
+        inventory = prepare_inventory(path, request)?;
+        (
+            Submission::inventory(&inventory.entries).map_err(|error| match error {
+                crate::api::UploadError::FileTooLarge { .. } => Error::InvalidInventory {
+                    path: path.to_owned(),
+                    reason: "the package inventory exceeds the 5 MiB upload limit. Split the SBOM into smaller documents and audit each separately",
+                },
+                other => Error::Upload(other),
+            })?,
+            Vec::new(),
+            crate::config::Audit::default(),
+            None,
+        )
+    } else {
+        let options = upload::Options {
+            scope: crate::discover::Scope::Audit,
+            root: request.root,
+            config: request.config,
+            no_check: request.no_check,
+            include_manifests: request.include_manifests,
+            exclude: request.exclude,
+            progress: request.format == Format::Text && !request.quiet,
+        };
+        let Some(prepared) = upload::prepare(&options, stderr, stderr_palette)? else {
+            return Ok(Outcome::Findings);
+        };
+        (
+            Submission::repository(prepared.upload, prepared.minimum_release_age_days),
+            prepared.manifests,
+            prepared.audit_policy,
+            prepared.component,
+        )
     };
     let report = api
-        .audit(
-            prepared.upload,
-            prepared.minimum_release_age_days,
-            &mut |event| {
-                if super::progress::visible(event, request.format == Format::Text && !request.quiet)
-                {
-                    super::progress::write_audit(event, stderr)
-                } else {
-                    Ok(())
-                }
-            },
-        )
-        .map_err(|error| component_admission(error, prepared.component.as_ref()))?;
-    if prepared.component.is_some() && report.data.components.is_none() {
+        .audit(submission, &mut |event| {
+            if super::progress::visible(event, request.format == Format::Text && !request.quiet) {
+                super::progress::write_audit(event, stderr)
+            } else {
+                Ok(())
+            }
+        })
+        .map_err(|error| component_admission(error, component.as_ref(), request.sbom))?;
+    if component.is_some() && report.data.components.is_none() {
         return Err(crate::api::ApiError::Protocol {
             reason: "the service omitted the assessment for the submitted component manifest",
             request_id: None,
         }
         .into());
     }
+    let skipped = request.sbom.map(|_| inventory.skipped);
     if let Some(path) = request.save_analysis {
-        saved::save(path, &report, &prepared.manifests, &prepared.audit_policy)?;
+        saved::save(path, &report, &manifests, &policy, skipped.as_deref())?;
     }
-    let (view, outcome) = project(&report, prepared.manifests, &prepared.audit_policy);
+    let (view, outcome) = project(&report, manifests, &policy, skipped);
     write_result(
         &view,
         request.format,
@@ -163,14 +186,51 @@ pub fn run(
     Ok(outcome)
 }
 
+fn prepare_inventory(path: &Path, request: &Request<'_>) -> Result<Inventory, Error> {
+    let invalid = |reason| Error::InvalidInventory {
+        path: path.to_owned(),
+        reason,
+    };
+    let bytes = super::read_selected(path)?;
+    if bytes.len() > crate::api::MAX_RESPONSE_BYTES {
+        return Err(Error::DocumentTooLarge {
+            path: path.to_owned(),
+            limit: crate::api::MAX_RESPONSE_BYTES,
+        });
+    }
+    if let sbom::Output::File(output) = &request.output
+        && super::destination::aliases(path, output)?
+    {
+        return Err(invalid(
+            "choose a different file for the report so it cannot overwrite the SBOM",
+        ));
+    }
+    let inventory = Inventory::parse(&bytes).map_err(invalid)?;
+    if request.save_analysis.is_some() && !crate::audit::saved::skips_fit(&inventory.skipped) {
+        return Err(invalid(
+            "the skipped entries alone exceed the saved analysis size limit. Omit --save-analysis to print the report",
+        ));
+    }
+    Ok(inventory)
+}
+
 fn component_admission(
     mut error: crate::api::ApiError,
     component: Option<&upload::ComponentManifest>,
+    sbom: Option<&Path>,
 ) -> Error {
-    let Some(component) = component else {
+    let crate::api::ApiError::Problem { problem, .. } = &mut error else {
         return error.into();
     };
-    let crate::api::ApiError::Problem { problem, .. } = &mut error else {
+    if let Some(path) = sbom
+        && problem.code == crate::api::Code::InvalidComponentManifest
+    {
+        return Error::InventoryRejected {
+            path: path.to_owned(),
+            request_id: super::safe(&problem.instance),
+        };
+    }
+    let Some(component) = component else {
         return error.into();
     };
     if problem.code == crate::api::Code::InvalidComponentManifest {
@@ -194,11 +254,21 @@ fn project(
     report: &crate::api::audit::Report,
     manifests: Vec<String>,
     policy: &crate::config::Audit,
+    skipped: Option<Vec<Skipped>>,
 ) -> (view::View, Outcome) {
-    let assessment = crate::audit::assess(report, policy);
-    let attention = assessment.attention;
+    let mut assessment = crate::audit::assess(report, policy);
+    assessment.incomplete |= skipped.as_ref().is_some_and(|entries| !entries.is_empty());
+    // A composition describes the scope of the SBOM, independently of checks on its entries.
+    let actionable = skipped
+        .iter()
+        .flatten()
+        .any(|entry| entry.reason.actionable());
+    assessment.actionable_incomplete |= actionable;
+    let attention = assessment.attention || actionable;
+    let mut view = view::View::new(report, &assessment, manifests, policy);
+    view.skipped_components = skipped;
     (
-        view::View::new(report, &assessment, manifests, policy),
+        view,
         if attention {
             Outcome::Findings
         } else {

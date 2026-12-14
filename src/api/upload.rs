@@ -71,6 +71,9 @@ impl UploadSet {
 /// Why a planned upload is outside the service's limits.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum UploadError {
+    /// An observed component could not be written to the upload document.
+    #[error("cannot encode the component inventory")]
+    ComponentEncoding,
     /// Nothing was selected.
     #[error("nothing to upload")]
     NoFiles,

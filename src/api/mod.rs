@@ -203,8 +203,7 @@ pub trait AuditApi {
     /// Returns an [`ApiError`] for admission, stream/result, size or report-decoding failure.
     fn audit(
         &self,
-        upload: UploadSet,
-        minimum_release_age_days: u16,
+        submission: audit::Submission<'_>,
         progress: &mut dyn FnMut(&ProgressEvent) -> io::Result<()>,
     ) -> Result<audit::Report, ApiError>;
 }

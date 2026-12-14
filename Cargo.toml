@@ -25,6 +25,7 @@ clap = { version = "4.5", features = ["derive", "wrap_help"] }
 globset = "0.4"
 ignore = "0.4"
 httpdate = "1.0"
+percent-encoding = "2.3"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "multipart", "rustls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
@@ -32,6 +33,9 @@ spdx = { version = "0.13", default-features = false, features = ["std"] }
 thiserror = "2.0"
 toml_edit = { version = "0.25", features = ["serde"] }
 url = "2.5.9"
+
+[target.'cfg(windows)'.dependencies]
+same-file = "1.0.6"
 
 [dev-dependencies]
 tempfile = "3.27"

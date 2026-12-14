@@ -1,0 +1,21 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "minimist",
+      "version": "0.0.8",
+      "purl": "pkg:npm/minimist",
+      "description": "private-note",
+      "components": [
+        {
+          "type": "library",
+          "name": "unversioned",
+          "purl": "pkg:npm/unversioned"
+        }
+      ]
+    }
+  ]
+}

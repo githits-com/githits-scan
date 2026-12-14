@@ -605,3 +605,6 @@ fn audit_binary_used_manifests_replace_excluded_file_and_stdout_completion_lists
         assert_eq!(s.requests().len(), 3);
     }
 }
+
+#[path = "audit_sbom.rs"]
+mod audit_sbom;

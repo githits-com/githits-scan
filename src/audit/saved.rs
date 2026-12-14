@@ -12,6 +12,8 @@ use crate::api::audit::{
     wire::{Additional, optional},
 };
 
+use super::inventory::Skipped;
+
 const FORMAT: &str = "githits-scan-analysis";
 const SCHEMA_VERSION: u8 = 2;
 const COMPONENT_SCHEMA_VERSION: u8 = 3;
@@ -38,6 +40,7 @@ pub(crate) enum Error {
 
 pub(crate) struct Analysis {
     pub report: Report,
+    pub skipped_components: Option<Vec<Skipped>>,
     pub selected_manifests: BTreeSet<String>,
     pub provenance: Provenance,
     pub audit_policy: crate::config::Audit,
@@ -58,6 +61,8 @@ struct Envelope<'a> {
     format: &'static str,
     schema_version: u8,
     writer_version: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped_components: Option<&'a [Skipped]>,
     producer_report: Producer<'a>,
     selected_manifests: &'a BTreeSet<String>,
     #[serde(skip_serializing_if = "crate::config::Audit::is_empty")]
@@ -87,6 +92,8 @@ struct Input {
     #[serde(flatten)]
     _additional: Additional,
     writer_version: String,
+    #[serde(default, deserialize_with = "optional")]
+    skipped_components: Option<Vec<Skipped>>,
     producer_report: serde_json::Value,
     selected_manifests: BTreeSet<String>,
     #[serde(default)]
@@ -97,6 +104,7 @@ pub(crate) fn encode(
     report: &Report,
     manifests: &BTreeSet<String>,
     policy: &crate::config::Audit,
+    skipped: Option<&[Skipped]>,
 ) -> Result<Vec<u8>, Error> {
     let body = &report.data;
     let envelope = Envelope {
@@ -106,6 +114,7 @@ pub(crate) fn encode(
         } else {
             SCHEMA_VERSION
         },
+        skipped_components: skipped,
         writer_version: env!("CARGO_PKG_VERSION"),
         producer_report: Producer {
             schema_version: report.schema_version,
@@ -114,11 +123,19 @@ pub(crate) fn encode(
         selected_manifests: manifests,
         audit_policy: policy,
     };
+    bounded(&envelope)
+}
+
+pub(crate) fn skips_fit(skipped: &[Skipped]) -> bool {
+    bounded(skipped).is_ok()
+}
+
+fn bounded(value: &(impl Serialize + ?Sized)) -> Result<Vec<u8>, Error> {
     let mut output = Limited {
         bytes: Vec::new(),
         oversized: false,
     };
-    if serde_json::to_writer(&mut output, &envelope).is_err() {
+    if serde_json::to_writer(&mut output, value).is_err() {
         return Err(if output.oversized {
             Error::TooLarge
         } else {
@@ -177,15 +194,19 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
         }
         _ => Error::Invalid,
     })?;
-    if archive_version == COMPONENT_SCHEMA_VERSION && report.data.components.is_none() {
+    if (archive_version == COMPONENT_SCHEMA_VERSION && report.data.components.is_none())
+        || (archive_version != COMPONENT_SCHEMA_VERSION && input.skipped_components.is_some())
+    {
         return Err(Error::Invalid);
     }
-    Ok(Analysis::new(
+    let mut analysis = Analysis::new(
         report,
         input.selected_manifests,
         input.audit_policy,
         Some((archive_version, input.writer_version)),
-    ))
+    );
+    analysis.skipped_components = input.skipped_components;
+    Ok(analysis)
 }
 
 impl Analysis {
@@ -203,6 +224,7 @@ impl Analysis {
                 generated_at: report.data.generated_at.clone(),
             },
             report,
+            skipped_components: None,
             selected_manifests,
             audit_policy,
         }
