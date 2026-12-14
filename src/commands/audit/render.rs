@@ -250,7 +250,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         && (has_findings || view.actionable_incomplete || has_bundled_matches)
     {
         let message = if view.components.is_some() {
-            "No dependency vulnerabilities were reported."
+            "No confirmed dependency vulnerabilities were reported."
         } else if view.bundled.is_some() {
             "No confirmed package vulnerabilities were reported."
         } else {

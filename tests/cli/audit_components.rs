@@ -122,7 +122,7 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
     );
     assert_eq!(rendered.status.code(), Some(1));
     let text = stdout(&rendered);
-    assert!(text.contains("No dependency vulnerabilities were reported."));
+    assert!(text.contains("No confirmed dependency vulnerabilities were reported."));
     assert!(text.contains("GHSA-example"));
     assert!(!text.contains("do not account for the reported usages"));
 }
