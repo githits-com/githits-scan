@@ -328,6 +328,12 @@ githits-scan license check --sbom bom.cdx.json --json  # policy verdict
 
 Use explicit SPDX identifiers and `AND`/`OR`/`WITH` expressions. Missing or
 unrecognized licenses, policy violations, and unresolved projects are findings.
+When a release license is unresolved, check the reported observations and
+reason. Use `--details` for additional source locations and limitations.
+When the service supplies terms for policy, every term must pass. A rejection
+names the excluded IDs even if the release expression is open. Review the
+source labels beneath the finding and use `--details` for all available links.
+
 Project-root and local-source markers exclude their own nodes, not their children;
 a local path alone does not prove first-party ownership. See
 [license policy](docs/implementation/license-check.md) for scope and exceptions.

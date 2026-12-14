@@ -269,7 +269,7 @@ struct CheckArgs {
     /// Suppress progress and success messages; keep reports, warnings and errors
     #[arg(short = 'q', long, display_order = 90)]
     quiet: bool,
-    /// Include violation component references and package URLs
+    /// Show component identities, all license sources and supplied limitations
     #[arg(long, display_order = 65)]
     details: bool,
 }

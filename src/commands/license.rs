@@ -8,6 +8,7 @@
 //! usage errors that explain how to configure the policy.
 
 mod display;
+mod evidence;
 mod occurrences;
 /// Full dependency-license inventory, without policy evaluation.
 pub mod report;
@@ -56,7 +57,7 @@ pub struct Request<'a> {
     pub exclude: &'a [String],
     /// Emit JSON instead of the human report.
     pub json: bool,
-    /// Include violation component references and package URLs.
+    /// Show component identities, all license sources and supplied limitations.
     pub details: bool,
     /// Suppress progress and success diagnostics.
     pub quiet: bool,
@@ -228,6 +229,8 @@ struct ViolationEntry<'a> {
     expression: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     license_policy_evidence: Option<&'a license::PolicyEvidenceDenial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unresolved_license_evidence: Option<&'a license::UnresolvedLicenseEvidence>,
     reason: &'static str,
 }
 
@@ -255,6 +258,7 @@ fn write_json(report: &Report, out: &mut dyn Write) -> Result<(), Error> {
                 source: v.source.as_ref(),
                 expression: v.expression.as_deref(),
                 license_policy_evidence: v.license_policy_evidence.as_ref(),
+                unresolved_license_evidence: v.unresolved_license_evidence.as_ref(),
                 reason: v.reason.id(),
             })
             .collect(),
@@ -337,7 +341,7 @@ fn write_human(
     let mut shortened = completeness.is_some_and(|v| v.shortened);
     if !report.violations.is_empty() {
         writeln!(out)?;
-        shortened |= write_violations(report, occurrences, out, palette)?;
+        shortened |= write_violations(report, occurrences, out, palette, details)?;
     }
     if !report.unresolved.is_empty() {
         writeln!(out)?;
@@ -346,6 +350,11 @@ fn write_human(
     shortened |= write_exceptions(report, out, palette)?;
     if details {
         shortened |= write_component_details(report, occurrences, out)?;
+    } else if report.violations.iter().any(evidence::has_more) {
+        writeln!(
+            out,
+            "\nUse --details to review all sources, links and limitations."
+        )?;
     }
     if shortened {
         writeln!(out, "\nAbbreviated evidence; use --json for full values.")?;
@@ -515,6 +524,7 @@ fn write_violations(
     occurrences: &occurrences::Occurrences,
     out: &mut dyn Write,
     palette: Palette,
+    details: bool,
 ) -> std::io::Result<bool> {
     let package_width = report
         .violations
@@ -556,6 +566,7 @@ fn write_violations(
             license_width,
             out,
             palette,
+            details,
         )?;
     }
 
@@ -569,6 +580,7 @@ fn write_violation_group(
     license_width: usize,
     out: &mut dyn Write,
     palette: Palette,
+    details: bool,
 ) -> std::io::Result<bool> {
     let mut shortened = false;
     let base = group[0].purl.as_deref().map(display::purl_base);
@@ -588,11 +600,14 @@ fn write_violation_group(
             violation,
             distinguish,
             context,
-            package_width,
-            license_width,
+            (package_width, license_width),
+            details,
             out,
             palette,
         )?;
+        if let Some(evidence) = &violation.unresolved_license_evidence {
+            shortened |= evidence::write_unresolved(evidence, out, details)?;
+        }
         shortened |= occurrences.continuation(&violation.bom_ref, true, "  ", out)?;
         if remaining > 1 && context.is_some() {
             shortened |= occurrences.inputs(&violation.bom_ref, "  ", out)?;
@@ -632,34 +647,65 @@ fn write_violation(
     violation: &license::Violation,
     distinguish: bool,
     context: Option<&str>,
-    package_width: usize,
-    license_width: usize,
+    (package_width, license_width): (usize, usize),
+    details: bool,
     out: &mut dyn Write,
     palette: Palette,
 ) -> std::io::Result<bool> {
     let id = violation_identity(violation, distinguish, context);
     let text = violation_evidence(violation);
     let denial = violation.license_policy_evidence.as_ref();
-    let reason = denial.map_or_else(
-        || violation.reason.describe(),
-        |_| "not allowed (reported license terms)",
-    );
+    let unresolved = violation.unresolved_license_evidence.as_ref();
+    let reason = match (violation.reason, denial, unresolved) {
+        (_, Some(denial), _) => display::Text::parts(
+            ["not on allowlist: ", &denial.rejected_ids.join(", ")],
+            display::DETAIL,
+        ),
+        (license::Reason::NoLicense, _, None) => display::Text::new(
+            "no usable release license or explanation in the SBOM",
+            display::DETAIL,
+        ),
+        (reason, _, _) => display::Text::new(reason.describe(), display::DETAIL),
+    };
     writeln!(
         out,
         "  {:<package_width$}  {:<license_width$}  {}",
         id.text.value,
         text.value,
-        palette.warning(reason)
+        palette.warning(if reason.shortened {
+            "terms outside allowlist"
+        } else {
+            &reason.value
+        })
     )?;
     display::continuation(out, &id)?;
-    let mut shortened = id.text.shortened
+    let shortened = id.text.shortened
         || text.shortened
         || id
             .continuation
             .as_ref()
             .is_some_and(|(_, value)| value.shortened);
+    if violation.reason == license::Reason::NoLicense
+        && unresolved.is_some_and(|e| {
+            !e.explanation_too_long && e.explanation.is_none() && e.limitations.is_empty()
+        })
+    {
+        writeln!(
+            out,
+            "    No usable explanation for the unresolved release license was supplied."
+        )?;
+    }
     if let Some(denial) = denial {
-        shortened |= write_policy_evidence(denial, text.shortened, out)?;
+        if reason.shortened {
+            evidence::write_ids("    Rejected SPDX IDs: ", &denial.rejected_ids, out)?;
+        }
+        return Ok(shortened
+            | evidence::write_denial(
+                denial,
+                text.shortened && (details || !reason.shortened),
+                details,
+                out,
+            )?);
     } else if text.shortened {
         display::field(
             out,
@@ -667,36 +713,6 @@ fn write_violation(
             violation.expression.as_deref().unwrap_or("-"),
             violation.reason == license::Reason::NonSpdxName,
         )?;
-    }
-    Ok(shortened)
-}
-
-fn write_policy_evidence(
-    denial: &license::PolicyEvidenceDenial,
-    terms_shortened: bool,
-    out: &mut dyn Write,
-) -> std::io::Result<bool> {
-    let evidence = &denial.evidence;
-    let mut shortened = false;
-    if terms_shortened {
-        shortened |= display::field(
-            out,
-            "  Reported SPDX IDs: ",
-            &evidence.terms.join(", "),
-            false,
-        )?;
-    }
-    shortened |= display::field(
-        out,
-        "  Rejected SPDX IDs: ",
-        &denial.rejected_ids.join(", "),
-        false,
-    )?;
-    for reference in &evidence.references {
-        shortened |= display::field(out, "  Evidence location: ", &reference.label, false)?;
-        if let Some(url) = &reference.url {
-            shortened |= display::field(out, "    Source URL: ", url, false)?;
-        }
     }
     Ok(shortened)
 }
@@ -826,7 +842,7 @@ reason = \"reviewed\"
 
   PACKAGE         LICENSE  REASON
   left-pad 1.3.0  WTFPL    not allowed
-  mystery 0.1.0   -        license not reported
+  mystery 0.1.0   -        no usable release license or explanation in the SBOM
 
 Exceptions applied:
   pkg:cargo/ring: reviewed (ring 0.17.8)

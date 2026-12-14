@@ -39,13 +39,30 @@ come from the catalog. Arrays retain discovery's deterministic path order.
 `schema_version`, numeric `components` and `local_packages`, optional
 `completeness` (service inventory code, independent of license coverage), plus:
 
-- `violations`: `{bom_ref, name, version, purl, expression, reason, source?, license_policy_evidence?}`.
+- `violations`: `{bom_ref, name, version, purl, expression, reason, source?, license_policy_evidence?, unresolved_license_evidence?}`.
   Optional `source: {git, rev?}` retains safe, unambiguous recorded Git identity. Version,
   PURL and expression may be null. Reasons are the policy evaluator's identifiers
   (`no_license`, `non_spdx_name`, `unparsable_expression`, `not_allowed`).
   A denial based on qualified terms includes `license_policy_evidence` with a
   descriptive `basis`, `terms`, `rejected_ids` and `references: [{label, url?}]`.
-  `expression` joins all reported terms with ` AND ` to describe the allowlist check.
+  Optional `explanation` in that object describes the service's assessment.
+  Optional `limitations: [{code, source, message}]` gives additional reasons
+  without repeating the explanation.
+  For these denials `expression` is null. Consumers that previously read a
+  generated conjunction should use `terms` and `rejected_ids` instead.
+  Standard license choices retain their existing expression semantics.
+  An unresolved finding can include `unresolved_license_evidence` with
+  `observed_licenses: [string]`, optional `explanation`,
+  `limitations: [{code, source, message}]` and
+  `locations: [{kind, path?, commit_sha?, url?, detected_license?, declared_expression?}]`.
+  When the explanation repeats a limitation message, only the attributed
+  limitation carries that text. This applies to unresolved findings only.
+  For either kind of evidence, `explanation_too_long: true` indicates
+  the supplied overview exceeded the accepted length. Location kinds are `repository_file`, `repository_declaration`,
+  `repository_source_header`, `repository_attribution`, `repository_inspection`,
+  `publisher_reference` (unread) and `license_reference`. A declaration or header's
+  `declared_expression` applies only to its file. Observations and locations
+  cannot establish a release expression or qualify terms for policy.
 - `exceptions_applied`: `{purl, reason, components: [package label]}` or
   `{name, git, rev?, reason, components: [package label]}`. These are exceptions,
   never fabricated license declarations.

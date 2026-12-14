@@ -1,4 +1,4 @@
-//! Recorded Git identity, never publisher repository metadata or license proof.
+//! Safe license source locations and separately recorded Git exception identity.
 use std::collections::BTreeSet;
 
 use serde::Serialize;
@@ -27,6 +27,66 @@ pub(super) fn valid_url(git: &str) -> bool {
         && url.query().is_none()
         && url.fragment().is_none()
         && !git.chars().any(char::is_whitespace)
+}
+
+pub(super) fn valid_reference_url(value: &str, allow_line_anchor: bool) -> bool {
+    // Validate the literal before the URL parser can strip controls, repair a
+    // missing authority, or discard an empty userinfo marker.
+    let Some((scheme, rest)) = value.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if !matches!(scheme, "http" | "https")
+        || authority.is_empty()
+        || authority.contains(['@', '%'])
+        || value.contains('\\')
+        || value
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+        || !valid_url_escapes(value)
+    {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    url.host_str().is_some()
+        && url
+            .fragment()
+            .is_none_or(|anchor| allow_line_anchor && valid_line_anchor(anchor))
+        && url.query().is_none_or(valid_pin_query)
+}
+
+fn valid_url_escapes(value: &str) -> bool {
+    value.split('%').skip(1).all(|rest| {
+        let Some(hex) = rest
+            .get(..2)
+            .filter(|value| value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        else {
+            return false;
+        };
+        u8::from_str_radix(hex, 16).is_ok_and(|byte| !byte.is_ascii_control())
+    })
+}
+
+fn valid_pin_query(query: &str) -> bool {
+    query.strip_prefix("id=").is_some_and(valid_commit_sha)
+}
+
+pub(super) fn valid_commit_sha(value: &str) -> bool {
+    value.len() == 40
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn valid_line_anchor(anchor: &str) -> bool {
+    let line = |text: &str| {
+        let digits = text.strip_prefix(['L', 'n']).unwrap_or(text);
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    let mut lines = anchor.split('-');
+    lines.next().is_some_and(line) && lines.next().is_none_or(line) && lines.next().is_none()
 }
 
 pub(super) fn recorded(component: &Value) -> Option<GitSource> {

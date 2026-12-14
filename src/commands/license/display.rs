@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use crate::commands::{Escape, push_safe};
 
 pub(super) const DETAIL: usize = 240;
+pub(super) const WRAP_WIDTH: usize = 100;
 pub(super) const GROUP: usize = 48;
 pub(super) const PACKAGE: usize = 160;
 pub(super) const LICENSE: usize = 80;
@@ -303,7 +304,7 @@ pub(super) fn field(
     let mut width = prefix.chars().count();
     for (index, word) in text.value.split(' ').enumerate() {
         let n = word.chars().count();
-        if index > 0 && width + n + 1 > 100 {
+        if index > 0 && width + n + 1 > WRAP_WIDTH {
             write!(out, "\n    ")?;
             width = 4;
         } else if index > 0 {
