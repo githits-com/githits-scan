@@ -396,3 +396,38 @@ fn consistency_generated_license_check_quiet_keeps_verdict_without_routine_stder
         assert_eq!(server.requests().len(), 3);
     }
 }
+
+#[test]
+fn detect_pylock_pairs_only_local_projects_and_deduplicates_shared_owners() {
+    let repo = repository(&[
+        ("pylock.toml", ""),
+        ("app/pylock.dev-test_2.toml", ""),
+        ("app/pylock.prod.toml", ""),
+        ("app/pyproject.toml", ""),
+        ("app/requirements.txt", "six==1.17.0"),
+        ("app/pylock.dev.test.toml", ""),
+        ("site-packages/pkg/pylock.toml", ""),
+        ("app/child/pyproject.toml", ""),
+    ]);
+    let output = detect(repo.path(), &["--json", "--lockfiles-only"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        report["upload_paths"],
+        serde_json::json!([
+            "app/pylock.dev-test_2.toml",
+            "app/pylock.prod.toml",
+            "app/pyproject.toml",
+            "pylock.toml"
+        ])
+    );
+    for index in [0, 1] {
+        assert_eq!(
+            report["lockfiles"][index]["manifests"],
+            serde_json::json!([
+                {"path":"app/pyproject.toml","bytes":0}
+            ])
+        );
+    }
+    assert_eq!(report["lockfiles"][2]["manifests"], serde_json::json!([]));
+}

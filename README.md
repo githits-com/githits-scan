@@ -109,7 +109,7 @@ make its format supported. Owning manifests are included when present.
 | Rust | `Cargo.lock` | `Cargo.toml` |
 | JavaScript (npm, pnpm, Yarn, Bun) | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` |
 | Deno | `deno.lock` versions 3–5 | No paired manifest |
-| Python (uv, Poetry, PDM) | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` |
+| Python (uv, Poetry, PDM, PEP 751) | `uv.lock`, `poetry.lock`, `pdm.lock`, `pylock.toml`, `pylock.<name>.toml` | `pyproject.toml` |
 | Python (Pipenv) | `Pipfile.lock` | No paired manifest |
 | Swift | `Package.resolved` | `Package.swift` |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | `build.gradle` or `build.gradle.kts` only as manifest-only or explicitly configured evidence |
@@ -131,6 +131,11 @@ constraints, so the result can differ from an installed or previously locked
 build. Resolution and audit coverage vary by ecosystem; incomplete evidence
 remains visible. `--lockfiles-only` skips unconfigured manifest-only projects,
 while retaining owning companions and eligible Cargo/npm/Bun workspace members.
+
+Python locks such as `pylock.dev.toml` can stand alone or share a
+`pyproject.toml` in the same directory. The name between the dots must be
+nonempty and contain no dots. A package without a recorded registry index
+can appear in the inventory without registry vulnerability or update checks.
 
 For Maven, scan from a common root so the service receives the module POMs,
 parents and imported bills of materials (BOMs) together. If you configure

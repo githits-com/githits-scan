@@ -28,7 +28,7 @@ Each lockfile is uploaded with the manifest that owns it: the file its tool writ
 | Rust | `Cargo.lock` | `Cargo.toml` | |
 | JavaScript | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` | |
 | Deno | `deno.lock` versions 3–5 | none | |
-| Python | `uv.lock`, `poetry.lock`, `pdm.lock` | `pyproject.toml` | |
+| Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `pylock.toml`, `pylock.<name>.toml` | `pyproject.toml` | |
 | Python | `Pipfile.lock` | none yet: `Pipfile` is not cataloged (see [service pairing changes](#service-pairing-changes)) | `pyproject.toml` |
 | Swift | `Package.resolved` | `Package.swift` | |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | none yet: pairing with the build script is not qualified (see [service pairing changes](#service-pairing-changes)) | `build.gradle`, `build.gradle.kts` |
@@ -105,6 +105,22 @@ leave the audit exit status unchanged when they are the only gaps.
 The [Deno live fixture](live-integration-fixtures.md#corpus-inputs) checks
 discovery, recorded npm and JSR inventory, audit, and license reporting against
 the deployed API.
+
+### Python pylock evidence
+
+Scan selects PEP 751 `pylock.toml` and `pylock.<name>.toml` as lockfiles.
+The optional name is a single nonempty segment without dots. The service
+parses the lock contents. Scan sends the original files, never follows
+artifact references, and uploads a shared same-directory `pyproject.toml`
+once, including under `--lockfiles-only`. A requirements file is never its
+companion. Exclude individual locks to select a subset of environments.
+
+The ignored `records_standalone_and_named_pylock_packages` test checks
+PyPI package URLs and source paths for standalone and paired version 1.0
+locks. Registry identity depends on recorded evidence. A name and version
+without an index can yield a generic component excluded from registry
+checks and version comparisons. Missing relationships can limit audit
+coverage even when packages have registry identities.
 
 ### Maven resolution
 
