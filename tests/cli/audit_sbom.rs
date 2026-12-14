@@ -617,7 +617,21 @@ fn audit_sarif_inventory_preserves_unlocated_evidence() {
     let doc: Value = serde_json::from_slice(&live.stdout).expect("SARIF");
     let run = &doc["runs"][0];
     assert_eq!(run["results"], json!([]));
-    let notes = run["invocations"][0]["toolExecutionNotifications"].to_string();
+    let notices = &run["invocations"][0]["toolExecutionNotifications"];
+    assert!(notices.as_array().expect("notices").iter().any(|note| {
+        let message = note["message"]["text"].as_str().expect("message");
+        note["level"] == "warning"
+            && message.contains("BUNDLE-1")
+            && message.contains("package-lock.json")
+    }));
+    assert!(notices.as_array().expect("notices").iter().any(|note| {
+        note["level"] == "warning"
+            && note["message"]["text"]
+                .as_str()
+                .expect("message")
+                .contains("GHSA-demo")
+    }));
+    let notes = notices.to_string();
     for term in [
         "npm:minimist@0.0.8",
         "GHSA-demo",
