@@ -128,6 +128,9 @@ pub(super) struct Summary {
 }
 #[derive(Default, Serialize)]
 pub(super) struct Finding {
+    // Preserve the registry and name without parsing a display coordinate containing @.
+    #[serde(skip)]
+    pub package_name: String,
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

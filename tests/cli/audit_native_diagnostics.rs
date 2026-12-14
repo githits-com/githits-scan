@@ -102,6 +102,9 @@ fn native_diagnostics_mismatch_only_is_attention_with_precise_reason_and_optiona
         let mut value = clean();
         value["findings"]["manifest_lock_mismatches"] = json!([mismatch(reason)]);
         let bytes = serde_json::to_vec(&value).expect("report");
+        let sarif = server(&bytes);
+        let doc = run(repo().path(), Some(&sarif.origin()), &["--sarif"]);
+        assert!(stdout(&doc).contains(detail));
         let s = server(&bytes);
         let output = run(repo().path(), Some(&s.origin()), &[]);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));

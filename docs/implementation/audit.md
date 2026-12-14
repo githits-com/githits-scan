@@ -250,6 +250,68 @@ JSON, including `actionable_incomplete`, `issues[].actionable` and ignored annot
 as errors rather than policy findings. No additional flag is needed for that
 workflow.
 
+## SARIF for GitHub code scanning
+
+`audit --sarif` writes one SARIF 2.1.0 run to stdout or `--output`. It conflicts
+with `--json`, `--presentation-json` and `--explain`. The same renderer consumes
+the assessed audit view online and with `--from-analysis`. Neither `--details`
+nor color settings change SARIF. The CLI exit policy and analysis archive stay
+unchanged. Omit the flag to return to text.
+
+GitHub displays only the first location. Scan emits a result for each distinct
+unignored advisory, registry, package name and input file. A version bump that
+remains vulnerable keeps the same alert identity. Concurrent affected versions
+share one alert with separate guidance for each version. Conditional bundled
+matches also distinguish platform, archive path and digest, component and
+component version. A verified lockfile binding locates an archive alert.
+For selected components, Scan can instead link the archive to the authored
+manifest when each referenced usage resolves uniquely.
+
+Observed component rules use the usage ID, advisory and assessment scope.
+The selected `githits-components.yml` locates these alerts. An upstream action
+path belongs to the source repository and cannot locate a file in the checkout.
+Without a unique recorded manifest, findings remain in run notices. Component
+gaps retain their usage and any advisory restriction.
+Archive members and observation IDs are never treated as repository files.
+Paths are relative to the original scan root, which should be the checkout
+root. Scan validates and percent-encodes paths without opening files. Line 1,
+column 1 anchors the alert to the file. The audit supplies no declaration line.
+A saved analysis cannot establish that a path still exists.
+Standalone SBOM audits and their saved analyses record no repository paths.
+Scan reports their package coordinates, archive matches and skipped entries
+in run notices only. Archive metadata cannot establish a checkout location.
+
+Package rules pair the advisory with the registry and package name. GitHub
+assigns severity to the rule, so Scan uses the highest valid score across
+its affected files and versions. Each file retains its own alert level and
+each version retains its reported severity in the message. Bundled rules use
+a separate advisory namespace. Each supplying release and archive retains
+its own alert with all matching member paths and match bases. Component
+alerts group evidence by usage, advisory and scope.
+A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
+because findings describe whole files. Changes to ordering, severity, prose
+and recommendations leave it unchanged. Malicious findings and scores of at
+least 7 through 10 use `error`. Other results use `warning`. Only reported
+scores in (0, 10] supply GitHub security severity. Advisory links use GitHub
+for GHSA, NVD for CVE and OSV for other simple identifiers.
+
+Advisory fix lists and versions checked against known advisories carry no
+project compatibility guarantee. A shared compact plan accompanies only
+explicitly addressed findings, restricted to the change paths when supplied.
+Ignored findings and reasons, unusable bindings, unlocated matches
+and coverage gaps appear in `invocations[].toolExecutionNotifications`.
+These notices also retain manifest disagreements, competing Go fixes,
+upgrade decisions and search limits that apply
+beyond a single alert, including plans with no matching active location.
+GitHub may omit these notices from its alert view. Inspect the document and
+`run.properties` for completeness and the full audit summary. Execution
+success describes report generation even when the audit exits 1.
+
+Scan retains all alerts. Check [GitHub upload limits](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)
+before uploading large reports. GitHub accepts up to 25,000 results and
+25,000 rules per run and 10 MB per compressed file, displaying up to 5,000
+results.
+
 ## Saved analysis and component investigation
 
 `audit --save-analysis FILE` adds an explicit, new analysis file to the ordinary

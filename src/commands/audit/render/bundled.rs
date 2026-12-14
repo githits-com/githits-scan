@@ -36,7 +36,7 @@ pub(in crate::commands::audit) fn write(
     coverage(bundled, details, out, palette)
 }
 
-fn match_line(
+pub(in crate::commands::audit) fn match_line(
     group: &BundledMatch,
     sbom: bool,
     details: bool,
@@ -101,7 +101,7 @@ fn match_details(group: &BundledMatch, sbom: bool, out: &mut dyn Write) -> io::R
     Ok(())
 }
 
-fn coverage(
+pub(in crate::commands::audit) fn coverage(
     bundle: &Bundled,
     details: bool,
     out: &mut dyn Write,

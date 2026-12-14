@@ -7,7 +7,11 @@ use super::safe;
 use crate::api::audit::composer_platform::Example as Evidence;
 use crate::commands::audit::view::composer_platform::{Example, Platform};
 
-pub(super) fn write(platforms: &[Platform], details: bool, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn write(
+    platforms: &[Platform],
+    details: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if platforms.is_empty() || (!details && platforms.iter().all(no_summary)) {
         return Ok(());
     }
@@ -130,6 +134,13 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
     for step in &platform.next_steps {
         writeln!(out, "    {step}")?;
     }
+    limits(platform, out)
+}
+
+pub(in crate::commands::audit) fn limits(
+    platform: &Platform,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if platform.inventory_complete == Some(false) {
         writeln!(
             out,

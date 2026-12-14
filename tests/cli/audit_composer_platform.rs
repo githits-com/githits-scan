@@ -74,6 +74,14 @@ fn audit_composer_platform_controls_keep_status_distinct_from_direct_comparison(
                 assert!(text.contains("Include the matching `composer.json`"));
             }
         }
+        let sarif = stdout(&online(&root, &report, &["--sarif", "-q"]));
+        assert!(
+            !sarif.contains("PHP platform requirements could not be verified"),
+            "{sarif}"
+        );
+        assert!(
+            !sarif.contains("the declared Composer platform does not satisfy the requirements")
+        );
         let output = online(&root, &report, &["--json", "-q"]);
         assert_eq!(output.status.code(), Some(exit));
         let result: Value = serde_json::from_slice(&output.stdout).expect("compact report");
@@ -437,4 +445,15 @@ fn audit_composer_platform_describes_non_requirement_clauses_and_open_values() {
         json["composer_platform"][0]["examples"][5]["status"],
         "future_status"
     );
+}
+
+#[test]
+fn audit_sarif_exposes_partial_composer_platform_evidence() {
+    let mut report = platform_report("compatible");
+    report["composer_platform"][0]["truncated"] = true.into();
+    report["composer_platform"][0]["inventory_complete"] = false.into();
+    let output = online(&platform_repo(false), &report, &["--sarif", "-q"]);
+    let text = stdout(&output);
+    assert!(text.contains("Some locked package sections"), "{text}");
+    assert!(text.contains("only some platform clauses"));
 }

@@ -15,7 +15,7 @@ use super::{
     safe,
 };
 
-pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
+pub(in crate::commands::audit) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
     let groups = &view.composer_advisory_selection;
     if groups.is_empty() {
         return Ok(());

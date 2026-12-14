@@ -12,6 +12,7 @@ use crate::style::Palette;
 mod explain;
 mod presentation;
 mod render;
+mod sarif;
 mod saved;
 mod view;
 
@@ -24,6 +25,8 @@ pub enum Format {
     Json,
     /// Versioned facts and shared remediation explanations.
     PresentationJson,
+    /// SARIF 2.1.0 for GitHub code scanning.
+    Sarif,
 }
 
 /// Offline selection; focused explanations keep their established text/JSON contract.
@@ -288,6 +291,7 @@ fn write_result(
     let write = |out: &mut dyn Write, palette| -> std::io::Result<()> {
         match format {
             Format::Text => render::write(view, details, out, palette)?,
+            Format::Sarif => sarif::write(view, out)?,
             Format::Json => {
                 serde_json::to_writer_pretty(&mut *out, view).map_err(std::io::Error::other)?;
                 writeln!(out)?;

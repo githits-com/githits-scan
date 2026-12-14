@@ -87,6 +87,7 @@ fn requester(r: &Requester) -> String {
 
 fn finding(c: &Coordinate, paths: &[String]) -> Finding {
     Finding {
+        package_name: format!("{}:{}", c.registry, c.name),
         package: coordinate(c),
         files: paths.iter().cloned().collect(),
         ..Finding::default()

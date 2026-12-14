@@ -110,6 +110,24 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
         "package_version"
     );
     assert_eq!(result["bundled"], report["bundled"]);
+    let mock_sarif = server(&serde_json::to_vec(&report).expect("fixture"));
+    let sarif = json_output(&run(r.path(), Some(&mock_sarif.origin()), &["--sarif"]), 1);
+    let alerts = sarif["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(alerts.len(), 4);
+    let selected = alerts
+        .iter()
+        .find(|r| r["properties"]["advisory"] == "BUNDLE-3")
+        .expect("selected archive");
+    assert_eq!(
+        selected["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        PATH
+    );
+    assert!(
+        selected["message"]["text"]
+            .as_str()
+            .expect("text")
+            .contains("component-example")
+    );
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
     let post = String::from_utf8_lossy(&requests[0]);
@@ -380,6 +398,18 @@ fn component_audit_replays_an_action_with_unproved_artifact_scope() {
     let r = repository(&[]);
     let path = r.path().join("v4.json");
     fs::write(&path, serde_json::to_vec(&report).expect("report")).expect("saved v4");
+    let sarif = json_output(&offline(&path, &["--sarif"]), 1);
+    let run = &sarif["runs"][0];
+    assert!(
+        !run["results"]
+            .to_string()
+            .contains("github:github/codeql-action")
+    );
+    assert!(
+        run["invocations"][0]["toolExecutionNotifications"]
+            .to_string()
+            .contains("observed source commit")
+    );
     let rendered = offline(&path, &["--details"]);
     assert_eq!(rendered.status.code(), Some(1));
     let text = stdout(&rendered);
@@ -407,9 +437,135 @@ fn component_audit_ignores_only_exact_ids_and_preserves_accounting_gaps() {
     assert_eq!(finding["ignored"], true);
     assert_eq!(finding["ignore"]["reason"], "Reviewed for this deployment");
     assert!(finding["evidence"][0].get("future_key").is_none());
+    let mock_sarif = server(&serde_json::to_vec(&report).expect("fixture"));
+    let sarif = json_output(&run(r.path(), Some(&mock_sarif.origin()), &["--sarif"]), 0);
+    assert_eq!(sarif["runs"][0]["results"], json!([]));
+    assert!(sarif.to_string().contains("Reviewed for this deployment"));
+    assert!(!sarif.to_string().contains("Verify project compatibility"));
     report["components"]["summary"]["observations"] = 2.into();
     let mock = server(&serde_json::to_vec(&report).expect("result"));
     let document = json_output(&run(r.path(), Some(&mock.origin()), &["--json"]), 1);
     assert_eq!(document["actionable_incomplete"], true);
     assert!(document["issues"].to_string().contains("reported usages"));
+}
+
+#[test]
+fn audit_sarif_components_keep_manifest_scope_and_replay() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let archive = root.path().join("analysis.json");
+    let mut report = components_only();
+    with_finding(&mut report);
+    with_gap(
+        &mut report,
+        "artifact_applicability",
+        "artifact_scope_unproved",
+    );
+    let row = &mut report["components"]["rows"][0];
+    row["path"] = "init".into();
+    row["target"] = "github:github/codeql-action@v3".into();
+    row["version"] = Value::Null;
+    row["findings"][0]["scope"] = "repository_commit".into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let live = json_output(
+        &run(
+            root.path(),
+            Some(&mock.origin()),
+            &[
+                "--sarif",
+                "--save-analysis",
+                archive.to_str().expect("path"),
+            ],
+        ),
+        1,
+    );
+    assert_eq!(live, json_output(&offline(&archive, &["--sarif"]), 1));
+    let run = &live["runs"][0];
+    let results = run["results"].as_array().expect("results");
+    assert_eq!(results.len(), 1);
+    let result = &results[0];
+    assert_eq!(
+        result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        PATH
+    );
+    let text = result["message"]["text"].as_str().expect("message");
+    assert!(text.starts_with("Component usage service"), "{text}");
+    assert!(text.lines().all(|line| line == line.trim()));
+    for expected in [
+        "matches advisory",
+        "Verify project compatibility",
+        "service",
+        "github:github/codeql-action@v3",
+        "init",
+        "observed source commit",
+        "1.2.4",
+        "1.2.5",
+        "Verify the deployed version.",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert_eq!(
+        run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+        "7.2"
+    );
+    assert!(
+        run["invocations"][0]["toolExecutionNotifications"]
+            .to_string()
+            .contains("could not check this advisory source")
+    );
+}
+
+#[test]
+fn audit_sarif_component_gaps_keep_their_advisory_scope() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    with_finding(&mut report);
+    with_gap(
+        &mut report,
+        "artifact_applicability",
+        "artifact_scope_unproved",
+    );
+    let row = &mut report["components"]["rows"][0];
+    row["incomplete_checks"][0]["advisory_id"] = "GHSA-other".into();
+    row["findings"][0]["verified_remedies"] = json!([]);
+    row["findings"][0]["fixed_in_versions"] = json!([]);
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let sarif = json_output(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let run = &sarif["runs"][0];
+    assert!(
+        !run["results"]
+            .to_string()
+            .contains("Verify the deployed version")
+    );
+    let notes = run["invocations"][0]["toolExecutionNotifications"].to_string();
+    assert!(
+        !run["results"]
+            .to_string()
+            .contains("Verify project compatibility")
+    );
+    assert!(notes.contains("GHSA-other") && notes.contains("Verify the deployed version"));
+}
+
+#[test]
+fn audit_sarif_repeated_component_findings_keep_each_remedy() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    with_finding(&mut report);
+    let mut other = report["components"]["rows"][0]["findings"][0].clone();
+    other["verified_remedies"] = json!(["1.2.6"]);
+    other["severity_score"] = 9.8.into();
+    report["components"]["rows"][0]["findings"]
+        .as_array_mut()
+        .expect("rows")
+        .push(other);
+    report["components"]["summary"]["findings"] = 2.into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let sarif = json_output(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let run = &sarif["runs"][0];
+    assert_eq!(run["results"].as_array().expect("alerts").len(), 1);
+    assert!(run["results"][0].to_string().contains("1.2.5"));
+    assert!(run["results"][0].to_string().contains("1.2.6"));
+    assert_eq!(
+        run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+        "9.8"
+    );
 }

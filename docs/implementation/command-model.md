@@ -123,7 +123,7 @@ See [JSON output contracts](json-output.md) for command-specific fields.
 
 ## Deliberate Non-Goals
 
-- SARIF output and GitHub Actions annotations: follow-ups once JSON is stable.
+- Direct GitHub Actions annotations. [Audit SARIF](audit.md#sarif-for-github-code-scanning) supports code scanning uploads.
 - Version-pinned registry license exceptions: PURLs remain package-wide. Named
   Git-source exceptions can pin an exact recorded revision.
 - A cache of the generated SBOM for `license check`: `--sbom FILE` covers reuse.

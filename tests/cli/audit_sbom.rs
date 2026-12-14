@@ -592,3 +592,54 @@ fn audit_sbom_generated_upload_limit_names_input() {
         "{text}"
     );
 }
+
+#[test]
+fn audit_sarif_inventory_preserves_unlocated_evidence() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("saved");
+    let input = format!(
+        "{SPDX}\nPackageName: private\nPackageVersion: 1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/private@2\n"
+    );
+    let mut report = result(true, false);
+    report["bundled"] = crate::support::audit::bundled();
+    report["bundled"]["groups"][1]["component_observation_ids"] = json!(["item-1"]);
+    report["bundled"]["groups"][1]["coordinate"] =
+        json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    let live = fresh(
+        &input,
+        &report,
+        &["--sarif", "--save-analysis", file.to_str().expect("path")],
+    );
+    assert_eq!(live.status.code(), Some(1), "{}", stderr(&live));
+    let replay = offline(&file, &["--sarif"]);
+    assert_eq!(replay.status.code(), Some(1), "{}", stderr(&replay));
+    assert_eq!(live.stdout, replay.stdout);
+    let doc: Value = serde_json::from_slice(&live.stdout).expect("SARIF");
+    let run = &doc["runs"][0];
+    assert_eq!(run["results"], json!([]));
+    let notices = &run["invocations"][0]["toolExecutionNotifications"];
+    assert!(notices.as_array().expect("notices").iter().any(|note| {
+        let message = note["message"]["text"].as_str().expect("message");
+        note["level"] == "warning"
+            && message.contains("BUNDLE-1")
+            && message.contains("package-lock.json")
+    }));
+    assert!(notices.as_array().expect("notices").iter().any(|note| {
+        note["level"] == "warning"
+            && note["message"]["text"]
+                .as_str()
+                .expect("message")
+                .contains("GHSA-demo")
+    }));
+    let notes = notices.to_string();
+    for term in [
+        "npm:minimist@0.0.8",
+        "GHSA-demo",
+        "conflicting package URLs",
+        "SBOM entry 1",
+        "BUNDLE-3",
+    ] {
+        assert!(notes.contains(term), "{notes}");
+    }
+    assert!(!notes.contains("item-1"));
+}
