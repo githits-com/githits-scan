@@ -13,6 +13,7 @@ pub(super) mod composer_advisory;
 pub(super) mod composer_platform;
 pub(super) mod lifecycle;
 mod native;
+pub(super) const REQUIRED_FILES_ACTION: &str = "check githits-scan detect and exclusions; add supported files to [lockfiles].manifests in githits-scan.toml";
 pub(super) mod remediation;
 
 pub(super) use crate::commands::safe;
@@ -111,10 +112,7 @@ pub(super) fn write(
             issue(i, out)?;
         }
         if issues.iter().any(|i| !i.required_files.is_empty()) {
-            writeln!(
-                out,
-                "  action: check githits-scan detect and exclusions; add supported files to [lockfiles].manifests in githits-scan.toml"
-            )?;
+            writeln!(out, "  action: {REQUIRED_FILES_ACTION}")?;
         }
     }
     composer_platform::write(&view.composer_platform, details, out)?;

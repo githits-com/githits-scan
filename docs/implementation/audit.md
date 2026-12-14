@@ -213,7 +213,7 @@ Paths are relative to the original scan root, which should be the checkout
 root. Scan validates and percent-encodes paths without opening files or guessing
 line numbers. A saved analysis cannot establish that a path still exists.
 
-Rule IDs separate package and bundled advisories. A stable
+Package rules pair the advisory with its exact coordinate so scores stay local to each affected release. Bundled rules use a separate advisory namespace. A stable
 `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
 because findings describe whole files. Changes to ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at
@@ -227,7 +227,7 @@ explicitly addressed findings, restricted to the change paths when supplied.
 Ignored findings and reasons, unusable bindings, observation-only matches
 and coverage gaps appear in `invocations[].toolExecutionNotifications`.
 These notices also retain upgrade decisions and search limits that apply
-beyond a single alert.
+beyond a single alert, including plans with no matching active location.
 GitHub may omit these notices from its alert view. Inspect the document and
 `run.properties` for completeness and the full audit summary. Execution
 success describes report generation even when the audit exits 1.

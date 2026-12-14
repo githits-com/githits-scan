@@ -9,7 +9,10 @@ use serde_json::{Value, json};
 use super::super::{
     presentation::{self, Plan, ReasonDetail, context, list},
     render,
-    view::{BundledMatch, Finding, View, remediation::State},
+    view::{
+        BundledMatch, Finding, View,
+        remediation::{Record, State},
+    },
 };
 use crate::{commands::safe, coverage::Attention, style::Palette};
 
@@ -69,6 +72,7 @@ pub(super) fn bundled(group: &BundledMatch, id: &str) -> String {
         safe(&g.component),
         safe(&g.component_version)
     );
+    let _ = write!(text, " Archive digest: {}.", safe(&g.artifact_digest));
     if group.attribution_unverified {
         text.push_str(" Scan could not verify the archive binding or advisory count.");
     }
@@ -76,8 +80,23 @@ pub(super) fn bundled(group: &BundledMatch, id: &str) -> String {
 }
 
 pub(super) struct Candidate<'a> {
+    record: &'a Record,
     files: BTreeSet<&'a str>,
     text: String,
+}
+
+impl Candidate<'_> {
+    fn applies_to(&self, file: &str) -> bool {
+        self.files.is_empty() || self.files.contains(file)
+    }
+
+    fn has_alert(&self, f: &Finding) -> bool {
+        !f.ignored
+            && f.advisory.as_ref().is_some_and(|id| !id.trim().is_empty())
+            && f.files
+                .iter()
+                .any(|path| super::valid_path(path) && self.applies_to(path))
+    }
 }
 
 pub(super) fn for_file(
@@ -91,10 +110,12 @@ pub(super) fn for_file(
         result.push_str("Composer retained this candidate after selection failed. ");
     }
     result.push_str(text);
-    for candidate in candidates {
-        if candidate.files.is_empty() || candidate.files.contains(file) {
-            result.push_str(&candidate.text);
-        }
+    let applicable = candidates.iter().filter(|c| c.applies_to(file));
+    for choice in presentation::remediation::go_choices(applicable.clone().map(|c| c.record)) {
+        let _ = write!(result, " {choice}");
+    }
+    for candidate in applicable {
+        result.push_str(&candidate.text);
     }
     result
 }
@@ -121,6 +142,7 @@ pub(super) fn guidance<'a>(
             continue;
         }
         let candidate = Rc::new(Candidate {
+            record: r,
             files: r
                 .changes
                 .iter()
@@ -129,6 +151,16 @@ pub(super) fn guidance<'a>(
                 .collect(),
             text: format!(" Candidate for {} — {summary}", safe(&r.subject)),
         });
+        // Change paths can refer to an editable manifest distinct from the
+        // evidence file. Keep the plan even when no active alert can carry it.
+        if !r
+            .addressed_indices
+            .iter()
+            .any(|&i| candidate.has_alert(&view.vulnerabilities[i]))
+        {
+            notes.push(notice("note", candidate.text.trim()));
+            continue;
+        }
         for &key in &r.addressed_indices {
             guidance.entry(key).or_default().push(Rc::clone(&candidate));
         }
@@ -148,6 +180,27 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         };
         notes.push(notice(level, String::from_utf8_lossy(&buffer).trim()));
         buffer.clear();
+    }
+    if view
+        .issues
+        .iter()
+        .any(|i| i.attention == Attention::Actionable && !i.required_files.is_empty())
+    {
+        notes.push(notice("warning", render::REQUIRED_FILES_ACTION));
+    }
+    for platform in &view.composer_platform {
+        render::composer_platform::limits(platform, &mut buffer)?;
+        if !buffer.is_empty() {
+            notes.push(notice(
+                "note",
+                &format!(
+                    "{}: {}",
+                    safe(&platform.path),
+                    String::from_utf8_lossy(&buffer).trim()
+                ),
+            ));
+            buffer.clear();
+        }
     }
     if let Some(bundle) = &view.bundled
         && bundle.coverage_incomplete

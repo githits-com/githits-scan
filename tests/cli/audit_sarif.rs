@@ -65,6 +65,7 @@ fn audit_sarif_live_and_replay_keep_qualified_guidance_and_bundle_scope() {
         run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
         "7.5"
     );
+    assert!(results[1].to_string().contains("sha512:synthetic-linux"));
     assert!(
         results[1]["message"]["text"]
             .as_str()
@@ -94,6 +95,7 @@ fn audit_sarif_relative_uris_stable_identity_and_safe_links() {
     finding["paths"] = json!([
         "a #?%/é.lock",
         "b.lock",
+        "team:legacy/package-lock.json",
         "/tmp/x",
         "../x",
         "C:/x",
@@ -107,7 +109,11 @@ fn audit_sarif_relative_uris_stable_identity_and_safe_links() {
         "https://github.com/advisories/GHSA-1234-5678-abcd"
     );
     let results = run["results"].as_array().expect("results");
-    assert_eq!(results.len(), 2);
+    assert_eq!(results.len(), 3);
+    assert_eq!(
+        results[2]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "team%3Alegacy/package-lock.json"
+    );
     assert_eq!(
         results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
         "a%20%23%3F%25/%C3%A9.lock"
@@ -221,7 +227,7 @@ fn audit_sarif_limits_candidates_to_addressed_findings_and_files() {
     let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
     let results = doc["runs"][0]["results"].as_array().expect("results");
     assert_eq!(results.len(), 3);
-    assert_eq!(results[0]["ruleId"], results[2]["ruleId"]);
+    assert_ne!(results[0]["ruleId"], results[2]["ruleId"]);
     assert_ne!(
         results[0]["partialFingerprints"],
         results[2]["partialFingerprints"]
@@ -229,5 +235,63 @@ fn audit_sarif_limits_candidates_to_addressed_findings_and_files() {
     for (i, result) in results.iter().enumerate() {
         let text = result["message"]["text"].as_str().expect("text");
         assert_eq!(text.contains("Candidate for npm:demo"), i == 0, "{text}");
+    }
+}
+
+#[test]
+fn audit_sarif_scopes_scores_to_package_advisories() {
+    let root = repo();
+    let file = root.path().join("input.json");
+    let mut report = fixture();
+    let mut other = report["findings"]["vulnerabilities"][0].clone();
+    other["coordinate"]["version"] = "2.0.0".into();
+    other["severity_score"] = Value::Null;
+    let first = report["findings"]["vulnerabilities"][0].clone();
+    report["summary"]["vulnerabilities"] = 2.into();
+    for pair in [json!([first, other]), json!([other, first])] {
+        report["findings"]["vulnerabilities"] = pair;
+        write_legacy_analysis(&file, &report);
+        let doc = document(&offline(&file, &["--sarif"]), 1);
+        let run = &doc["runs"][0];
+        for result in run["results"].as_array().expect("results") {
+            let rule = &run["tool"]["driver"]["rules"]
+                [usize::try_from(result["ruleIndex"].as_u64().expect("index")).expect("rule")];
+            let scored = result["properties"]["package"] == "npm:demo@1.0.0";
+            assert_eq!(rule["properties"]["security-severity"] == "7.5", scored);
+        }
+    }
+}
+
+#[test]
+fn audit_sarif_retains_cross_file_and_ignored_guidance() {
+    let root = repo();
+    let file = root.path().join("input.json");
+    let mut analysis: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
+    for ignored in [false, true] {
+        let path = if ignored {
+            "package-lock.json"
+        } else {
+            "web/package-lock.json"
+        };
+        for change in analysis["producer_report"]["remediation"]["recommendations"][0]["changes"]
+            .as_array_mut()
+            .expect("changes")
+        {
+            change["paths"] = json!([path]);
+        }
+        if ignored {
+            analysis["audit_policy"] =
+                json!({"ignore":[{"id":"GHSA-example","reason":"Reviewed"}]});
+        }
+        fs::write(&file, analysis.to_string()).expect("write");
+        let doc = document(&offline(&file, &["--sarif"]), i32::from(!ignored));
+        let run = &doc["runs"][0];
+        assert!(!run["results"].to_string().contains("npm:parent"));
+        let notes = run["invocations"][0]["toolExecutionNotifications"].to_string();
+        assert!(
+            notes.contains("npm:parent") && notes.contains(path),
+            "{notes}"
+        );
     }
 }

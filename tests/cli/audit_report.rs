@@ -436,6 +436,8 @@ fn required_input_gaps() -> Value {
 #[test]
 fn audit_report_required_files_coalesce_repeated_source_diagnostics() {
     let value = required_input_gaps();
+    let (sarif, _) = execute(&value, &["--sarif"]);
+    assert!(stdout(&sarif).contains("[lockfiles].manifests in githits-scan.toml"));
     let (output, requests) = execute(&value, &["--json", "-q"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);

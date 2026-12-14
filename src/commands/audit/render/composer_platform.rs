@@ -134,6 +134,13 @@ fn write_details(platform: &Platform, out: &mut dyn Write) -> io::Result<()> {
     for step in &platform.next_steps {
         writeln!(out, "    {step}")?;
     }
+    limits(platform, out)
+}
+
+pub(in crate::commands::audit) fn limits(
+    platform: &Platform,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     if platform.inventory_complete == Some(false) {
         writeln!(
             out,

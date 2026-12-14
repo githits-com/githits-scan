@@ -438,3 +438,14 @@ fn audit_composer_platform_describes_non_requirement_clauses_and_open_values() {
         "future_status"
     );
 }
+
+#[test]
+fn audit_sarif_exposes_partial_composer_platform_evidence() {
+    let mut report = platform_report("compatible");
+    report["composer_platform"][0]["truncated"] = true.into();
+    report["composer_platform"][0]["inventory_complete"] = false.into();
+    let output = online(&platform_repo(false), &report, &["--sarif", "-q"]);
+    let text = stdout(&output);
+    assert!(text.contains("Some locked package sections"), "{text}");
+    assert!(text.contains("only some platform clauses"));
+}

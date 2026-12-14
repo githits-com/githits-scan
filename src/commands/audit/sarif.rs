@@ -140,9 +140,14 @@ fn bundled(run: &mut Run<'_>, group: &BundledMatch) -> io::Result<()> {
     Ok(())
 }
 
+fn valid_path(file: &str) -> bool {
+    check_path(file).is_ok()
+        && !matches!(file.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z', b':', b'/', ..])
+}
+
 impl Run<'_> {
     fn result(&mut self, alert: &Alert<'_>, file: &str, text: &str) -> io::Result<()> {
-        if check_path(file).is_err() || file.split('/').next().is_some_and(|s| s.contains(':')) {
+        if !valid_path(file) {
             self.notes.push(notice(
                 "warning",
                 &format!("Invalid repository-relative location. {text}"),
@@ -154,7 +159,11 @@ impl Run<'_> {
             return Ok(());
         }
         let rule_id = if alert.archive.is_empty() {
-            format!("package/{}", encode(alert.id, false))
+            format!(
+                "package/{}/{}",
+                encode(alert.id, false),
+                encode(alert.package, false)
+            )
         } else {
             format!("bundled/{}", encode(alert.id, false))
         };
