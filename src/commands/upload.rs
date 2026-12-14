@@ -14,6 +14,8 @@ use crate::config::{self, Evaluation, Status};
 use crate::discover::{self, CoveredManifest, Inventory, Lockfile, cargo, go, go_work, npm};
 use crate::style::Palette;
 
+mod requirements;
+
 const GO_MAIN_JSON: &str = r#"{"main_package":true}"#;
 
 pub(super) struct Options<'a> {
@@ -116,7 +118,7 @@ pub(super) fn prepare(
             &format!(
                 "submitting {}{}...",
                 plan.file_counts(),
-                plan.go_count_suffix(upload.len())
+                plan.supplement_count_suffix(upload.len())
             ),
             stderr,
         )
@@ -253,6 +255,7 @@ fn read_selected(
     {
         let contents = read(&path)?;
         plan.files.insert(path.clone(), contents.len() as u64);
+        requirements::expand(plan, inventory, evaluation, &path, &contents)?;
         for workspace in &mut workspaces {
             workspace.record(&path, &contents);
             add_members(plan, workspace, &candidates);
@@ -480,12 +483,21 @@ impl Plan {
         )
     }
 
-    fn go_count_suffix(&self, total: usize) -> String {
+    fn supplement_count_suffix(&self, total: usize) -> String {
         let supplemental = total - self.lockfiles - self.manifests.len();
         if supplemental == 0 {
             return String::new();
         }
-        format!(", plus {}", plural(supplemental, "Go evidence file"))
+        let kind = if self
+            .manifests
+            .iter()
+            .any(|path| catalog::is_requirements(path))
+        {
+            "supporting file"
+        } else {
+            "Go evidence file"
+        };
+        format!(", plus {}", plural(supplemental, kind))
     }
 
     fn summary(&self, palette: Palette, total: usize) -> String {
@@ -496,13 +508,13 @@ impl Plan {
             .map(|p| p.escape_debug().to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        let go_count = self.go_count_suffix(total);
+        let supplement_count = self.supplement_count_suffix(total);
         if !paths.is_empty()
-            && text.chars().count() + paths.chars().count() + go_count.len() + 3 <= 100
+            && text.chars().count() + paths.chars().count() + supplement_count.len() + 3 <= 100
         {
             let _ = write!(text, " ({paths})");
         }
-        text.push_str(&go_count);
+        text.push_str(&supplement_count);
         if !self.skipped_manifest_only.is_empty() {
             let reason = self.skip_reason();
             let note = format!(

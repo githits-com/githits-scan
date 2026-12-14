@@ -29,6 +29,7 @@ Each lockfile is uploaded with the manifest that owns it: the file its tool writ
 | JavaScript | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, text `bun.lock` | `package.json` | |
 | Deno | `deno.lock` versions 3–5 | none | |
 | Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `pylock.toml`, `pylock.<name>.toml` | `pyproject.toml` | |
+| Python | none | | `requirements.txt` (independent manifest) |
 | Python | `Pipfile.lock` | none yet: `Pipfile` is not cataloged (see [service pairing changes](#service-pairing-changes)) | `pyproject.toml` |
 | Swift | `Package.resolved` | `Package.swift` | |
 | Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, `settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile` | none yet: pairing with the build script is not qualified (see [service pairing changes](#service-pairing-changes)) | `build.gradle`, `build.gradle.kts` |
@@ -122,6 +123,22 @@ without an index can yield a generic component excluded from registry
 checks and version comparisons. Missing relationships can limit audit
 coverage even when packages have registry identities.
 
+### Pip requirements
+
+Only the exact basename `requirements.txt` starts a pip project. Each
+selected root resolves separately, including beside or below a Python lock.
+A pin declares a requirement. It does not prove which version is installed.
+The service interprets package names, markers and constraints. The client
+never turns a requirements file into a synthetic project or lock.
+
+The catalog admits linked `.txt` and `.in` files under a `requirements` or
+`constraints` directory, or with a stem of `requirements` or `constraints`
+optionally followed by a dash, underscore or dot and a suffix. Examples
+include `requirements-dev.txt`, `requirements/base.txt` and `constraints.txt`.
+These paths alone never trigger upload. A referenced `requirements.txt`
+must itself be a selected root. A directive cannot authorize access to an
+arbitrary text file. See [selection](discovery.md#pip-input-selection).
+
 ### Maven resolution
 
 Each selected `pom.xml` travels at its repository-relative path. The service
@@ -185,13 +202,13 @@ Hidden directories (any component starting with `.`, such as `.tox`, `.bundle`, 
 | `bun.lockb` | Binary Bun lockfiles are outside the text-upload contract and would fail as `invalid_utf8`; only text `bun.lock` is cataloged |
 | `Cartfile.resolved`, `paket.lock`, `glide.lock`, Nebula `dependencies.lock`, Maven `lockfile.json`, clj-nix `deps-lock.json`, `zig.lock`, `zigmod.lock`, `gyro.lock` | Not cataloged; require public API documentation or production qualification before admission |
 | `build.sbt`, `*.versions.toml`, `*.gemspec`, `deps.edn`, `project.clj` | Not cataloged; require a documented and qualified upload/resolution contract |
-| `requirements*.txt`, `constraints.txt`, `Pipfile`, `setup.py`, `setup.cfg` | Not cataloged; `Pipfile` needs qualified pairing (see [service pairing changes](#service-pairing-changes)) |
+| `Pipfile`, `setup.py`, `setup.cfg` | Not cataloged; `Pipfile` needs qualified pairing (see [service pairing changes](#service-pairing-changes)) |
 | `pnpm-lock.env.yaml` | Rare variant; not documented publicly |
 | `*.fsproj`, `*.vbproj`, `Directory.Packages.props` | Only `*.csproj` is cataloged as a NuGet manifest; a supported lockfile without a cataloged owner is uploaded alone |
 | `.package-lock.json` | Hidden npm cache file; skipped by discovery |
 | `flake.lock`, `Podfile.lock`, `packages.config`, `project.assets.json` | Not cataloged |
 
-Unsupported-format notices recognize `requirements.txt` by exact filename, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices suggest supported lockfiles or `pyproject.toml`.
+Unsupported-format notices recognize case variants of `requirements.txt`, honoring installed-dependency and walker exclusions. These are diagnostics only, never supported evidence or upload candidates. Python notices explain the required spelling.
 
 ## Design Decisions
 

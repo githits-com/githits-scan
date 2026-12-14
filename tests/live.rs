@@ -836,3 +836,27 @@ fn records_standalone_and_named_pylock_packages() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires a supplied API token or explicitly selected signed-in CLI environment, and network access"]
+fn resolves_requirements_and_linked_constraints() {
+    let repo = tempfile::tempdir().expect("tempdir");
+    write_file(
+        &repo.path().join("requirements.txt"),
+        b"idna==3.11\n-r requirements/base.txt\n-c constraints.txt\n",
+    );
+    write_file(&repo.path().join("requirements/base.txt"), b"six>=1\n");
+    write_file(
+        &repo.path().join("constraints.txt"),
+        b"six==1.16.0\nclick==8.1.7\n",
+    );
+    let document = generate_live_sbom(repo.path(), &live_token(), &[]);
+    let components = document["components"].as_array().expect("components");
+    for purl in ["pkg:pypi/idna@3.11", "pkg:pypi/six@1.16.0"] {
+        assert!(
+            components.iter().any(|c| c["purl"] == purl),
+            "missing {purl}"
+        );
+    }
+    assert!(!components.iter().any(|c| c["name"] == "click"));
+}

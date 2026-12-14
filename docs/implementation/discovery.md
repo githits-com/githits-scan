@@ -38,6 +38,28 @@ Files are grouped by project directory and ecosystem. Each lockfile attaches to 
 - `vcpkg.json` next to `conan.lock` and `go.mod` next to `Gopkg.lock` are manifest-only, as the service requires. Go modules, vcpkg, and Zig have no cataloged lockfile, so `go.mod`, `vcpkg.json`, and `build.zig.zon` are never nested either: a nested Go module is an independent project.
 - `crates/core/Cargo.toml` under a root `Cargo.lock` is nested. This is directory containment, not proof of membership. Upload preparation reads the selected lock's owning Cargo manifest and selects native member candidates as described below. Supported npm/Bun members can also be added from declarations; other nested inputs still require explicit configuration. An uncovered manifest may trigger independent registry resolution, so Scan does not upload every nested candidate automatically. The service owns final native association.
 
+## Pip input selection
+
+Discovery records independent `requirements.txt` roots and candidate file
+sizes. Only roots participate in manifest selection, configuration drift
+and `--lockfiles-only`. The shared upload planner follows `-r` /
+`--requirement` and `-c` / `--constraint` from selected roots, including
+nested links. It resolves paths relative to each declaring file, with
+forward slashes, quoted spaces and interior `..` within the scan root.
+Each target must already be a regular [cataloged pip input](package-file-catalog.md#pip-requirements)
+in that inventory. It must pass fixture and authored exclusions. Symlinks,
+missing targets and escapes cannot authorize reads. Git comparisons use
+the inventory and original bytes of each side. Each distinct file is
+read once per upload. The plan checks count and byte limits before reading
+new targets. The service validates cycles and conflicting file roles.
+
+Detect lists linked paths in the human report and JSON `upload_paths`.
+Unusable local links fail before submission with the declaring file and
+line. Original bytes leave the machine, including comments. Scan rejects
+`://`, `@` and environment substitutions even in comments and never expands
+variables, runs pip or downloads dependencies. This screening does not
+detect arbitrary secrets. Do not store credentials in package inputs.
+
 ## Go module evidence
 
 Each `go.mod` is selected independently as a manifest. Root and nested modules
@@ -192,7 +214,7 @@ Paths are relative to the scan root with forward slashes on every platform, whic
 
 Color is applied by the command layer only when the caller did not pass `--no-color`, `NO_COLOR` is unset or empty, and stdout is a terminal. Every style is decorative; the plain report carries the same information.
 
-Unsupported `requirements.txt` paths come from catalog filename recognition and the existing walk. Their contents and metadata are not read; non-UTF-8 names use display replacement characters and do not block supported evidence. Invocation, configuration and default fixture exclusions silence these notices. Detect groups unsupported paths by format hint in a human report section and lists them in JSON; upload commands emit warnings even with quiet. Nested headings group unselected candidates by ecosystem; selected workspace/configured manifests appear separately. First configuration creation prints only the creation result, without an inventory-match claim. `-o` routes the report and `-q` suppresses save-success notes.
+Mis-capitalized `requirements.txt` paths come from catalog filename recognition and the existing walk. Their contents and metadata are not read; non-UTF-8 names use display replacement characters and do not block supported evidence. Invocation, configuration and default fixture exclusions silence these notices. Detect groups unsupported paths by format hint in a human report section and lists them in JSON; upload commands emit warnings even with quiet. Nested headings group unselected candidates by ecosystem; selected workspace/configured manifests appear separately. First configuration creation prints only the creation result, without an inventory-match claim. `-o` routes the report and `-q` suppresses save-success notes.
 
 The complete field list, including optional `config`, `drift`, and `saved`
 metadata, is maintained in [JSON output contracts](json-output.md#detect-schema-2).

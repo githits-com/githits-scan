@@ -58,6 +58,16 @@ that supplies a parent and an imported BOM in the same upload.
 
 Lockfiles may be uploaded alone. A compatible lockfile in the same directory as a manifest supplies recorded versions for that manifest. The public OpenAPI states that a nested manifest does not automatically inherit an ancestor lockfile. Workspace association through native membership evidence belongs to backend parsing, not Scan's directory-containment heuristic; preserve relative paths exactly. An uploaded manifest not associated with recorded lock evidence can be resolved by the service from its declared constraints. Manifest-only inputs are selected unless the run is `--lockfiles-only` or configuration omits them; eligible Cargo and supported npm/Bun members are selected automatically, including under `--lockfiles-only`, under the [Cargo](discovery.md#cargo-member-evidence) and [JavaScript](discovery.md#javascript-workspace-member-evidence) evidence contracts; other nested manifests require explicit configuration. The upload summary reports selected files, not backend resolution mode.
 
+### Pip manifest parts
+
+A selected `requirements.txt` is an independent resolution input. It never
+supplies context for a lock. Send its [linked inputs](discovery.md#pip-input-selection)
+in the same upload with original paths and bytes. A constraint alone cannot
+create a dependency. The ignored `resolves_requirements_and_linked_constraints`
+test requires a direct pin, an included package at a constrained version
+and absence of an unused constraint. This resolution gate is required
+before shipping support.
+
 ### Go module parts
 
 Scan sends the original UTF-8 bytes of selected `go.mod` files, their
