@@ -629,3 +629,35 @@ fn component_audit_explains_action_scope_and_preserves_service_evidence() {
         raw
     );
 }
+
+#[test]
+fn component_audit_does_not_claim_osv_ranges_for_an_uncovered_repository() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    report["components"]["summary"]["gaps"] = 2.into();
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:actions/setup-go".into();
+    row["version"] = "6.5.0".into();
+    row["incomplete_checks"] = json!([
+        {"check":"repository_advisories","reason":"github_advisories_unavailable",
+         "message":"This audit has retained OSV Git ranges but no GitHub repository advisory read.",
+         "next_step":"Check the published advisories.","retry_at":null},
+        {"check":"repository_advisories","reason":"no_retained_git_claims",
+         "message":"The local OSV corpus has no Git range claims for this repository.",
+         "next_step":"Check the publisher's security advisories.","retry_at":null}
+    ]);
+    for args in [&[][..], &["--details"], &["--sarif"]] {
+        let mock = server(&serde_json::to_vec(&report).expect("report"));
+        let text = stdout(&run(root.path(), Some(&mock.origin()), args));
+        assert!(
+            text.contains("could not check this repository's GitHub advisories"),
+            "{text}"
+        );
+        assert!(
+            text.contains("no affected commit ranges for this repository"),
+            "{text}"
+        );
+        assert!(!text.contains("OSV supplied commit ranges"));
+        assert!(!text.contains("no_retained_git_claims"));
+    }
+}

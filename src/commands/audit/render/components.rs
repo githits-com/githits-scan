@@ -203,7 +203,10 @@ pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> i
     let explanation = match facts.message.trim() {
         "" => "The service could not complete a component check and gave no explanation.",
         "This audit has retained OSV Git ranges but no GitHub repository advisory read." => {
-            "Scan could not check this repository's GitHub advisories. OSV supplied commit ranges."
+            "Scan could not check this repository's GitHub advisories."
+        }
+        "The local OSV corpus has no Git range claims for this repository." => {
+            "The available OSV data contains no affected commit ranges for this repository."
         }
         "Repository Git findings describe source commits. Applicability to the selected action or workflow remains unproved." => {
             "Scan could not tell whether advisories for the repository affect this action or workflow."

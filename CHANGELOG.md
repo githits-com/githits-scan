@@ -26,6 +26,7 @@ that section describe 0.2.0 only; use the README for current commands and the
   alongside lockfiles. Review the file before scanning because audit uploads
   it in full. Coverage warnings identify the advisory when available and
   explain which checks could not confirm whether an action is affected.
+  They distinguish unavailable GitHub advisories from missing OSV commit ranges.
 - **Outdated dependencies** - The compact audit names up to three packages
   with their installed versions, latest releases and a source file. Use
   `--details` for the full list and any project-specific guidance.
