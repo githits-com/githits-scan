@@ -24,7 +24,11 @@ that section describe 0.2.0 only; use the README for current commands and the
 - **Deployed software and CI actions** - List the versions or repository refs
   you use in `githits-components.yml`. Audit checks the file on its own or
   alongside lockfiles. Review the file before scanning because audit uploads
-  it in full. Coverage warnings identify the advisory when available.
+  it in full. Coverage warnings identify the advisory when available and
+  explain which checks could not confirm whether an action is affected.
+- **Outdated dependencies** - The compact audit names up to three packages
+  with their installed versions, latest releases and a source file. Use
+  `--details` for the full list and any project-specific guidance.
 - **Existing SBOMs** - Use `audit --sbom FILE` to check CycloneDX 1.4–1.7 JSON
   or SPDX 2.2–2.3 in JSON or tag-value format without a checkout. Scan accepts
   GitHub dependency graph exports, including the REST response, and SBOMs from

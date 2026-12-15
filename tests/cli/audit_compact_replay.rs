@@ -110,3 +110,38 @@ fn audit_details_selects_human_file_output_and_keeps_explanation_scope() {
     assert!(normal.stderr.is_empty() && detailed.stderr.is_empty());
     assert_eq!(normal.stdout, detailed.stdout);
 }
+
+#[test]
+fn audit_compact_outdated_preview_names_releases_and_bounds_the_list() {
+    let mut report = clean();
+    let mut item = findings()["findings"]["outdated"][0].take();
+    item["paths"] = serde_json::json!(["app/package-lock.json", "web/package-lock.json"]);
+    report["findings"]["outdated"] = (1..=4)
+        .map(|i| {
+            item["coordinate"]["name"] = format!("demo-{i}").into();
+            item.clone()
+        })
+        .collect();
+    report["summary"]["outdated"] = 4.into();
+    let root = repo();
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let archive = root.path().join("audit.json");
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--save-analysis", archive.to_str().expect("path")],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let compact = stdout(&output);
+    assert!(
+        compact.contains(
+            "npm:demo-1@1.0.0 — latest release 2.0.0 [app/package-lock.json and 1 more file]"
+        ),
+        "{compact}"
+    );
+    assert!(compact.contains("demo-3@") && !compact.contains("demo-4@"));
+    assert!(compact.contains("1 more outdated version") && compact.contains("--details"));
+    let full = stdout(&offline(&archive, &["--details"]));
+    assert!(full.contains("demo-4@") && full.contains("web/package-lock.json"));
+    assert_eq!(full.matches("demo-1@").count(), 1);
+}

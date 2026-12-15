@@ -85,7 +85,7 @@ fn assert_audit_case(case: &str) {
         assert_eq!(output.status.code(), Some(1));
         let text = String::from_utf8_lossy(&output.stdout);
         let headline = if case == "incomplete" {
-            "Audit results\n"
+            "Incomplete audit checks need attention\n"
         } else {
             "Audit findings\n"
         };

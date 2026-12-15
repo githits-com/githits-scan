@@ -120,6 +120,9 @@ component YAML. The service validates [ComponentManifestV1](https://api.githits.
 Audit v5 returns component usages with their own findings, evidence and
 incomplete checks. Package versions and repository commits have different
 scopes. Unconfirmed action and workflow applicability remains visible.
+The component renderer explains generic GitHub and OSV coverage messages in
+plain language in text and SARIF. It keeps more specific service explanations
+intact. JSON and saved analyses preserve the original messages.
 Publisher fix nominations stay separate from versions checked against a
 specific advisory. The same exact-ID ignore policy applies. A finding or
 actionable gap can exit 1. Known service coverage limits such as uncollected
@@ -250,9 +253,11 @@ creation time and checks publication age during routine candidate selection.
 Security remediation, including changes required to apply it, can use a release
 inside the grace window.
 
-The detailed Outdated versions list keeps the registry's latest release as a
-fact. An optional routine target or hold is scoped to the files the service
-verified. When a qualified newer version is held, the report can show the date
+The compact report previews the first three outdated packages. It shows
+each installed version, the latest registry release, the first affected file
+and the number of additional files. The latest release alone says nothing
+about project compatibility. Use `--details` for every package and file.
+An optional routine target or hold is scoped to the files the service verified. When a qualified newer version is held, the report can show the date
 when it becomes eligible and suggest an older eligible target. If a target lacks
 a reliable publication date, the report says its grace period could not be
 applied. The presence and count of outdated findings apply to the observed

@@ -105,6 +105,8 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
+    } else if !view.outdated.is_empty() {
+        outdated_preview(&view.outdated, out)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
         let issues: Vec<_> = view
@@ -245,7 +247,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
     } else if has_bundled_matches {
         "Audit needs attention for bundled advisories"
     } else if view.actionable_incomplete {
-        "Audit results"
+        "Incomplete audit checks need attention"
     } else if has_ignored {
         "No unignored audit findings in available evidence"
     } else {
@@ -329,6 +331,36 @@ fn maintenance(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result
         for d in &view.duplicates {
             duplicate(d, out)?;
         }
+    }
+    Ok(())
+}
+
+fn outdated_preview(findings: &[Finding], out: &mut dyn Write) -> io::Result<()> {
+    const LIMIT: usize = 3;
+    writeln!(out)?;
+    for finding in findings.iter().take(LIMIT) {
+        write!(out, "  {}", safe(&finding.package))?;
+        if let Some(latest) = &finding.latest {
+            write!(out, " — latest release {}", safe(latest))?;
+        }
+        match finding.files.first() {
+            None => {}
+            Some(file) if finding.files.len() == 1 => write!(out, " [{}]", safe(file))?,
+            Some(file) => write!(
+                out,
+                " [{} and {}]",
+                safe(file),
+                crate::commands::plural(finding.files.len() - 1, "more file")
+            )?,
+        }
+        writeln!(out)?;
+    }
+    if findings.len() > LIMIT {
+        writeln!(
+            out,
+            "  … {}",
+            crate::commands::plural(findings.len() - LIMIT, "more outdated version")
+        )?;
     }
     Ok(())
 }
