@@ -238,8 +238,9 @@ notes come from the current version's reviewed `CHANGELOG.md` section, including
 security entries, rather than PR labels. The publication job requires every gate
 and uploads five archives plus `SHA256SUMS`.
 
-The five live cases make five analysis submissions: audit/remediation, combined
-npm/Cargo SBOM, Bun SBOM, manifest resolution, and the license report. The
+The six live cases make seven analysis submissions. Audit/remediation, combined
+npm/Cargo SBOM, Bun SBOM, manifest resolution and the license report each use
+one. Maven checks resolution with and without the imported BOM. The
 [public OpenAPI contract](https://api.githits.dev/v1/openapi.json) lists defaults
 of 10 submissions per personal principal or 120 per organisation per 60-second
 window. Project credentials share their organisation's limit. Runtime policy
@@ -254,7 +255,7 @@ resubmits an accepted job or bypasses admission. See the
 On a manual release-candidate rehearsal, the live job also runs the full
 [fixture corpus](live-integration-fixtures.md) with the release-profile binary
 from the verified checkout. Run `python3 scripts/live_fixtures.py list` to
-see the corpus budget, then add the five smoke submissions. Confirm the
+see the corpus budget, then add the seven smoke submissions. Confirm the
 release credential has capacity for the run and other traffic sharing the
 principal before rehearsing. A fixture
 failure blocks the rehearsal. Investigate the diff, review any baseline change

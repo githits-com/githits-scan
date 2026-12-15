@@ -258,14 +258,14 @@ fn live_minimist_fixture() -> tempfile::TempDir {
 
 #[cfg(test)]
 fn assert_live_minimist_recommendation(result: &serde_json::Value) {
-    // Native evidence can legitimately remain unavailable independently of remediation.
+    // The installed release can have confirmed findings and incomplete advisory
+    // coverage even when the proposed replacement passes its checks.
     let native_unknowns = result["lifecycle"]["unknowns"]
         .as_array()
         .expect("native unknowns");
-    assert_eq!(
-        result["incomplete"].as_bool(),
-        Some(!native_unknowns.is_empty())
-    );
+    let incomplete = !native_unknowns.is_empty() || minimist_advisory_gap(&result["issues"]);
+    assert_eq!(result["incomplete"].as_bool(), Some(incomplete));
+    assert_eq!(result["actionable_incomplete"].as_bool(), Some(incomplete));
     assert_eq!(result["remediation"]["status"], "completed");
     assert!(has_minimist_advisories(&result["vulnerabilities"]));
     let records = result["remediation"]["recommendations"]
@@ -275,6 +275,48 @@ fn assert_live_minimist_recommendation(result: &serde_json::Value) {
         records.iter().any(is_qualified_minimist_upgrade),
         "expected a qualified minimist upgrade within the fixture's manifest range"
     );
+}
+
+fn minimist_advisory_gap(issues: &serde_json::Value) -> bool {
+    issues.as_array().is_some_and(|rows| {
+        rows.iter().any(|issue| {
+            issue["check"] == "vulnerabilities"
+                && issue["status"] == "affected"
+                && issue["actionable"] == true
+                && issue["packages"] == serde_json::json!(["npm:minimist@0.0.8"])
+                && cites_minimist_lockfile(&issue["files"])
+                && issue["reason"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty())
+        })
+    })
+}
+
+#[test]
+fn minimist_coverage_requires_an_explained_gap_for_the_locked_release() {
+    use serde_json::json;
+
+    let gap = json!({
+        "check": "vulnerabilities", "status": "affected", "actionable": true,
+        "packages": ["npm:minimist@0.0.8"], "files": ["package-lock.json"],
+        "reason": "a source needed for this check was unavailable"
+    });
+    let summary = json!({"check":"vulnerabilities","status":"incomplete","actionable":true});
+    assert!(minimist_advisory_gap(&json!([gap, summary])));
+    assert!(!minimist_advisory_gap(&json!([summary])));
+    assert!(!minimist_advisory_gap(&json!(null)));
+    for (field, wrong) in [
+        ("check", json!("outdated")),
+        ("status", json!("unknown")),
+        ("actionable", json!(false)),
+        ("packages", json!(["npm:minimist@0.2.4"])),
+        ("files", json!(["other.lock"])),
+        ("reason", json!(" ")),
+    ] {
+        let mut unrelated = gap.clone();
+        unrelated[field] = wrong;
+        assert!(!minimist_advisory_gap(&json!([unrelated])), "{field}");
+    }
 }
 
 fn has_minimist_advisories(findings: &serde_json::Value) -> bool {
