@@ -49,6 +49,8 @@ mod audit_sarif;
 mod audit_saved_flags;
 #[path = "audit_search.rs"]
 mod audit_search;
+#[path = "audit_upstream.rs"]
+mod audit_upstream;
 #[path = "npm_workspace.rs"]
 mod npm_workspace;
 
