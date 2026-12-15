@@ -27,6 +27,19 @@ fn code(out: &mut dyn Write, label: &str, value: Option<&str>, routine: &[&str])
     Ok(())
 }
 
+pub(super) fn license_note(c: &compact::Component) -> &'static str {
+    let Some(e) = &c.license_evidence else {
+        return "";
+    };
+    if e.origin_scope.as_deref() == Some("conan_recipe")
+        && e.applicability_reason.as_deref() == Some("source_files_not_assessed")
+    {
+        " (Conan recipe, source files not checked)"
+    } else {
+        ""
+    }
+}
+
 pub(super) fn component(c: &compact::Component, out: &mut dyn Write) -> io::Result<()> {
     for (label, value, routine) in [
         ("metadata", c.metadata_status.as_deref(), &["available"][..]),
@@ -57,6 +70,7 @@ pub(super) fn component(c: &compact::Component, out: &mut dyn Write) -> io::Resu
             &[
                 "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
                 "LOCKED_PACKAGE_SOURCE_KIND_LOCAL",
+                "LOCKED_PACKAGE_SOURCE_KIND_OTHER",
             ][..],
         ),
         (
@@ -209,11 +223,14 @@ pub(super) fn coverage(view: &compact::View, out: &mut dyn Write) -> io::Result<
         }
         write!(out, "  dependency coverage: ")?;
         coverage_owner(owner, &owners, out)?;
-        writeln!(
-            out,
-            ": {}",
-            outcome(coverage.state.as_deref().unwrap_or("unknown"))
-        )?;
+        let explanation = match coverage.state.as_deref() {
+            None | Some("unknown") if coverage.reasons.is_empty() => {
+                "the service could not determine all dependencies and supplied no reason"
+            }
+            None | Some("unknown") => "the service could not determine all dependencies",
+            Some(state) => outcome(state),
+        };
+        writeln!(out, ": {explanation}")?;
         for reason in &coverage.reasons {
             code(out, "  reason", Some(reason), &[])?;
         }
@@ -268,7 +285,7 @@ fn coverage_owner(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let Some(c) = owners.get(owner) else {
-        return write!(out, "unresolved reference {}", safe(owner));
+        return write!(out, "unidentified component");
     };
     write!(out, "{}", label(&Row::Compact(c), false, None).text.value)?;
     let paths: BTreeSet<_> = c
@@ -428,6 +445,7 @@ fn agreement_details(a: &compact::Agreement, out: &mut dyn Write) -> io::Result<
 
 fn outcome(value: &str) -> &'static str {
     match value {
+        "unrecognized" => "the service could not interpret the supplied value",
         "ambiguous" => "ambiguous",
         "absent" => "absent",
         _ => display::evidence_code(value),

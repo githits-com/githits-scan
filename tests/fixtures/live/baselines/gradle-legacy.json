@@ -1,6 +1,58 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-beans",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            },
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-core",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            },
+            {
+              "check": "shipped_components",
+              "coordinate": {
+                "name": "org.springframework:spring-jcl",
+                "registry": "maven",
+                "version": "5.0.5.RELEASE"
+              },
+              "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+              "next_step": "Upload gradle/verification-metadata.xml with the exact JAR checksum at the root of the lock's build.",
+              "reason": "gradle_jar_checksum_unrecorded",
+              "retry_at": null
+            }
+          ],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": [
+            "gradle"
+          ]
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],

@@ -1,6 +1,21 @@
 {
   "audit": {
     "observations": {
+      "bundled": {
+        "coverage": {
+          "checked_artifacts": [],
+          "gaps": [],
+          "requested_platforms": null,
+          "supported_platforms": [
+            "linux-x64",
+            "any"
+          ],
+          "unchecked_formats": [
+            "LOCKFILE_FORMAT_YARN_BERRY"
+          ]
+        },
+        "groups": []
+      },
       "duplicates": [],
       "exit": 1,
       "lifecycle": [
@@ -71,7 +86,7 @@
       },
       "dependencies": 1,
       "gaps": [],
-      "incomplete": false,
+      "incomplete": true,
       "native_gaps": []
     }
   },
@@ -260,6 +275,16 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "1.3.0"
+        },
+        {
+          "name": "yarn-berry-native",
+          "paths": [
+            "package.json",
+            "yarn.lock"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
         }
       ],
       "lockfiles": [

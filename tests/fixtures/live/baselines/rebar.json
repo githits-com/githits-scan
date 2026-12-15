@@ -60,45 +60,6 @@
         {
           "addressed_findings": [
             {
-              "advisory": "EEF-CVE-2026-117666",
-              "files": [
-                "rebar.lock"
-              ],
-              "package": "hex:ssl_verify_fun@1.1.6"
-            }
-          ],
-          "changes": [
-            {
-              "from_version": "1.1.6",
-              "name": "ssl_verify_fun",
-              "paths": [
-                "rebar.lock"
-              ],
-              "registry": "hex",
-              "strategy": "unknown",
-              "target_version": "1.1.8"
-            }
-          ],
-          "checks": {
-            "advisories": "non_affecting",
-            "availability_source": "catalog",
-            "catalog_freshness": "unknown",
-            "deprecated_target": false,
-            "native_resolution": "not_checked",
-            "parent_search": "not_assessed",
-            "preference_differences": 0,
-            "prerelease_target": false,
-            "release_availability": "observed",
-            "requirements": "unchecked",
-            "withdrawal": "unknown"
-          },
-          "outcome": "proposed",
-          "remaining_findings": [],
-          "subject": "hex:ssl_verify_fun@1.1.6"
-        },
-        {
-          "addressed_findings": [
-            {
               "advisory": "EEF-CVE-2026-117678",
               "files": [
                 "rebar.lock"
@@ -134,23 +95,63 @@
           "outcome": "proposed",
           "remaining_findings": [],
           "subject": "hex:idna@6.1.1"
+        },
+        {
+          "addressed_findings": [
+            {
+              "advisory": "GHSA-7gw2-hphm-c5px",
+              "files": [
+                "rebar.lock"
+              ],
+              "package": "hex:ssl_verify_fun@1.1.6"
+            }
+          ],
+          "changes": [
+            {
+              "from_version": "1.1.6",
+              "name": "ssl_verify_fun",
+              "paths": [
+                "rebar.lock"
+              ],
+              "registry": "hex",
+              "strategy": "unknown",
+              "target_version": "1.1.8"
+            }
+          ],
+          "checks": {
+            "advisories": "non_affecting",
+            "availability_source": "catalog",
+            "catalog_freshness": "unknown",
+            "deprecated_target": false,
+            "native_resolution": "not_checked",
+            "parent_search": "not_assessed",
+            "preference_differences": 0,
+            "prerelease_target": false,
+            "release_availability": "observed",
+            "requirements": "unchecked",
+            "withdrawal": "unknown"
+          },
+          "outcome": "proposed",
+          "remaining_findings": [],
+          "subject": "hex:ssl_verify_fun@1.1.6"
         }
       ],
       "retained_warnings": [],
       "vulnerabilities": [
-        {
-          "advisory": "EEF-CVE-2026-117666",
-          "files": [
-            "rebar.lock"
-          ],
-          "package": "hex:ssl_verify_fun@1.1.6"
-        },
         {
           "advisory": "EEF-CVE-2026-117678",
           "files": [
             "rebar.lock"
           ],
           "package": "hex:idna@6.1.1"
+        },
+        {
+          "advisory": "GHSA-7gw2-hphm-c5px",
+          "files": [
+            "rebar.lock"
+          ],
+          "package": "hex:ssl_verify_fun@1.1.6",
+          "severity": "CVSS_V4 9.1"
         }
       ]
     },
@@ -207,22 +208,6 @@
       ],
       "incomplete": true,
       "native_gaps": [
-        {
-          "check": "deprecation",
-          "paths": [
-            "rebar.lock"
-          ],
-          "reason": "native_evidence_unavailable",
-          "status": "unknown"
-        },
-        {
-          "check": "deprecation",
-          "paths": [
-            "rebar.lock"
-          ],
-          "reason": "native_evidence_unavailable",
-          "status": "unknown"
-        },
         {
           "check": "deprecation",
           "paths": [
@@ -1116,6 +1101,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "0.7.0"
+        },
+        {
+          "name": "rebar.lock",
+          "paths": [
+            "rebar.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

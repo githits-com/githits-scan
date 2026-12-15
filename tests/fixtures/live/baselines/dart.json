@@ -1,6 +1,30 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pubspec.lock"
+          ],
+          "packages": [
+            "pub:meta@1.11.0"
+          ],
+          "reason": "a source provided incomplete information for this check",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 3 of 4 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -75,6 +99,22 @@
           "files": [
             "pubspec.lock"
           ],
+          "required_files": [],
+          "status": "incomplete"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "pubspec.lock"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
           "required_files": [],
           "status": "incomplete"
         }
@@ -665,6 +705,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "1.3.2"
+        },
+        {
+          "name": "pubspec.lock",
+          "paths": [
+            "pubspec.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

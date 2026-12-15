@@ -21,7 +21,7 @@ older CycloneDX JSON documents with a usable shape are supported. This is a
 policy evaluator, not a full CycloneDX schema validator.
 
 Offline input without a string-valued `githits:completeness` property emits a
-warning that inventory completeness is unknown. This does not establish the
+warning that the check can only cover entries in the supplied inventory. This does not establish the
 document's provenance or reject foreign documents. The marker alone does not
 prove that an inventory is complete or authentic.
 

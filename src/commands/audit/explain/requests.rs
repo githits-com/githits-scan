@@ -267,7 +267,7 @@ fn isolated(node: &Node<'_>, named: bool, out: &mut dyn Write) -> io::Result<()>
     if named {
         write!(out, "Copy {}: ", node.id)?;
     }
-    writeln!(out, "No immediate request in recorded ancestry.")
+    writeln!(out, "No direct requester was recorded for this copy.")
 }
 
 fn requirement(request: &Request) -> Requirement<'_> {

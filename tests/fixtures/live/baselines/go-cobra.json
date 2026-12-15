@@ -1,6 +1,31 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "go.mod"
+          ],
+          "packages": [
+            "go:gopkg.in/check.v1@v0.0.0-20161208181325-20d25e280405",
+            "go:gopkg.in/yaml.v3@v3.0.1"
+          ],
+          "reason": "the service did not assess the release's source for related advisories",
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 4 of 6 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "dependencies": 6,
       "duplicates": [],
       "exit": 1,
@@ -34,7 +59,7 @@
       "vulnerabilities": []
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -61,8 +86,25 @@
           "unknown": false
         }
       },
-      "gaps": [],
-      "incomplete": false,
+      "gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "go.mod"
+          ],
+          "required_files": [],
+          "status": "non_affecting"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
+      "incomplete": true,
       "native_gaps": []
     }
   },
@@ -573,6 +615,15 @@
           "version": "v2.1.0"
         },
         {
+          "name": "github.com/spf13/cobra",
+          "paths": [
+            "go.mod"
+          ],
+          "purl": "pkg:golang/github.com/spf13/cobra",
+          "record_kind": "manifest",
+          "type": "library"
+        },
+        {
           "name": "github.com/spf13/pflag",
           "paths": [
             "go.mod"
@@ -793,6 +844,15 @@
             "go.mod"
           ],
           "record_kind": "resolved_package",
+          "type": "library"
+        },
+        {
+          "name": "github.com/spf13/cobra",
+          "paths": [
+            "go.mod"
+          ],
+          "purl": "pkg:golang/github.com/spf13/cobra",
+          "record_kind": "manifest",
           "type": "library"
         },
         {

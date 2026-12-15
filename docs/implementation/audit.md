@@ -120,6 +120,9 @@ component YAML. The service validates [ComponentManifestV1](https://api.githits.
 Audit v5 returns component usages with their own findings, evidence and
 incomplete checks. Package versions and repository commits have different
 scopes. Unconfirmed action and workflow applicability remains visible.
+The component renderer explains generic GitHub and OSV coverage messages in
+plain language in text and SARIF. It keeps more specific service explanations
+intact. JSON and saved analyses preserve the original messages.
 Publisher fix nominations stay separate from versions checked against a
 specific advisory. The same exact-ID ignore policy applies. A finding or
 actionable gap can exit 1. Known service coverage limits such as uncollected
@@ -188,7 +191,9 @@ verified remediation count.
 
 Default text groups conditional advisories by archive and shipped component.
 `--details` shows every advisory ID and its archive and input evidence. `--json`
-and the `audit` facts in `--presentation-json` expose the typed groups and coverage.
+and the `audit` facts in `--presentation-json` expose the typed groups and coverage,
+including observation IDs and the complete list of inspected archives. Human
+output identifies the source of a match and avoids repeating successful checks.
 Scan applies the same exact-ID ignore policy to bundled and confirmed advisory
 findings. A credible unignored bundle match invokes the existing exit 1 policy.
 An ignored match stays visible with its reason and leaves coverage assessment
@@ -201,7 +206,10 @@ archives. These are informational coverage limits.
 Partial or unconfirmed checks and specific unanswered checks are actionable gaps.
 The report retains the service's gap explanation, suggested step and retry time
 when supplied. Rendering uses the completed job's evidence for both live and offline
-output. Advisory lookups and archive inspection are outside Scan's command flow.
+output. Adjacent gaps with identical checks, archive evidence and instructions
+share one explanation. When a missing Gradle JAR checksum calls for verification
+metadata, the upload instruction applies to the Audit API. Scan does not collect
+that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
@@ -245,9 +253,11 @@ creation time and checks publication age during routine candidate selection.
 Security remediation, including changes required to apply it, can use a release
 inside the grace window.
 
-The detailed Outdated versions list keeps the registry's latest release as a
-fact. An optional routine target or hold is scoped to the files the service
-verified. When a qualified newer version is held, the report can show the date
+The compact report previews the first three outdated packages. It shows
+each installed version, the latest registry release, the first affected file
+and the number of additional files. The latest release alone says nothing
+about project compatibility. Use `--details` for every package and file.
+An optional routine target or hold is scoped to the files the service verified. When a qualified newer version is held, the report can show the date
 when it becomes eligible and suggest an older eligible target. If a target lacks
 a reliable publication date, the report says its grace period could not be
 applied. The presence and count of outdated findings apply to the observed
@@ -892,6 +902,9 @@ advisory unsupported outcomes retain their separate gap behavior. Only native
 lifecycle facets define not-applicable coverage; outdated metadata has checked,
 unknown and not-collected outcomes.
 
+A package advisory result can coexist with incomplete checks of the release's
+source. Scan retains the advisory finding and the coverage gap independently.
+
 Empty findings and zero candidates
 never establish health. Headlines describe available evidence, not universally
 checked safety. Coverage reflects the service's accepted observations, not global
@@ -1288,6 +1301,9 @@ the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
 the size limit when the report records both omission and the size limit. Evidence
 absence in older reports supplies no inference that details were cut for size.
+The service retains each recommendation's search explanations as a collection.
+When one collection exceeds the remaining report budget, another recommendation
+can still retain its complete collection.
 Do not remove selected-plan qualifications merely because another search detail
 has the same reason code.
 

@@ -244,6 +244,16 @@
       "completeness": "recorded_lockfile_inventory",
       "components": [
         {
+          "name": "fixture-shrinkwrap",
+          "paths": [
+            "npm-shrinkwrap.json",
+            "package.json"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
           "name": "left-pad",
           "paths": [
             "npm-shrinkwrap.json"

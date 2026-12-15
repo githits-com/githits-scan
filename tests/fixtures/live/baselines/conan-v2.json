@@ -61,14 +61,32 @@
   },
   "license_report": {
     "observations": {
-      "links": [],
+      "links": [
+        {
+          "name": "zlib",
+          "type": "license",
+          "url": "https://github.com/conan-io/conan-center-index/blob/9cec7d9533c9bfc59f708da767fdceefd483017c/recipes/zlib/all/conanfile.py"
+        }
+      ],
       "resolved": []
     },
     "stable": {
       "completeness": "recorded_lockfile_inventory",
       "components": [
         {
-          "licenses": [],
+          "license_evidence": {
+            "applicability_reason": "source_files_not_assessed",
+            "artifact_verification": "not_checked",
+            "origin_scope": "conan_recipe",
+            "source": "repository_declared",
+            "status": "expression"
+          },
+          "licenses": [
+            {
+              "acknowledgement": "declared",
+              "expression": "Zlib"
+            }
+          ],
           "lockfile_paths": [
             "conan.lock"
           ],

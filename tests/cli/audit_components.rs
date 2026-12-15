@@ -526,6 +526,15 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
     );
     let row = &mut report["components"]["rows"][0];
     row["incomplete_checks"][0]["advisory_id"] = "GHSA-other".into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let human = run(root.path(), Some(&mock.origin()), &[]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(
+        stdout(&human).contains("GHSA-other — The service could not check this advisory source."),
+        "{}",
+        stdout(&human)
+    );
+    let row = &mut report["components"]["rows"][0];
     row["findings"][0]["verified_remedies"] = json!([]);
     row["findings"][0]["fixed_in_versions"] = json!([]);
     let mock = server(&serde_json::to_vec(&report).expect("fixture"));
@@ -542,7 +551,8 @@ fn audit_sarif_component_gaps_keep_their_advisory_scope() {
             .to_string()
             .contains("Verify project compatibility")
     );
-    assert!(notes.contains("GHSA-other") && notes.contains("Verify the deployed version"));
+    assert_eq!(notes.matches("GHSA-other").count(), 1);
+    assert!(notes.contains("Verify the deployed version"));
 }
 
 #[test]
@@ -568,4 +578,86 @@ fn audit_sarif_repeated_component_findings_keep_each_remedy() {
         run["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
         "9.8"
     );
+}
+
+#[test]
+fn component_audit_explains_action_scope_and_preserves_service_evidence() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    report["components"]["summary"]["gaps"] = 3.into();
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:github/codeql-action@v3".into();
+    row["kind"] = "github_action".into();
+    row["path"] = "init".into();
+    row["version"] = Value::Null;
+    let raw = "This audit has retained OSV Git ranges but no GitHub repository advisory read.";
+    row["incomplete_checks"] = json!([
+        {"check":"repository_advisories","reason":"github_advisories_unavailable","message":raw,"next_step":"Check the published advisories.","retry_at":null},
+        {"check":"artifact_applicability","reason":"artifact_scope_unproved","message":"Repository Git findings describe source commits. Applicability to the selected action or workflow remains unproved.","next_step":"Compare the selected artifact path with the affected paths in the publisher's advisory.","retry_at":null},
+        {"check":"repository_ancestry","reason":"invalid_events","advisory_id":"CVE-2021-32638","message":"The OSV Git range check is incomplete for this commit.","next_step":"Check the affected commits.","retry_at":null}
+    ]);
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let archive = root.path().join("analysis.json");
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--save-analysis", archive.to_str().expect("path")],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(stdout(&output).starts_with("Incomplete audit checks need attention"));
+    for text in [
+        stdout(&output),
+        stdout(&offline(&archive, &["--details"])),
+        stdout(&offline(&archive, &["--sarif"])),
+    ] {
+        for phrase in [
+            "could not check this repository's GitHub advisories",
+            "affect this action or workflow",
+            "Compare the action or workflow path",
+            "CVE-2021-32638 —",
+            "whether this commit falls within",
+            "Check the affected commits.",
+        ] {
+            assert!(text.contains(phrase), "{phrase}: {text}");
+        }
+        assert!(!text.contains("remains unproved") && !text.contains("invalid_events"));
+        assert_eq!(text.matches("CVE-2021-32638").count(), 1);
+    }
+    let json = json_output(&offline(&archive, &["--json"]), 1);
+    assert_eq!(
+        json["components"]["rows"][0]["incomplete_checks"][0]["message"],
+        raw
+    );
+}
+
+#[test]
+fn component_audit_does_not_claim_osv_ranges_for_an_uncovered_repository() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    report["components"]["summary"]["gaps"] = 2.into();
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:actions/setup-go".into();
+    row["version"] = "6.5.0".into();
+    row["incomplete_checks"] = json!([
+        {"check":"repository_advisories","reason":"github_advisories_unavailable",
+         "message":"This audit has retained OSV Git ranges but no GitHub repository advisory read.",
+         "next_step":"Check the published advisories.","retry_at":null},
+        {"check":"repository_advisories","reason":"no_retained_git_claims",
+         "message":"The local OSV corpus has no Git range claims for this repository.",
+         "next_step":"Check the publisher's security advisories.","retry_at":null}
+    ]);
+    for args in [&[][..], &["--details"], &["--sarif"]] {
+        let mock = server(&serde_json::to_vec(&report).expect("report"));
+        let text = stdout(&run(root.path(), Some(&mock.origin()), args));
+        assert!(
+            text.contains("could not check this repository's GitHub advisories"),
+            "{text}"
+        );
+        assert!(
+            text.contains("no affected commit ranges for this repository"),
+            "{text}"
+        );
+        assert!(!text.contains("OSV supplied commit ranges"));
+        assert!(!text.contains("no_retained_git_claims"));
+    }
 }

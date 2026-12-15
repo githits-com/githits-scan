@@ -198,14 +198,39 @@ pub(in crate::commands::audit) fn write_finding(
 
 pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> io::Result<()> {
     let facts = &gap.facts;
-    let explanation = if facts.message.trim().is_empty() {
-        "The service could not complete a component check and gave no explanation."
-    } else {
-        &facts.message
+    // Only rephrase generic service text. The same reason can carry a more
+    // specific explanation or next step that must reach the reader intact.
+    let explanation = match facts.message.trim() {
+        "" => "The service could not complete a component check and gave no explanation.",
+        "This audit has retained OSV Git ranges but no GitHub repository advisory read." => {
+            "Scan could not check this repository's GitHub advisories."
+        }
+        "The local OSV corpus has no Git range claims for this repository." => {
+            "The available OSV data contains no affected commit ranges for this repository."
+        }
+        "Repository Git findings describe source commits. Applicability to the selected action or workflow remains unproved." => {
+            "Scan could not tell whether advisories for the repository affect this action or workflow."
+        }
+        "The OSV Git range check is incomplete for this commit." => {
+            "Scan could not tell whether this commit falls within the affected range listed by OSV."
+        }
+        _ => &facts.message,
     };
-    writeln!(out, "    {}", safe(explanation))?;
-    if !facts.next_step.trim().is_empty() {
-        writeln!(out, "      {}", safe(&facts.next_step))?;
+    if let Some(id) = &facts.advisory_id {
+        writeln!(out, "    {} — {}", safe(id), safe(explanation))?;
+    } else {
+        writeln!(out, "    {}", safe(explanation))?;
+    }
+    match facts.next_step.trim() {
+        "" => {}
+        "Compare the selected artifact path with the affected paths in the publisher's advisory." =>
+        {
+            writeln!(
+                out,
+                "      Compare the action or workflow path with the affected paths in the publisher's advisory."
+            )?;
+        }
+        _ => writeln!(out, "      {}", safe(&facts.next_step))?,
     }
     if let Some(retry) = &facts.retry_at {
         writeln!(

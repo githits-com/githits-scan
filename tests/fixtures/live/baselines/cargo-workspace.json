@@ -297,6 +297,16 @@
           "type": "library"
         },
         {
+          "name": "fixture-member",
+          "paths": [
+            "Cargo.lock",
+            "member/Cargo.toml"
+          ],
+          "record_kind": "manifest",
+          "type": "library",
+          "version": "0.1.0"
+        },
+        {
           "name": "itoa",
           "paths": [
             "Cargo.lock"

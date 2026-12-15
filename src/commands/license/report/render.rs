@@ -146,14 +146,29 @@ fn write_row(
     if details {
         writeln!(out, "{}  {}", id.text.value, licenses.value)?;
     } else {
-        writeln!(out, "{:<width$}  {}", id.text.value, licenses.value)?;
+        let note = match component {
+            Row::Compact(c) => compact_evidence::license_note(c),
+            Row::Legacy(_) => "",
+        };
+        writeln!(out, "{:<width$}  {}{note}", id.text.value, licenses.value)?;
     }
     display::continuation(out, &id)?;
+    let mut shortened = licenses.shortened;
+    if subject.licenses.is_empty()
+        && let Row::Compact(c) = component
+        && let Some(info) = c
+            .license_evidence
+            .as_ref()
+            .and_then(|e| e.information.as_ref())
+        && let Some(reason) = info.explanation.as_deref()
+    {
+        shortened |= display::field(out, "  ", reason, true)?;
+    }
     if details {
         component_details(component, out)?;
     }
     Ok(id.text.shortened
-        || licenses.shortened
+        || shortened
         || id
             .continuation
             .as_ref()
@@ -272,7 +287,14 @@ fn component_details(row: &Row<'_>, out: &mut dyn Write) -> io::Result<()> {
                 "kind",
                 component
                     .record_kind
-                    .filter(|kind| !matches!(*kind, "locked_package" | "resolved_package")),
+                    .filter(|kind| !matches!(*kind, "locked_package" | "resolved_package"))
+                    .map(|kind| {
+                        if kind == "lock_subject" {
+                            "lockfile entry"
+                        } else {
+                            kind
+                        }
+                    }),
             ),
             (
                 "type",

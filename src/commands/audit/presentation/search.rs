@@ -23,6 +23,8 @@ pub(in crate::commands::audit) use decision::{Decision, Section, sections};
 
 pub(super) const UNBOUND_REQUEST: &str =
     "a recorded requirement could not be linked to a locked copy";
+pub(super) const INTRODUCTION_NOT_RECORDED: &str =
+    "how the dependency was introduced is not recorded";
 
 /// Use a source observation to name the requirement without attributing it to an owner.
 /// When `combine_metadata` is true, present the missing link as an example of the broader
@@ -449,6 +451,8 @@ pub(super) fn known_cause(value: &str) -> Option<&'static str> {
     }
     Some(match value {
         "unbound_request" => UNBOUND_REQUEST,
+        "introduction_not_recorded" => INTRODUCTION_NOT_RECORDED,
+        "new_dependency_not_checked" => "the service did not check a new dependency",
         "lookup_failed" => "lookup failed",
         "release_row_unavailable" => "no release metadata was available",
         "release_row_unsuitable" => "the available release metadata could not be used",
@@ -665,7 +669,7 @@ fn request_checks(w: &SearchWitness, lines: &mut Vec<String>) {
 pub(super) fn request_check_result(value: &str) -> &'static str {
     match value {
         "matched" => "requirements match",
-        "blocked" => "requirements conflict",
+        "blocked" => "this version conflicts with the recorded requirements",
         "unchecked" => "requirements were not fully compared",
         "preference_differs" => "dependency preferences differ",
         _ => "Scan cannot interpret the supplied requirement check result; see JSON",

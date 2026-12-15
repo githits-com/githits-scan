@@ -330,6 +330,14 @@
           ],
           "record_kind": "manifest",
           "type": "library"
+        },
+        {
+          "name": "Gemfile.lock",
+          "paths": [
+            "Gemfile.lock"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

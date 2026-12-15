@@ -1,6 +1,30 @@
 {
   "audit": {
     "observations": {
+      "advisory_coverage_gaps": [
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gems.locked"
+          ],
+          "packages": [
+            "rubygems:nokogiri@1.18.2"
+          ],
+          "reason": "advisory range could not be evaluated",
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "packages": [],
+          "reason": "the service completed 23 of 24 package checks",
+          "required_files": [],
+          "status": "incomplete"
+        }
+      ],
       "duplicates": [],
       "exit": 1,
       "lifecycle": [],
@@ -122,13 +146,20 @@
           "files": [
             "gems.locked"
           ],
-          "latest": "3.2.0",
+          "latest": "3.3.0",
           "package": "rubygems:json@2.10.1"
         }
       ],
       "recommendations": [
         {
           "addressed_findings": [
+            {
+              "advisory": "CVE-2026-79769",
+              "files": [
+                "gems.locked"
+              ],
+              "package": "rubygems:nokogiri@1.18.2"
+            },
             {
               "advisory": "GHSA-353f-x4gh-cqq8",
               "files": [
@@ -187,6 +218,13 @@
             },
             {
               "advisory": "GHSA-c4rq-3m3g-8wgx",
+              "files": [
+                "gems.locked"
+              ],
+              "package": "rubygems:nokogiri@1.18.2"
+            },
+            {
+              "advisory": "GHSA-g9g8-vgvw-g3vf",
               "files": [
                 "gems.locked"
               ],
@@ -269,19 +307,19 @@
             }
           ],
           "checks": {
-            "advisories": "non_affecting",
+            "advisories": "unknown",
             "availability_source": "catalog",
             "catalog_freshness": "unknown",
             "deprecated_target": false,
             "native_resolution": "not_checked",
-            "parent_search": "not_assessed",
+            "parent_search": "limited",
             "preference_differences": 0,
             "prerelease_target": false,
             "release_availability": "observed",
             "requirements": "unchecked",
             "withdrawal": "unknown"
           },
-          "outcome": "proposed",
+          "outcome": "partial",
           "remaining_findings": [],
           "subject": "rubygems:nokogiri@1.18.2"
         },
@@ -311,7 +349,7 @@
               ],
               "registry": "rubygems",
               "strategy": "upgrade",
-              "target_version": "2.19.9"
+              "target_version": "2.21.2"
             }
           ],
           "checks": {
@@ -334,6 +372,14 @@
       ],
       "retained_warnings": [],
       "vulnerabilities": [
+        {
+          "advisory": "CVE-2026-79769",
+          "files": [
+            "gems.locked"
+          ],
+          "package": "rubygems:nokogiri@1.18.2",
+          "severity": "CVSS_V4 8.7"
+        },
         {
           "advisory": "GHSA-353f-x4gh-cqq8",
           "files": [
@@ -413,6 +459,13 @@
           ],
           "package": "rubygems:nokogiri@1.18.2",
           "severity": "CVSS_V3 7.5"
+        },
+        {
+          "advisory": "GHSA-g9g8-vgvw-g3vf",
+          "files": [
+            "gems.locked"
+          ],
+          "package": "rubygems:nokogiri@1.18.2"
         },
         {
           "advisory": "GHSA-mrxw-mxhj-p664",
@@ -497,7 +550,7 @@
       ]
     },
     "stable": {
-      "actionable_incomplete": false,
+      "actionable_incomplete": true,
       "coverage": {
         "deprecation": {
           "not_applicable": [],
@@ -538,6 +591,22 @@
           ],
           "required_files": [],
           "status": "excluded"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "gems.locked"
+          ],
+          "required_files": [],
+          "status": "affected"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "required_files": [],
+          "status": "incomplete"
         }
       ],
       "incomplete": true,
@@ -2959,6 +3028,14 @@
           "source_kind": "LOCKED_PACKAGE_SOURCE_KIND_REGISTRY",
           "type": "library",
           "version": "1.18.2"
+        },
+        {
+          "name": "gems.locked",
+          "paths": [
+            "gems.locked"
+          ],
+          "record_kind": "lock_subject",
+          "type": "library"
         }
       ],
       "lockfiles": [

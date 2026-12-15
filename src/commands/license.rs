@@ -181,7 +181,7 @@ fn write_coverage_warnings(
     if report.completeness.is_none() && matches!(source, Source::File(_)) {
         writeln!(
             stderr,
-            "warning: SBOM has no githits:completeness property; inventory completeness is unknown"
+            "warning: The SBOM does not say whether it lists all dependencies. The license check covers only the entries it contains."
         )?;
     }
     display::warn_incomplete(report.completeness.as_deref(), stderr)?;

@@ -105,6 +105,8 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
+    } else if !view.outdated.is_empty() {
+        outdated_preview(&view.outdated, out)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
         let issues: Vec<_> = view
@@ -245,7 +247,7 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
     } else if has_bundled_matches {
         "Audit needs attention for bundled advisories"
     } else if view.actionable_incomplete {
-        "Audit results"
+        "Incomplete audit checks need attention"
     } else if has_ignored {
         "No unignored audit findings in available evidence"
     } else {
@@ -329,6 +331,36 @@ fn maintenance(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result
         for d in &view.duplicates {
             duplicate(d, out)?;
         }
+    }
+    Ok(())
+}
+
+fn outdated_preview(findings: &[Finding], out: &mut dyn Write) -> io::Result<()> {
+    const LIMIT: usize = 3;
+    writeln!(out)?;
+    for finding in findings.iter().take(LIMIT) {
+        write!(out, "  {}", safe(&finding.package))?;
+        if let Some(latest) = &finding.latest {
+            write!(out, " — latest release {}", safe(latest))?;
+        }
+        match finding.files.first() {
+            None => {}
+            Some(file) if finding.files.len() == 1 => write!(out, " [{}]", safe(file))?,
+            Some(file) => write!(
+                out,
+                " [{} and {}]",
+                safe(file),
+                crate::commands::plural(finding.files.len() - 1, "more file")
+            )?,
+        }
+        writeln!(out)?;
+    }
+    if findings.len() > LIMIT {
+        writeln!(
+            out,
+            "  … {}",
+            crate::commands::plural(findings.len() - LIMIT, "more outdated version")
+        )?;
     }
     Ok(())
 }
@@ -626,23 +658,22 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
             paths(&i.files)
         );
     }
-    let reason = if i.reason.is_empty() {
+    let reason = if i.reason.is_empty() && i.status == "unknown" {
+        ": the service supplied no explanation".into()
+    } else if i.reason.is_empty() {
         String::new()
     } else {
         format!(": {}", safe(&i.reason))
     };
-    let status = if i.status == "not_collected" {
-        "not collected"
-    } else {
-        &i.status
+    let title = match (i.check.as_str(), i.status.as_str()) {
+        ("vulnerabilities", "affected" | "non_affecting" | "unknown" | "incomplete") => {
+            "Vulnerability coverage".into()
+        }
+        (check, "unknown") => format!("Could not verify {}", safe(check)),
+        (check, "not_collected") => format!("{} not collected", safe(check)),
+        (check, status) => format!("{} {}", safe(check), safe(status)),
     };
-    writeln!(
-        out,
-        "  {} {}{reason}{}",
-        safe(&i.check),
-        safe(status),
-        paths(&i.files)
-    )?;
+    writeln!(out, "  {title}{reason}{}", paths(&i.files))?;
     native::missing_requests(&i.missing_requests, out)?;
     if !i.required_files.is_empty() {
         file_list("required files", &i.required_files, "    ", out)?;
