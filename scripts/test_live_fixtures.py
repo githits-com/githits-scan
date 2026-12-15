@@ -74,6 +74,19 @@ def observed_remediation(target):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_license_context_records_the_limitation_without_pinning_prose(self):
+        component = {
+            "name": "boost", "inputs": {"manifest_paths": [], "lockfile_paths": ["conan.lock"]},
+            "licenses": [], "observed_licenses": [],
+            "license_evidence": {"information": {
+                "kind": "context", "explanation": "Search limit reached",
+                "limitations": [{"code": "analysis_limit", "source": "repository", "message": "Search limit reached"}],
+            }},
+        }
+        self.assertEqual(reports.license_component(component)["license_evidence"], {
+            "information": {"kind": "context", "limitations": [{"code": "analysis_limit", "source": "repository"}]},
+        })
+
     def test_zig_license_witnesses_require_both_exact_repository_conclusions(self):
         fixture, = runner.select_fixtures(runner.FIXTURES / "fixtures.json", "zig")
         expected = fixture["checks"]["license_report"]["witnesses"]

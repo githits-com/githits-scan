@@ -519,3 +519,37 @@ fn license_report_v2_routine_evidence_does_not_fill_details_with_noise() {
         }
     }
 }
+
+#[test]
+fn license_report_v2_explains_missing_terms_without_treating_context_as_a_license() {
+    let report = serde_json::json!({
+        "schema_version":2,
+        "inventory":{"completeness":"recorded_lockfile_inventory","notices":[],"coverage":[]},
+        "components":[{
+            "name":"boost","version":"1.75.0","type":"library",
+            "inputs":{"manifest_paths":[],"lockfile_paths":["conan.lock"]},
+            "licenses":[], "observed_licenses":[], "external_references":[],
+            "license_evidence":{"information":{
+                "kind":"context", "explanation":"Conan Center recipe search reached the first-page limit",
+                "limitations":[{"code":"analysis_limit","message":"Conan Center recipe search reached the first-page limit","source":"repository"}]
+            }}
+        }]
+    });
+    for flags in [&["--quiet"][..], &["--quiet", "--details"]] {
+        let output = run(&report, flags);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(text.contains("boost 1.75.0  not reported"), "{text}");
+        assert_eq!(
+            text.matches("Conan Center recipe search reached the first-page limit")
+                .count(),
+            1,
+            "{text}"
+        );
+        assert!(!text.contains("analysis_limit"));
+    }
+    assert_eq!(
+        run(&report, &["--json"]).stdout,
+        serde_json::to_vec(&report).expect("JSON")
+    );
+}

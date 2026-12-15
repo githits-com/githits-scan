@@ -86,7 +86,7 @@
           "files": [
             "uv.lock"
           ],
-          "latest": "2.8.0",
+          "latest": "2.8.1",
           "package": "pypi:urllib3@2.3.0"
         },
         {
@@ -129,6 +129,13 @@
               "package": "pypi:urllib3@2.3.0"
             },
             {
+              "advisory": "GHSA-3964-798m-7ccq",
+              "files": [
+                "uv.lock"
+              ],
+              "package": "pypi:urllib3@2.3.0"
+            },
+            {
               "advisory": "GHSA-48p4-8xcf-vxj5",
               "files": [
                 "uv.lock"
@@ -164,6 +171,13 @@
               "package": "pypi:urllib3@2.3.0"
             },
             {
+              "advisory": "GHSA-rhw4-jf8v-p749",
+              "files": [
+                "uv.lock"
+              ],
+              "package": "pypi:urllib3@2.3.0"
+            },
+            {
               "advisory": "GHSA-vxq7-64xx-v4gw",
               "files": [
                 "uv.lock"
@@ -180,7 +194,7 @@
               ],
               "registry": "pypi",
               "strategy": "upgrade",
-              "target_version": "2.8.0"
+              "target_version": "2.8.1"
             }
           ],
           "checks": {
@@ -344,6 +358,14 @@
           "severity": "CVSS_V4 8.9"
         },
         {
+          "advisory": "GHSA-3964-798m-7ccq",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:urllib3@2.3.0",
+          "severity": "CVSS_V4 8.2"
+        },
+        {
           "advisory": "GHSA-48p4-8xcf-vxj5",
           "files": [
             "uv.lock"
@@ -409,6 +431,14 @@
         },
         {
           "advisory": "GHSA-qccp-gfcp-xxvc",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:urllib3@2.3.0",
+          "severity": "CVSS_V4 8.2"
+        },
+        {
+          "advisory": "GHSA-rhw4-jf8v-p749",
           "files": [
             "uv.lock"
           ],

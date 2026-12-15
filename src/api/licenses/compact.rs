@@ -73,7 +73,13 @@ pub(crate) struct Inputs {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Information {
+    pub explanation: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Evidence {
+    pub information: Option<Information>,
     pub source: Option<String>,
     pub lookup_basis: Option<String>,
     pub artifact_verification: Option<String>,

@@ -153,11 +153,22 @@ fn write_row(
         writeln!(out, "{:<width$}  {}{note}", id.text.value, licenses.value)?;
     }
     display::continuation(out, &id)?;
+    let mut shortened = licenses.shortened;
+    if subject.licenses.is_empty()
+        && let Row::Compact(c) = component
+        && let Some(info) = c
+            .license_evidence
+            .as_ref()
+            .and_then(|e| e.information.as_ref())
+        && let Some(reason) = info.explanation.as_deref()
+    {
+        shortened |= display::field(out, "  ", reason, true)?;
+    }
     if details {
         component_details(component, out)?;
     }
     Ok(id.text.shortened
-        || licenses.shortened
+        || shortened
         || id
             .continuation
             .as_ref()

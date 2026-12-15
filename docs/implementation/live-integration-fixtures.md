@@ -60,6 +60,10 @@ a repository-source license conclusion. The stable comparison retains the
 revision, input attribution, both license lists, conclusion basis, artifact
 verification status, and reported coverage.
 
+When the only license evidence is contextual information, the fixture retains
+the evidence kind and limitation codes and sources. Explanatory wording can
+change independently.
+
 A license report witness with `repository_license` requires a concluded
 expression, applicable repository-source evidence and the exact license URL
 on the named occurrence. It also checks the pinned version, path and

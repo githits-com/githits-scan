@@ -213,6 +213,17 @@
           "version": "1.0.8"
         },
         {
+          "license_evidence": {
+            "information": {
+              "kind": "context",
+              "limitations": [
+                {
+                  "code": "analysis_limit",
+                  "source": "repository"
+                }
+              ]
+            }
+          },
           "licenses": [],
           "lockfile_paths": [
             "conan.lock"
@@ -234,6 +245,17 @@
           "version": "1.75.0"
         },
         {
+          "license_evidence": {
+            "information": {
+              "kind": "context",
+              "limitations": [
+                {
+                  "code": "not_inspected",
+                  "source": "repository"
+                }
+              ]
+            }
+          },
           "licenses": [],
           "lockfile_paths": [
             "conan.lock"

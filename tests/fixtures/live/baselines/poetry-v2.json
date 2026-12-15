@@ -86,7 +86,7 @@
           "files": [
             "poetry.lock"
           ],
-          "latest": "2.8.0",
+          "latest": "2.8.1",
           "package": "pypi:urllib3@2.2.1"
         },
         {
@@ -182,6 +182,13 @@
               "package": "pypi:urllib3@2.2.1"
             },
             {
+              "advisory": "GHSA-3964-798m-7ccq",
+              "files": [
+                "poetry.lock"
+              ],
+              "package": "pypi:urllib3@2.2.1"
+            },
+            {
               "advisory": "GHSA-48p4-8xcf-vxj5",
               "files": [
                 "poetry.lock"
@@ -217,6 +224,13 @@
               "package": "pypi:urllib3@2.2.1"
             },
             {
+              "advisory": "GHSA-rhw4-jf8v-p749",
+              "files": [
+                "poetry.lock"
+              ],
+              "package": "pypi:urllib3@2.2.1"
+            },
+            {
               "advisory": "GHSA-vxq7-64xx-v4gw",
               "files": [
                 "poetry.lock"
@@ -233,7 +247,7 @@
               ],
               "registry": "pypi",
               "strategy": "unknown",
-              "target_version": "2.8.0"
+              "target_version": "2.8.1"
             }
           ],
           "checks": {
@@ -374,6 +388,14 @@
           "severity": "CVSS_V4 8.9"
         },
         {
+          "advisory": "GHSA-3964-798m-7ccq",
+          "files": [
+            "poetry.lock"
+          ],
+          "package": "pypi:urllib3@2.2.1",
+          "severity": "CVSS_V4 8.2"
+        },
+        {
           "advisory": "GHSA-48p4-8xcf-vxj5",
           "files": [
             "poetry.lock"
@@ -439,6 +461,14 @@
         },
         {
           "advisory": "GHSA-qccp-gfcp-xxvc",
+          "files": [
+            "poetry.lock"
+          ],
+          "package": "pypi:urllib3@2.2.1",
+          "severity": "CVSS_V4 8.2"
+        },
+        {
+          "advisory": "GHSA-rhw4-jf8v-p749",
           "files": [
             "poetry.lock"
           ],

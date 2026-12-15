@@ -348,6 +348,14 @@ def license_component(component):
             typed(component, "license_evidence", dict), "source", "lookup_basis",
             "applicability_reason", "status", "artifact_verification", "origin_scope",
         )
+        # Context can be the only evidence when a lookup could not establish a license.
+        if identity["license_evidence"] == {} and "information" in evidence:
+            info = typed(evidence, "information", dict)
+            identity["license_evidence"]["information"] = {
+                **fields(info, "kind"),
+                "limitations": sorted_rows(fields(row, "code", "source")
+                                           for row in rows(info, "limitations", optional=True)),
+            }
     return identity
 
 

@@ -192,7 +192,7 @@
           "files": [
             "pdm.lock"
           ],
-          "latest": "2.8.0",
+          "latest": "2.8.1",
           "package": "pypi:urllib3@1.26.20"
         },
         {
@@ -326,6 +326,13 @@
               "package": "pypi:urllib3@1.26.20"
             },
             {
+              "advisory": "GHSA-3964-798m-7ccq",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:urllib3@1.26.20"
+            },
+            {
               "advisory": "GHSA-8988-9cw3-xx77",
               "files": [
                 "pdm.lock"
@@ -354,6 +361,13 @@
               "package": "pypi:urllib3@1.26.20"
             },
             {
+              "advisory": "GHSA-rhw4-jf8v-p749",
+              "files": [
+                "pdm.lock"
+              ],
+              "package": "pypi:urllib3@1.26.20"
+            },
+            {
               "advisory": "GHSA-vxq7-64xx-v4gw",
               "files": [
                 "pdm.lock"
@@ -370,7 +384,7 @@
               ],
               "registry": "pypi",
               "strategy": "unknown",
-              "target_version": "2.8.0"
+              "target_version": "2.8.1"
             }
           ],
           "checks": {
@@ -649,6 +663,14 @@
           "severity": "CVSS_V4 8.9"
         },
         {
+          "advisory": "GHSA-3964-798m-7ccq",
+          "files": [
+            "pdm.lock"
+          ],
+          "package": "pypi:urllib3@1.26.20",
+          "severity": "CVSS_V4 8.2"
+        },
+        {
           "advisory": "GHSA-5rjg-fvgr-3xxf",
           "files": [
             "pdm.lock"
@@ -783,6 +805,14 @@
           ],
           "package": "pypi:setuptools@39.2.0",
           "severity": "CVSS_V3 7.5"
+        },
+        {
+          "advisory": "GHSA-rhw4-jf8v-p749",
+          "files": [
+            "pdm.lock"
+          ],
+          "package": "pypi:urllib3@1.26.20",
+          "severity": "CVSS_V4 8.2"
         },
         {
           "advisory": "GHSA-vxq7-64xx-v4gw",
