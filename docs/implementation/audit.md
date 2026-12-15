@@ -58,7 +58,12 @@ Supported identities include npm (including scopes), Cargo, PyPI, Maven, Go,
 Composer, RubyGems, NuGet, Hex, Pub, vcpkg and GitHub repository versions.
 An explicit `pkg:githubactions` PURL supplies the repository and ref. The
 action directory may follow the repository name or appear in the PURL
-subpath. Conflicting selectors, wildcard refs and invalid paths stay local.
+subpath. A file directly under `.github/workflows/` ending in `.yml` or
+`.yaml` identifies a reusable workflow. Conflicting selectors, wildcard
+refs and invalid paths stay local. GitHub can strip the leading `v` from
+a release tag. Send bare numeric `X.Y.Z` as a repository version so the
+service can check both tag spellings. This loses artifact scope because
+the service requires a literal ref to attach a kind and path.
 The service owns exact version interpretation and advisory matching. These
 observations do not establish lockfile ancestry, project-compatible fixes,
 archive contents or completeness of the input inventory.

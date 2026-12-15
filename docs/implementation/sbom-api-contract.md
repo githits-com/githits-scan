@@ -34,8 +34,9 @@ For `audit --sbom`, read at most 16,777,216 document bytes plus one byte to
 detect overflow. Submit one audit v5 job with one `files[]` part named
 `component.yml` containing schema version 1 and an ordered YAML list of
 generated IDs and compact targets. Packages use a separate version string.
-GitHub Actions carry the ref in the target, `kind: github_action` and an
-optional repository-relative `path` (up to 500 UTF-8 bytes). No original SBOM bytes
+For GitHub Actions with a literal ref, the target includes that ref.
+Use `kind: github_action` with an optional directory or `kind: github_workflow`
+with its workflow file. Both use a repository-relative `path` (up to 500 UTF-8 bytes). No original SBOM bytes
 are uploaded. The 5,242,880-byte per-file limit applies to the manifest and
 the service also limits expanded observations. Scan never splits a job to
 fit. One monthly analysis unit is reserved at admission, charged on success

@@ -830,3 +830,31 @@ fn audit_sbom_all_skipped_explains_conflict() {
         "{text}"
     );
 }
+
+#[test]
+fn audit_sbom_github_release_range_and_workflow() {
+    let uses = include_str!("../fixtures/sbom/audit/github-uses.json");
+    let input = format!(r#"{{"spdxVersion":"SPDX-2.3","packages":{uses}}}"#);
+    let mut report = result(false, false);
+    let target = "github:astral-sh/github-actions@672453c871ea2430f8d250a92f90aecae9a88d24";
+    let path = ".github/workflows/cargo-vet.yml";
+    report["components"]["rows"] = json!([
+        {"id":"item-2","target":"github:actions/setup-go","version":"6.5.0","kind":null,"path":null,"findings":[],"incomplete_checks":[]},
+        {"id":"item-3","target":target,"version":null,"kind":"github_workflow","path":path,"findings":[],"incomplete_checks":[]}
+    ]);
+    report["components"]["summary"]["observations"] = 2.into();
+    let expected = format!(
+        r#"{{"id":"item-2","target":"github:actions/setup-go","version":"6.5.0"}}
+  - {{"id":"item-3","target":"{target}","kind":"github_workflow","path":"{path}"}}"#
+    );
+    let output = fresh_expected(&input, &report, &["--details"], &expected);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("actions/checkout")
+            && text.contains("version range")
+            && text.contains("exact tag or commit"),
+        "{text}"
+    );
+    assert!(!text.contains("malformed"), "{text}");
+}

@@ -1,0 +1,35 @@
+[
+  {
+    "externalRefs": [
+      {
+        "referenceCategory": "PACKAGE-MANAGER",
+        "referenceLocator": "pkg:githubactions/actions/checkout@5.%2A.%2A",
+        "referenceType": "purl"
+      }
+    ],
+    "name": "actions/checkout",
+    "versionInfo": "5.*.*"
+  },
+  {
+    "externalRefs": [
+      {
+        "referenceCategory": "PACKAGE-MANAGER",
+        "referenceLocator": "pkg:githubactions/actions/setup-go@6.5.0",
+        "referenceType": "purl"
+      }
+    ],
+    "name": "actions/setup-go",
+    "versionInfo": "6.5.0"
+  },
+  {
+    "externalRefs": [
+      {
+        "referenceCategory": "PACKAGE-MANAGER",
+        "referenceLocator": "pkg:githubactions/astral-sh/github-actions/.github/workflows/cargo-vet.yml@672453c871ea2430f8d250a92f90aecae9a88d24",
+        "referenceType": "purl"
+      }
+    ],
+    "name": "astral-sh/github-actions/.github/workflows/cargo-vet.yml",
+    "versionInfo": "672453c871ea2430f8d250a92f90aecae9a88d24"
+  }
+]

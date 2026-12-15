@@ -231,6 +231,7 @@ impl Observation {
     fn matches(&self, item: &Entry) -> bool {
         let (version, kind, path) = match &item.scope {
             Scope::Package { version } => (Some(version), None, None),
+            Scope::GithubWorkflow { path } => (None, Some("github_workflow"), Some(path)),
             Scope::GithubAction { path } => (None, Some("github_action"), path.as_ref()),
         };
         self.id == item.id

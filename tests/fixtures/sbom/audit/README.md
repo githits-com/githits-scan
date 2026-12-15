@@ -35,6 +35,10 @@ metadata are omitted. The Cargo inputs come from this repository at `39966872`.
   `GET /repos/githits-com/githits-scan/dependency-graph/sbom` response.
   Keep the action before serde, the root repository and the document’s
   DESCRIBES link. Only the action and serde belong in the upload.
+- `github-uses.json` keeps the name, version and references of three packages
+  from GitHub dependency graph exports. The checkout range and setup-go
+  release come from grafana/grafana, and the reusable cargo-vet workflow
+  comes from astral-sh/uv.
 - `syft1.6.cdx.json` uses Syft 1.20.0 with
   `syft scan file:sample/Cargo.lock -o cyclonedx-json`.
 - `syft1.7.cdx.json` uses Syft 1.57.2 with

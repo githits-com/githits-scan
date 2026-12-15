@@ -25,6 +25,7 @@ pub(crate) enum Reason {
     Unsupported,
     Invalid,
     Conflict,
+    ActionRange,
     Version,
     Resolution,
     Composition,
@@ -49,6 +50,9 @@ impl Reason {
             }
             Self::Invalid => "the package URL or version is malformed",
             Self::Conflict => "the entry gives conflicting package URLs or versions",
+            Self::ActionRange => {
+                "the SBOM gives a version range for this GitHub Actions dependency. Scan needs an exact tag or commit"
+            }
             Self::Version => "the entry has no installed version",
         }
     }
@@ -62,7 +66,7 @@ pub(crate) struct Observation {
     pub scope: Scope,
 }
 
-/// An action carries its Git ref in the target, never as a package version.
+/// Artifact selectors require a Git ref in the target. Releases use a separate version.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Scope {
@@ -70,8 +74,13 @@ pub(crate) enum Scope {
         #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
+    GithubWorkflow {
+        path: String,
+    },
     #[serde(untagged)]
-    Package { version: String },
+    Package {
+        version: String,
+    },
 }
 
 impl Observation {
@@ -595,6 +604,9 @@ fn action(name: &str, git_ref: &str, subpath: Option<&str>) -> Result<(String, S
     let (repo, inline) = rest
         .split_once('/')
         .map_or((rest, None), |(repo, path)| (repo, Some(path)));
+    if git_ref.contains('*') {
+        return Err(Reason::ActionRange);
+    }
     if !segment(owner) || !segment(repo) || !git_ref.split('/').all(segment) {
         return Err(Reason::Invalid);
     }
@@ -610,10 +622,33 @@ fn action(name: &str, git_ref: &str, subpath: Option<&str>) -> Result<(String, S
     {
         return Err(Reason::Invalid);
     }
-    Ok((
-        format!("github:{owner}/{repo}@{git_ref}"),
-        Scope::GithubAction { path },
-    ))
+    // GitHub exports vX.Y.Z as X.Y.Z. Only a repository version lets the
+    // service check both tag spellings without inventing a literal ref.
+    if numeric_release(git_ref) {
+        return Ok((
+            format!("github:{owner}/{repo}"),
+            Scope::Package {
+                version: git_ref.into(),
+            },
+        ));
+    }
+    let scope = match path {
+        Some(path) if workflow(&path) => Scope::GithubWorkflow { path },
+        path => Scope::GithubAction { path },
+    };
+    Ok((format!("github:{owner}/{repo}@{git_ref}"), scope))
+}
+
+fn numeric_release(version: &str) -> bool {
+    let mut parts = version.split('.');
+    parts.clone().count() == 3
+        && parts.all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn workflow(path: &str) -> bool {
+    path.strip_prefix(".github/workflows/").is_some_and(|file| {
+        matches!(file.rsplit_once('.'), Some((stem,"yml" | "yaml")) if !stem.is_empty() && !stem.contains('/'))
+    })
 }
 
 fn decode(value: &str) -> Result<std::borrow::Cow<'_, str>, Reason> {

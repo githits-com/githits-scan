@@ -224,8 +224,10 @@ original checkout. Scan reads CycloneDX 1.4–1.7 JSON and SPDX 2.2 or 2.3
 export, its REST API response and CycloneDX JSON from Syft and Trivy.
 Scan omits the GitHub repository identified as the SPDX document subject.
 It sends generated entry IDs, targets and versions to GitHits in one job.
-For GitHub Actions it sends the repository, ref, action kind and any action
-subdirectory. The original document, its path, comments and license
+For GitHub Actions it sends the repository, ref, artifact kind and any action
+or workflow path. GitHub can export a tag like `v6.5.0` as `6.5.0`. Scan
+checks these numeric releases at repository scope. A range like `5.*.*`
+cannot identify the exact ref and is reported as skipped. The original document, its path, comments and license
 data stay local. Package names may identify private projects. A successful job
 costs one monthly analysis unit and requires `GITHITS_API_TOKEN`.
 
