@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::wire::{Additional, nullable, optional};
 
 use crate::api::{ApiError, UploadError, UploadFile, UploadSet};
-use crate::audit::inventory::Observation as Entry;
+use crate::audit::inventory::{Observation as Entry, Scope};
 
 pub(crate) fn upload(entries: &[Entry]) -> Result<UploadSet, UploadError> {
     // One flow mapping per line keeps the YAML simple and quotes all untrusted scalars.
@@ -31,11 +31,10 @@ pub(crate) fn verify(report: &super::Report, entries: &[Entry]) -> Result<(), Ap
     }
     if report.data.components.as_ref().is_some_and(|c| {
         c.rows.len() == entries.len()
-            && c.rows.iter().zip(entries).all(|(row, item)| {
-                row.observation.id == item.id
-                    && row.observation.target == item.target
-                    && row.observation.version.as_ref() == Some(&item.version)
-            })
+            && c.rows
+                .iter()
+                .zip(entries)
+                .all(|(row, item)| row.observation.matches(item))
     }) {
         return Ok(());
     }
@@ -229,6 +228,19 @@ pub(crate) struct Summary {
 }
 
 impl Observation {
+    fn matches(&self, item: &Entry) -> bool {
+        let (version, kind, path) = match &item.scope {
+            Scope::Package { version } => (Some(version), None, None),
+            Scope::GithubWorkflow { path } => (None, Some("github_workflow"), Some(path)),
+            Scope::GithubAction { path } => (None, Some("github_action"), path.as_ref()),
+        };
+        self.id == item.id
+            && self.target == item.target
+            && self.version.as_ref() == version
+            && self.kind.as_deref() == kind
+            && self.path.as_ref() == path
+    }
+
     pub(crate) fn coordinate(&self) -> String {
         match &self.version {
             Some(version) if !self.target.ends_with(&format!("@{version}")) => {
@@ -282,7 +294,9 @@ mod tests {
         let mut item = Entry {
             id: "item-1".into(),
             target: "npm:a".into(),
-            version: "1".into(),
+            scope: Scope::Package {
+                version: "1".into(),
+            },
         };
         let size = upload(std::slice::from_ref(&item)).expect("base").files()[0]
             .contents

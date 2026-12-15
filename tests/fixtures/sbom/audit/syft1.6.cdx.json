@@ -1,0 +1,38 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "syft",
+          "version": "1.20.0"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "6e07db37bdf542e2",
+      "type": "file",
+      "name": "Cargo.lock",
+      "version": "sha256:bcde78021410ef7411d98a53563a4d4e3c0408feaed4fbcf4b60f73219f2db2e"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:cargo/serde@1.0.230?package-id=c6841f8785e2890f",
+      "type": "library",
+      "name": "serde",
+      "version": "1.0.230",
+      "cpe": "cpe:2.3:a:serde:serde:1.0.230:*:*:*:*:*:*:*",
+      "purl": "pkg:cargo/serde@1.0.230",
+      "externalReferences": [
+        {
+          "url": "registry+https://github.com/rust-lang/crates.io-index",
+          "type": "distribution"
+        }
+      ]
+    }
+  ]
+}

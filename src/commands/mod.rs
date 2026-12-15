@@ -186,8 +186,8 @@ pub enum Error {
     InvalidInventory {
         /// Selected SBOM.
         path: PathBuf,
-        /// Diagnostic without document excerpts.
-        reason: &'static str,
+        /// Diagnostic with a numeric format version or escaped package name when available.
+        reason: String,
     },
     /// The saved analysis format or contained report is invalid.
     #[error("invalid analysis {}: {reason}", path.display())]

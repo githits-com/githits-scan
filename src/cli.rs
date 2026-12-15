@@ -116,7 +116,7 @@ struct DiffArgs {
     reason = "independent command-line switches"
 )]
 struct AuditArgs {
-    /// Check CycloneDX 1.7 JSON or SPDX 2.3 tag-value online. Sends package identities and versions in one audit job, without repository discovery
+    /// Check CycloneDX 1.4–1.7 JSON or SPDX 2.2 or 2.3 (JSON or tag-value) online. Sends package identities and versions in one audit job, without repository discovery
     #[arg(long,value_name="FILE",conflicts_with_all=["path","config","exclude","lockfiles_only","no_check","from_analysis"],display_order=4)]
     sbom: Option<PathBuf>,
     /// Directory to scan (online only)

@@ -219,9 +219,15 @@ githits-scan audit --from-analysis analysis.json --sarif -o audit.sarif
 ```
 
 Use `audit --sbom FILE` for a fresh online vulnerability check without the
-original checkout. Scan reads CycloneDX 1.7 JSON or SPDX 2.3 tag-value locally.
-It sends generated entry IDs, package or GitHub repository targets and versions
-to GitHits in one job. The original document, its path, comments and license
+original checkout. Scan reads CycloneDX 1.4–1.7 JSON and SPDX 2.2 or 2.3
+(JSON or tag-value) locally. This includes GitHub’s dependency graph SBOM
+export, its REST API response and CycloneDX JSON from Syft and Trivy.
+Scan omits the GitHub repository identified as the SPDX document subject.
+It sends generated entry IDs, targets and versions to GitHits in one job.
+For GitHub Actions it sends the repository, ref, artifact kind and any action
+or workflow path. GitHub can export a tag like `v6.5.0` as `6.5.0`. Scan
+checks these numeric releases at repository scope. A range like `5.*.*`
+cannot identify the exact ref and is reported as skipped. The original document, its path, comments and license
 data stay local. Package names may identify private projects. A successful job
 costs one monthly analysis unit and requires `GITHITS_API_TOKEN`.
 

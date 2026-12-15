@@ -1,0 +1,15 @@
+SPDXVersion: SPDX-2.3
+Creator: Tool: trivy-0.77.0
+PackageName: Cargo.lock
+SPDXID: SPDXRef-Application-e3e02950a537b746
+PrimaryPackagePurpose: APPLICATION
+PackageName: sample
+SPDXID: SPDXRef-Filesystem-f792d1616138d40d
+PrimaryPackagePurpose: SOURCE
+PackageName: serde
+SPDXID: SPDXRef-Package-8cffe2f7cdcb9f2c
+PackageVersion: 1.0.230
+PrimaryPackagePurpose: LIBRARY
+ExternalRef: PACKAGE-MANAGER purl pkg:cargo/serde@1.0.230
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-Filesystem-f792d1616138d40d
+Relationship: SPDXRef-Filesystem-f792d1616138d40d CONTAINS SPDXRef-Application-e3e02950a537b746

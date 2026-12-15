@@ -1,0 +1,64 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-12-14T15:04:49Z",
+    "creators": [
+      "Tool: protobom-v0.0.0-20261214143238-51549db8e687+dirty",
+      "Tool: GitHub.com-Dependency-Graph"
+    ]
+  },
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-githubactions-actions-download-artifact-9000827ccba6bdab643e8b6fd33ac0654aef8333-6c80c5",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:githubactions/actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "name": "actions/download-artifact",
+      "versionInfo": "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+    },
+    {
+      "SPDXID": "SPDXRef-cargo-serde-1.0.230-2b1288",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde@1.0.230",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde",
+      "versionInfo": "1.0.230"
+    },
+    {
+      "SPDXID": "SPDXRef-github-githits-com-githits-scan-main-7846b8",
+      "downloadLocation": "git+https://github.com/githits-com/githits-scan",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:github/githits-com/githits-scan@main",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "name": "com.github.githits-com/githits-scan",
+      "versionInfo": "main"
+    }
+  ],
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "relationships": [
+    {
+      "relatedSpdxElement": "SPDXRef-github-githits-com-githits-scan-main-7846b8",
+      "relationshipType": "DESCRIBES",
+      "spdxElementId": "SPDXRef-DOCUMENT"
+    }
+  ]
+}

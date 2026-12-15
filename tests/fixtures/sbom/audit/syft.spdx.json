@@ -1,0 +1,48 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "licenseListVersion": "3.29",
+    "creators": [
+      "Organization: Anchore, Inc",
+      "Tool: syft-1.57.2"
+    ],
+    "created": "2026-12-15T07:40:39Z"
+  },
+  "packages": [
+    {
+      "name": "serde",
+      "SPDXID": "SPDXRef-Package-rust-crate-serde-c6841f8785e2890f",
+      "versionInfo": "1.0.230",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:serde_project:serde:1.0.230:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:serde:serde:1.0.230:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/serde@1.0.230"
+        }
+      ]
+    },
+    {
+      "name": "Cargo.lock",
+      "SPDXID": "SPDXRef-DocumentRoot-File-Cargo.lock",
+      "versionInfo": "sha256:bcde78021410ef7411d98a53563a4d4e3c0408feaed4fbcf4b60f73219f2db2e",
+      "primaryPackagePurpose": "FILE"
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-DocumentRoot-File-Cargo.lock",
+      "relationshipType": "DESCRIBES"
+    }
+  ]
+}

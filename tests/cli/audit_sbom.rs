@@ -30,6 +30,15 @@ fn result(finding: bool, gap: bool) -> Value {
 }
 
 fn fresh(input: &str, report: &Value, extra: &[&str]) -> Output {
+    fresh_expected(
+        input,
+        report,
+        extra,
+        r#"{"id":"item-1","target":"npm:minimist","version":"0.0.8"}"#,
+    )
+}
+
+fn fresh_expected(input: &str, report: &Value, extra: &[&str], expected: &str) -> Output {
     let dir = repository(&[("bom", input), ("githits-scan.toml", "invalid")]);
     let r = if report["schema_version"] == 3 {
         combined(report.clone())
@@ -63,7 +72,7 @@ fn fresh(input: &str, report: &Value, extra: &[&str]) -> Output {
         .0;
     assert_eq!(
         yaml,
-        "schema_version: 1\ncomponents:\n  - {\"id\":\"item-1\",\"target\":\"npm:minimist\",\"version\":\"0.0.8\"}\n"
+        format!("schema_version: 1\ncomponents:\n  - {expected}\n")
     );
     assert!(!request.contains("private-note"));
     output
@@ -642,4 +651,214 @@ fn audit_sarif_inventory_preserves_unlocated_evidence() {
         assert!(notes.contains(term), "{notes}");
     }
     assert!(!notes.contains("item-1"));
+}
+
+#[test]
+fn audit_sbom_github_export() {
+    let doc = include_str!("../fixtures/sbom/audit/github.spdx.json");
+    let response = format!(r#"{{"sbom":{doc}}}"#);
+    let mut report = result(false, false);
+    let target = "github:actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
+    let mut action = report["components"]["rows"][0].clone();
+    action["target"] = target.into();
+    action["kind"] = "github_action".into();
+    action["version"] = Value::Null;
+    let mut package = report["components"]["rows"][0].clone();
+    package["id"] = "item-2".into();
+    package["target"] = "crates:serde".into();
+    package["version"] = "1.0.230".into();
+    report["components"]["rows"] = json!([action, package]);
+    report["components"]["summary"]["observations"] = 2.into();
+    let expected = format!(
+        r#"{{"id":"item-1","target":"{target}","kind":"github_action"}}
+  - {{"id":"item-2","target":"crates:serde","version":"1.0.230"}}"#
+    );
+    for input in [doc, &response] {
+        let output = fresh_expected(input, &report, &["--details"], &expected);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{} {}",
+            stderr(&output),
+            stdout(&output)
+        );
+        assert!(!stdout(&output).contains("githits-com/githits-scan"));
+    }
+}
+
+#[test]
+fn audit_sbom_action_path_and_response_scope() {
+    let input = r#"{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"purl":"pkg:githubactions/github/codeql-action@v3#init"}]}"#;
+    let expected = r#"{"id":"item-1","target":"github:github/codeql-action@v3","kind":"github_action","path":"init"}"#;
+    let mut report = result(false, false);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:github/codeql-action@v3".into();
+    row["kind"] = "github_action".into();
+    row["version"] = Value::Null;
+    row["path"] = "init".into();
+    let output = fresh_expected(input, &report, &[], expected);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for field in ["kind", "path"] {
+        let mut mismatch = report.clone();
+        mismatch["components"]["rows"][0][field] = Value::Null;
+        let output = fresh_expected(input, &mismatch, &[], expected);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    }
+}
+
+#[test]
+fn audit_sbom_generator_exports() {
+    for (input, skipped) in [
+        (include_str!("../fixtures/sbom/audit/syft.spdx"), None),
+        (include_str!("../fixtures/sbom/audit/syft.spdx.json"), None),
+        (include_str!("../fixtures/sbom/audit/trivy.spdx"), None),
+        (include_str!("../fixtures/sbom/audit/trivy.spdx.json"), None),
+        (
+            include_str!("../fixtures/sbom/audit/syft1.6.cdx.json"),
+            None,
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/syft1.7.cdx.json"),
+            Some("xtask"),
+        ),
+        (
+            include_str!("../fixtures/sbom/audit/trivy.cdx.json"),
+            Some("zlib"),
+        ),
+    ] {
+        let mut report = result(false, false);
+        let row = &mut report["components"]["rows"][0];
+        row["target"] = "crates:serde".into();
+        row["version"] = "1.0.230".into();
+        let expected = r#"{"id":"item-1","target":"crates:serde","version":"1.0.230"}"#;
+        let output = fresh_expected(input, &report, &["--details"], expected);
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(skipped.is_some())),
+            "{} {}",
+            stderr(&output),
+            stdout(&output)
+        );
+        if let Some(name) = skipped {
+            assert!(stdout(&output).contains(name), "{}", stdout(&output));
+        }
+    }
+}
+
+#[test]
+fn audit_sbom_unsupported_versions() {
+    for (input, detected, accepted) in [
+        (
+            r#"{"bomFormat":"CycloneDX","specVersion":"1.3"}"#,
+            "CycloneDX 1.3 JSON",
+            "1.4–1.7",
+        ),
+        (
+            r#"{"spdxVersion":"SPDX-3.0"}"#,
+            "SPDX 3.0 JSON",
+            "2.2 or 2.3",
+        ),
+        (
+            "# header\nSPDXVersion: SPDX-2.1",
+            "SPDX 2.1 tag-value",
+            "2.2 or 2.3",
+        ),
+    ] {
+        let output = preflight(input, &[]);
+        let message = stderr(&output);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            message.contains(detected) && message.contains(accepted),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn audit_sbom_malformed_format_diagnostics() {
+    for (input, detected, reason) in [
+        (
+            r#"{"spdxVersion":"SPDX-2.3","packages":{}}"#,
+            "SPDX 2.3 JSON",
+            "array of SPDX packages",
+        ),
+        (
+            "SPDXVersion: SPDX-2.2\nbroken",
+            "SPDX 2.2 tag-value",
+            "invalid SPDX tag-value line",
+        ),
+        (
+            r#"{"bomFormat":"CycloneDX","specVersion":"1.4","components":{}}"#,
+            "CycloneDX 1.4 JSON",
+            "array of CycloneDX components",
+        ),
+    ] {
+        let output = preflight(input, &[]);
+        let message = stderr(&output);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            message.contains(detected)
+                && message.contains(reason)
+                && message.contains("1.4–1.7")
+                && message.contains("2.2 or 2.3"),
+            "{message}"
+        );
+    }
+    let output = preflight(r#"{"spdxVersion":"SPDX-private-note"}"#, &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!stderr(&output).contains("private-note"));
+}
+
+#[test]
+fn audit_sbom_ambiguous_evidence_stops_submission() {
+    for doc in [
+        r#"{"spdxVersion":"SPDX-2.3","packages":[],"packages":[{"externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/a@1"}]}]}"#,
+        r#"{"spdxVersion":"SPDX-3.0","spdxVersion":"SPDX-2.3","packages":[]}"#,
+        r#"{"bomFormat":"CycloneDX","specVersion":"1.7","components":[{"purl":"pkg:npm/a@1","purl":"pkg:npm/b@1"}]}"#,
+        "SPDXVersion: SPDX-2.2\nSPDXVersion: SPDX-2.3\nPackageName: demo\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1",
+    ] {
+        let output = preflight(doc, &[]);
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert!(stderr(&output).contains("duplicate"), "{}", stderr(&output));
+    }
+}
+
+#[test]
+fn audit_sbom_all_skipped_explains_conflict() {
+    let doc = r#"{"spdxVersion":"SPDX-2.3","packages":[{"name":"demo","versionInfo":"2","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:npm/demo@1"}]}]}"#;
+    let output = preflight(doc, &["--details"]);
+    assert_eq!(output.status.code(), Some(2));
+    let text = stderr(&output);
+    assert!(
+        text.contains("demo") && text.contains("conflicting"),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_sbom_github_release_range_and_workflow() {
+    let uses = include_str!("../fixtures/sbom/audit/github-uses.json");
+    let input = format!(r#"{{"spdxVersion":"SPDX-2.3","packages":{uses}}}"#);
+    let mut report = result(false, false);
+    let target = "github:astral-sh/github-actions@672453c871ea2430f8d250a92f90aecae9a88d24";
+    let path = ".github/workflows/cargo-vet.yml";
+    report["components"]["rows"] = json!([
+        {"id":"item-2","target":"github:actions/setup-go","version":"6.5.0","kind":null,"path":null,"findings":[],"incomplete_checks":[]},
+        {"id":"item-3","target":target,"version":null,"kind":"github_workflow","path":path,"findings":[],"incomplete_checks":[]}
+    ]);
+    report["components"]["summary"]["observations"] = 2.into();
+    let expected = format!(
+        r#"{{"id":"item-2","target":"github:actions/setup-go","version":"6.5.0"}}
+  - {{"id":"item-3","target":"{target}","kind":"github_workflow","path":"{path}"}}"#
+    );
+    let output = fresh_expected(&input, &report, &["--details"], &expected);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("actions/checkout")
+            && text.contains("version range")
+            && text.contains("exact tag or commit"),
+        "{text}"
+    );
+    assert!(!text.contains("malformed"), "{text}");
 }

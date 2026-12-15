@@ -1,0 +1,11 @@
+SPDXVersion: SPDX-2.3
+Creator: Tool: syft-1.57.2
+PackageName: Cargo.lock
+SPDXID: SPDXRef-DocumentRoot-File-Cargo.lock
+PackageVersion: sha256:bcde78021410ef7411d98a53563a4d4e3c0408feaed4fbcf4b60f73219f2db2e
+PrimaryPackagePurpose: FILE
+PackageName: serde
+SPDXID: SPDXRef-Package-rust-crate-serde-c6841f8785e2890f
+PackageVersion: 1.0.230
+ExternalRef: PACKAGE-MANAGER purl pkg:cargo/serde@1.0.230
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-DocumentRoot-File-Cargo.lock

@@ -33,7 +33,10 @@ The API is pre-production: the `/v1` contract is not yet frozen and the SBOM ope
 For `audit --sbom`, read at most 16,777,216 document bytes plus one byte to
 detect overflow. Submit one audit v5 job with one `files[]` part named
 `component.yml` containing schema version 1 and an ordered YAML list of
-generated IDs, compact targets and version strings. No original SBOM bytes
+generated IDs and compact targets. Packages use a separate version string.
+For GitHub Actions with a literal ref, the target includes that ref.
+Use `kind: github_action` with an optional directory or `kind: github_workflow`
+with its workflow file. Both use a repository-relative `path` (up to 500 UTF-8 bytes). No original SBOM bytes
 are uploaded. The 5,242,880-byte per-file limit applies to the manifest and
 the service also limits expanded observations. Scan never splits a job to
 fit. One monthly analysis unit is reserved at admission, charged on success
@@ -42,7 +45,7 @@ and paging and would not return a single replayable audit report.
 
 Standalone inventory requests omit the routine release-age setting because
 they supply no repository update policy. The API checks row order, ID,
-target and version against the submitted observations before any output.
+target, version, kind and path against the submitted observations before any output.
 Shared audit assessment flags inconsistent component totals or duplicate IDs
 as incomplete evidence and preserves the report. These results are independent of dependency
 counts, which can all be zero.

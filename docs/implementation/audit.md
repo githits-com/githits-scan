@@ -15,10 +15,41 @@ discovery. It conflicts with PATH, configuration and selection flags, and
 progress, save and replay follow the ordinary audit contract.
 
 `audit::inventory` owns the pure conversion to observations. The license policy
-reader has different evidence requirements and stays offline. Scan reads
-CycloneDX 1.7 JSON metadata.component and components recursively in document
-order, and SPDX 2.3 tag-value package sections with PACKAGE-MANAGER purl
-external references. Scan skips structural manifest and lock subject records without a PURL,
+reader has different evidence requirements and stays offline. Scan recognizes the first non-comment
+`SPDXVersion:` tag or parses JSON once and checks the top-level `bomFormat`
+and `spdxVersion` markers. GitHub’s single-field `sbom` response can wrap
+the SPDX document. Ambiguous markers, repeated SPDX version tags, duplicate
+JSON fields and unsupported versions fail before submission. Format errors echo only
+short numeric versions. When every package is skipped, the diagnostic may
+include the first skipped package’s escaped name (up to 120 input characters).
+
+- CycloneDX 1.4–1.7 JSON uses the same component identity fields. Scan visits
+  `metadata.component` and then `components` recursively in document order.
+  Component names label omissions, and composition aggregates describe
+  completeness. GitHits properties are optional. CycloneDX 1.4 supports
+  component properties but lacks the top-level properties added in 1.5.
+- SPDX 2.2 and 2.3 use package sections in tag-value and `packages` in JSON.
+  Only package-manager `purl` external references supply identities. Scan
+  accepts both `PACKAGE_MANAGER` (2.2 JSON) and `PACKAGE-MANAGER`. In JSON
+  the locator comes from `externalRefs[].referenceLocator`. Repeated identical
+  references count once per package, and conflicting ones cause a skip.
+
+An SPDX document subject is identified by `documentDescribes`, `DESCRIBES`
+or the inverse `DESCRIBED_BY`. Scan excludes subjects without a PURL, such
+as the scanned directory or file, and the subject repository with a
+`pkg:github` PURL.
+Tag-value relationships can follow package sections, so Scan resolves
+subjects before assigning positions. Ordinary GitHub dependencies and
+described packages with other PURLs remain eligible.
+
+Trivy’s SPDX JSON marks language groups with a `Class: lang-pkgs`
+annotation on an application. Its tag-value output omits the annotation.
+For Trivy tag-value documents, Scan recognizes an unversioned application
+with a contained `SPDXRef-Application-` ID as a group. An explicit PURL
+always keeps a group eligible. Ordinary dependencies without a PURL still
+count as skipped.
+
+Scan skips structural manifest and lock subject records without a PURL,
 identified by the CycloneDX record kind or the SPDX package comment's JSON
 record kind. A PURL makes any CycloneDX record a candidate. Without one,
 only locked packages, libraries, frameworks and standalone applications
@@ -28,12 +59,22 @@ files and containers. Scan also carries forward incomplete resolution from the S
 scope, CycloneDX completeness and individual CycloneDX project resolutions,
 including mixed inventories. Other multiline text is opaque. Each occurrence gets its own
 one-based position, including duplicates. A PURL supplies the registry and
-name. The version can also come from the component or PackageVersion. Conflicts,
+name. The version can also come from CycloneDX `version`, SPDX `PackageVersion`
+or SPDX JSON `versionInfo`. Conflicts,
 missing identities, unsupported types and unrepresentable versions stay local
-as skipped entries. Scan never guesses a registry from a bare name.
+as skipped entries. If no package can be submitted, the command explains
+the first skipped package when available. Scan never guesses a registry from a bare name.
 
 Supported identities include npm (including scopes), Cargo, PyPI, Maven, Go,
 Composer, RubyGems, NuGet, Hex, Pub, vcpkg and GitHub repository versions.
+An explicit `pkg:githubactions` PURL supplies the repository and ref. The
+action directory may follow the repository name or appear in the PURL
+subpath. A file directly under `.github/workflows/` ending in `.yml` or
+`.yaml` identifies a reusable workflow. Conflicting selectors, wildcard
+refs and invalid paths stay local. GitHub can strip the leading `v` from
+a release tag. Send bare numeric `X.Y.Z` as a repository version so the
+service can check both tag spellings. This loses artifact scope because
+the service requires a literal ref to attach a kind and path.
 The service owns exact version interpretation and advisory matching. These
 observations do not establish lockfile ancestry, project-compatible fixes,
 archive contents or completeness of the input inventory.

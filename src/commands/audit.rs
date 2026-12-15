@@ -123,7 +123,7 @@ pub fn run(
             Submission::inventory(&inventory.entries).map_err(|error| match error {
                 crate::api::UploadError::FileTooLarge { .. } => Error::InvalidInventory {
                     path: path.to_owned(),
-                    reason: "the package inventory exceeds the 5 MiB upload limit. Split the SBOM into smaller documents and audit each separately",
+                    reason: "the package inventory exceeds the 5 MiB upload limit. Split the SBOM into smaller documents and audit each separately".into(),
                 },
                 other => Error::Upload(other),
             })?,
@@ -205,16 +205,34 @@ fn prepare_inventory(path: &Path, request: &Request<'_>) -> Result<Inventory, Er
         && super::destination::aliases(path, output)?
     {
         return Err(invalid(
-            "choose a different file for the report so it cannot overwrite the SBOM",
+            "choose a different file for the report so it cannot overwrite the SBOM".into(),
         ));
     }
     let inventory = Inventory::parse(&bytes).map_err(invalid)?;
+    if inventory.entries.is_empty() {
+        return Err(invalid(empty_inventory(&inventory.skipped)));
+    }
     if request.save_analysis.is_some() && !crate::audit::saved::skips_fit(&inventory.skipped) {
         return Err(invalid(
-            "the skipped entries alone exceed the saved analysis size limit. Omit --save-analysis to print the report",
+            "the skipped entries alone exceed the saved analysis size limit. Omit --save-analysis to print the report".into(),
         ));
     }
     Ok(inventory)
+}
+
+fn empty_inventory(skipped: &[Skipped]) -> String {
+    let Some(entry) = skipped.iter().find(|item| item.position.is_some()) else {
+        return "no auditable packages. Supply a supported package URL and installed version for at least one entry".into();
+    };
+    let name = if entry.name.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", super::safe(&entry.name))
+    };
+    format!(
+        "no auditable packages. First skipped entry{name} — {}",
+        entry.reason.message()
+    )
 }
 
 fn component_admission(
