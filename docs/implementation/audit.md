@@ -19,7 +19,9 @@ reader has different evidence requirements and stays offline. Scan recognizes th
 `SPDXVersion:` tag or parses JSON once and checks the top-level `bomFormat`
 and `spdxVersion` markers. GitHub’s single-field `sbom` response can wrap
 the SPDX document. Ambiguous markers, repeated SPDX version tags, duplicate
-JSON fields and unsupported versions fail before submission. Only short numeric versions appear in diagnostics.
+JSON fields and unsupported versions fail before submission. Format errors echo only
+short numeric versions. When every package is skipped, the diagnostic may
+include the first skipped package’s escaped name (up to 120 input characters).
 
 - CycloneDX 1.4–1.7 JSON uses the same component identity fields. Scan visits
   `metadata.component` and then `components` recursively in document order.
@@ -32,11 +34,20 @@ JSON fields and unsupported versions fail before submission. Only short numeric 
   the locator comes from `externalRefs[].referenceLocator`. Repeated identical
   references count once per package, and conflicting ones cause a skip.
 
-Scan excludes a `pkg:github` repository when its SPDX ID is the document
-subject via `documentDescribes`, `DESCRIBES` or the inverse `DESCRIBED_BY`.
+An SPDX document subject is identified by `documentDescribes`, `DESCRIBES`
+or the inverse `DESCRIBED_BY`. Scan excludes subjects without a PURL, such
+as the scanned directory or file, and the subject repository with a
+`pkg:github` PURL.
 Tag-value relationships can follow package sections, so Scan resolves
 subjects before assigning positions. Ordinary GitHub dependencies and
-described packages from other registries remain eligible.
+described packages with other PURLs remain eligible.
+
+Trivy’s SPDX JSON marks language groups with a `Class: lang-pkgs`
+annotation on an application. Its tag-value output omits the annotation.
+For Trivy tag-value documents, Scan recognizes an unversioned application
+with a contained `SPDXRef-Application-` ID as a group. An explicit PURL
+always keeps a group eligible. Ordinary dependencies without a PURL still
+count as skipped.
 
 Scan skips structural manifest and lock subject records without a PURL,
 identified by the CycloneDX record kind or the SPDX package comment's JSON

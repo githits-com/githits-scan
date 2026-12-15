@@ -27,7 +27,7 @@ project in the audit directory.
 
 ## Generator samples
 
-These JSON excerpts retain the original format versions and package evidence.
+These excerpts retain the original format versions and package evidence.
 They exercise inventory extraction, so unrelated packages, relationships and
 metadata are omitted. The Cargo inputs come from this repository at `39966872`.
 
@@ -50,6 +50,13 @@ metadata are omitted. The Cargo inputs come from this repository at `39966872`.
   `{"version":"0.5","requires":["zlib/1.2.13"],"build_requires":[],"python_requires":[]}`.
   Keep the language groups and the Conan PURL to distinguish structural
   records from unsupported packages.
+
+The SPDX pairs keep the scan subject, serde, and Trivy’s Cargo.lock
+group from a sample directory containing just Cargo.lock. Syft 1.57.2
+used `syft scan file:sample/Cargo.lock -o spdx-json` and `-o spdx-tag-value`.
+Trivy 0.77.0 used `trivy fs --format spdx-json sample` and `--format spdx`.
+Keep the subject relationships and the Trivy group’s annotation in JSON
+and containment relationship in tag-value. Only serde belongs in the upload.
 
 Use each tool’s default CycloneDX version. Keep the PURLs, names and
 versions as emitted when trimming fresh output.

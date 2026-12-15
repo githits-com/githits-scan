@@ -1,0 +1,83 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "creators": [
+      "Organization: aquasecurity",
+      "Tool: trivy-0.77.0"
+    ],
+    "created": "2026-12-15T07:40:41Z"
+  },
+  "packages": [
+    {
+      "name": "Cargo.lock",
+      "SPDXID": "SPDXRef-Application-e3e02950a537b746",
+      "primaryPackagePurpose": "APPLICATION",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-15T07:40:41Z",
+          "annotationType": "OTHER",
+          "comment": "Class: lang-pkgs"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-15T07:40:41Z",
+          "annotationType": "OTHER",
+          "comment": "Type: cargo"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "SPDXID": "SPDXRef-Package-8cffe2f7cdcb9f2c",
+      "versionInfo": "1.0.230",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/serde@1.0.230"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-15T07:40:41Z",
+          "annotationType": "OTHER",
+          "comment": "PkgID: serde@1.0.230"
+        },
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-15T07:40:41Z",
+          "annotationType": "OTHER",
+          "comment": "PkgType: cargo"
+        }
+      ]
+    },
+    {
+      "name": "sample",
+      "SPDXID": "SPDXRef-Filesystem-f792d1616138d40d",
+      "primaryPackagePurpose": "SOURCE",
+      "annotations": [
+        {
+          "annotator": "Tool: trivy-0.77.0",
+          "annotationDate": "2026-12-15T07:40:41Z",
+          "annotationType": "OTHER",
+          "comment": "SchemaVersion: 2"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-Filesystem-f792d1616138d40d",
+      "relationshipType": "DESCRIBES"
+    },
+    {
+      "spdxElementId": "SPDXRef-Filesystem-f792d1616138d40d",
+      "relatedSpdxElement": "SPDXRef-Application-e3e02950a537b746",
+      "relationshipType": "CONTAINS"
+    }
+  ]
+}

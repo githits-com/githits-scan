@@ -338,6 +338,7 @@ fn spdx_json(inventory: &mut Inventory, doc: &Value) -> Result<(), &'static str>
         if let Some(block) = package["comment"].as_str() {
             comment(inventory, Some(&mut entry), "PackageComment", block);
         }
+        entry.structural |= trivy_group(package);
         if let Some(refs) = package.get("externalRefs") {
             spdx_refs(&mut entry, refs)?;
         }
@@ -346,21 +347,36 @@ fn spdx_json(inventory: &mut Inventory, doc: &Value) -> Result<(), &'static str>
     Ok(())
 }
 
+fn trivy_group(package: &Value) -> bool {
+    package["primaryPackagePurpose"] == "APPLICATION"
+        && package["annotations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|note| {
+                note["comment"] == "Class: lang-pkgs"
+                    && note["annotator"].as_str().is_some_and(trivy_tool)
+            })
+}
+
+fn trivy_tool(value: &str) -> bool {
+    value.starts_with("Tool: trivy-")
+}
+
 fn add_spdx(
     inventory: &mut Inventory,
     entry: &Entry<'_>,
     id: Option<&str>,
     subjects: &HashSet<&str>,
 ) {
-    // The exported repository is the document subject. Other GitHub packages
-    // and described non-repository packages remain independently auditable.
-    if !entry.conflict
-        && id.is_some_and(|id| subjects.contains(id))
-        && entry
-            .purl
-            .and_then(|p| p.strip_prefix("pkg:")?.split_once('/'))
+    // A PURL-less document subject describes the scan input, as in CycloneDX.
+    // GitHub also assigns a repository PURL to the exported project itself.
+    let scope = entry.purl.is_none_or(|url| {
+        url.strip_prefix("pkg:")
+            .and_then(|p| p.split_once('/'))
             .is_some_and(|(kind, _)| kind.eq_ignore_ascii_case("github"))
-    {
+    });
+    if scope && !entry.conflict && id.is_some_and(|id| subjects.contains(id)) {
         return;
     }
     inventory.add(entry);
@@ -375,10 +391,28 @@ fn subject<'a>(from: &'a str, relation: &str, to: &'a str) -> Option<&'a str> {
     }
 }
 
-fn tag_subject(value: &str) -> Option<&str> {
-    let mut fields = value.split_whitespace();
-    let id = subject(fields.next()?, fields.next()?, fields.next()?)?;
-    fields.next().is_none().then_some(id)
+#[derive(Default)]
+struct TagScope<'a> {
+    subjects: HashSet<&'a str>,
+    trivy: bool,
+    groups: HashSet<&'a str>,
+}
+
+impl<'a> TagScope<'a> {
+    fn relationship(&mut self, value: &'a str) {
+        let mut fields = value.split_whitespace();
+        let (Some(from), Some(kind), Some(to), None) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return;
+        };
+        self.subjects.extend(subject(from, kind, to));
+        // Trivy omits its lang-pkgs annotations in tag-value. Its application
+        // groups are contained records with distinct IDs from actual packages.
+        if self.trivy && kind == "CONTAINS" && to.starts_with("SPDXRef-Application-") {
+            self.groups.insert(to);
+        }
+    }
 }
 
 fn json_subjects(doc: &Value) -> HashSet<&str> {
@@ -438,8 +472,9 @@ fn spdx_tags<'a>(
     // Relationships can follow the packages they describe. Keep borrowed
     // fields until the document's subject IDs are known.
     let mut packages = Vec::new();
-    let mut subjects = HashSet::new();
+    let mut scope = TagScope::default();
     let mut id = None;
+    let mut application = false;
     let mut pending: Option<Entry<'_>> = None;
     while let Some(line) = lines.find(is_tag) {
         let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
@@ -462,15 +497,22 @@ fn spdx_tags<'a>(
                 | "Annotator"
         ) && let Some(entry) = pending.take()
         {
-            packages.push((id.take(), entry));
+            packages.push((id.take(), application, entry));
+        }
+        if tag == "Creator" {
+            scope.trivy |= trivy_tool(value);
         }
         if tag == "Relationship" {
-            subjects.extend(tag_subject(value));
+            scope.relationship(value);
         }
         if tag == "SPDXID" && pending.is_some() {
             id = Some(value);
         }
+        if tag == "PrimaryPackagePurpose" {
+            application = value == "APPLICATION";
+        }
         if tag == "PackageName" {
+            application = false;
             pending = Some(Entry {
                 name: Some(value),
                 ..Entry::default()
@@ -482,10 +524,13 @@ fn spdx_tags<'a>(
         }
     }
     if let Some(entry) = pending {
-        packages.push((id.take(), entry));
+        packages.push((id.take(), application, entry));
     }
-    for (id, entry) in packages {
-        add_spdx(inventory, &entry, id, &subjects);
+    for (id, application, mut entry) in packages {
+        entry.structural |= application
+            && entry.version.is_none()
+            && id.is_some_and(|id| scope.groups.contains(id));
+        add_spdx(inventory, &entry, id, &scope.subjects);
     }
     Ok(())
 }
@@ -918,6 +963,33 @@ Relationship: SPDXRef-root DESCRIBED_BY SPDXRef-DOCUMENT";
     }
 
     #[test]
+    fn audit_sbom_trivy_groups_preserve_package_evidence() {
+        let tags = include_str!("../../tests/fixtures/sbom/audit/trivy.spdx");
+        let group = "SPDXRef-Application-e3e02950a537b746";
+        for input in [
+            tags.replace("Tool: trivy-", "Tool: other-"),
+            tags.replace("CONTAINS", "DEPENDS_ON"),
+            tags.replace(group, "SPDXRef-Package-real"),
+            tags.replace("APPLICATION", "LIBRARY"),
+            tags.replace(
+                "PackageName: Cargo.lock",
+                "PackageName: Cargo.lock\nPackageVersion: 1",
+            ),
+        ] {
+            let inventory = Inventory::parse(input.as_bytes()).expect("tag-value");
+            assert_eq!(inventory.skipped.len(), 1);
+            assert_eq!(inventory.skipped[0].name, "Cargo.lock");
+        }
+        let input = tags.replace(
+            "PackageName: Cargo.lock",
+            "PackageName: Cargo.lock\nExternalRef: PACKAGE-MANAGER purl pkg:npm/real@1",
+        );
+        let inventory = Inventory::parse(input.as_bytes()).expect("explicit evidence");
+        assert_eq!(inventory.entries[0].target, "npm:real");
+        assert_eq!(inventory.entries.len(), 2);
+    }
+
+    #[test]
     fn audit_sbom_conflicting_tags_are_skipped() {
         let doc = "SPDXVersion: SPDX-2.3\nPackageName: package\nExternalRef: PACKAGE-MANAGER purl pkg:npm/a@1\nExternalRef: PACKAGE-MANAGER purl pkg:npm/b@1";
         let inventory = Inventory::parse(doc.as_bytes()).expect("valid tags");
@@ -930,6 +1002,8 @@ Relationship: SPDXRef-root DESCRIBED_BY SPDXRef-DOCUMENT";
         for doc in [
             "{",
             "{}",
+            r#"{"sbom":{"spdxVersion":"SPDX-2.3","packages":[]},"extra":1}"#,
+            r#"{"sbom":{"bomFormat":"CycloneDX","specVersion":"1.7","components":[]}}"#,
             r#"{"spdxVersion":"SPDX-2.3","bomFormat":"CycloneDX","specVersion":"1.7","components":[{"purl":"pkg:npm/demo@1"}]}"#,
             r#"{"spdxVersion":"SPDX-2.3","packages":{}}"#,
             r#"{"spdxVersion":"SPDX-2.3","packages":[{"externalRefs":{}}]}"#,

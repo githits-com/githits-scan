@@ -709,6 +709,10 @@ fn audit_sbom_action_path_and_response_scope() {
 #[test]
 fn audit_sbom_generator_exports() {
     for (input, skipped) in [
+        (include_str!("../fixtures/sbom/audit/syft.spdx"), None),
+        (include_str!("../fixtures/sbom/audit/syft.spdx.json"), None),
+        (include_str!("../fixtures/sbom/audit/trivy.spdx"), None),
+        (include_str!("../fixtures/sbom/audit/trivy.spdx.json"), None),
         (
             include_str!("../fixtures/sbom/audit/syft1.6.cdx.json"),
             None,
