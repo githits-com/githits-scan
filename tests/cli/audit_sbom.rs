@@ -654,45 +654,80 @@ fn audit_sarif_inventory_preserves_unlocated_evidence() {
 }
 
 #[test]
-fn audit_sbom_generator_exports() {
-    let response = format!(
-        r#"{{"sbom":{}}}"#,
-        include_str!("../fixtures/sbom/audit/github.spdx.json")
+fn audit_sbom_github_export() {
+    let doc = include_str!("../fixtures/sbom/audit/github.spdx.json");
+    let response = format!(r#"{{"sbom":{doc}}}"#);
+    let mut report = result(false, false);
+    let target = "github:actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
+    let mut action = report["components"]["rows"][0].clone();
+    action["target"] = target.into();
+    action["kind"] = "github_action".into();
+    action["version"] = Value::Null;
+    let mut package = report["components"]["rows"][0].clone();
+    package["id"] = "item-2".into();
+    package["target"] = "crates:serde".into();
+    package["version"] = "1.0.230".into();
+    report["components"]["rows"] = json!([action, package]);
+    report["components"]["summary"]["observations"] = 2.into();
+    let expected = format!(
+        r#"{{"id":"item-1","target":"{target}","kind":"github_action"}}
+  - {{"id":"item-2","target":"crates:serde","version":"1.0.230"}}"#
     );
-    for (input, id, skipped) in [
-        (
-            response.as_str(),
-            "item-2",
-            Some("actions/download-artifact"),
-        ),
-        (
-            include_str!("../fixtures/sbom/audit/github.spdx.json"),
-            "item-2",
-            Some("actions/download-artifact"),
-        ),
+    for input in [doc, &response] {
+        let output = fresh_expected(input, &report, &["--details"], &expected);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{} {}",
+            stderr(&output),
+            stdout(&output)
+        );
+        assert!(!stdout(&output).contains("githits-com/githits-scan"));
+    }
+}
+
+#[test]
+fn audit_sbom_action_path_and_response_scope() {
+    let input = r#"{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"purl":"pkg:githubactions/github/codeql-action@v3#init"}]}"#;
+    let expected = r#"{"id":"item-1","target":"github:github/codeql-action@v3","kind":"github_action","path":"init"}"#;
+    let mut report = result(false, false);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:github/codeql-action@v3".into();
+    row["kind"] = "github_action".into();
+    row["version"] = Value::Null;
+    row["path"] = "init".into();
+    let output = fresh_expected(input, &report, &[], expected);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for field in ["kind", "path"] {
+        let mut mismatch = report.clone();
+        mismatch["components"]["rows"][0][field] = Value::Null;
+        let output = fresh_expected(input, &mismatch, &[], expected);
+        assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    }
+}
+
+#[test]
+fn audit_sbom_generator_exports() {
+    for (input, skipped) in [
         (
             include_str!("../fixtures/sbom/audit/syft1.6.cdx.json"),
-            "item-1",
             None,
         ),
         (
             include_str!("../fixtures/sbom/audit/syft1.7.cdx.json"),
-            "item-1",
             Some("xtask"),
         ),
         (
             include_str!("../fixtures/sbom/audit/trivy.cdx.json"),
-            "item-1",
             Some("zlib"),
         ),
     ] {
         let mut report = result(false, false);
         let row = &mut report["components"]["rows"][0];
-        row["id"] = id.into();
         row["target"] = "crates:serde".into();
         row["version"] = "1.0.230".into();
-        let expected = format!(r#"{{"id":"{id}","target":"crates:serde","version":"1.0.230"}}"#);
-        let output = fresh_expected(input, &report, &["--details"], &expected);
+        let expected = r#"{"id":"item-1","target":"crates:serde","version":"1.0.230"}"#;
+        let output = fresh_expected(input, &report, &["--details"], expected);
         assert_eq!(
             output.status.code(),
             Some(i32::from(skipped.is_some())),

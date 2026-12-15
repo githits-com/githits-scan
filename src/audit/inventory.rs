@@ -1,6 +1,8 @@
 //! Extract only package identities. Never send document text or infer a registry from a name.
 mod json;
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -56,7 +58,20 @@ impl Reason {
 pub(crate) struct Observation {
     pub id: String,
     pub target: String,
-    pub version: String,
+    #[serde(flatten)]
+    pub scope: Scope,
+}
+
+/// An action carries its Git ref in the target, never as a package version.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Scope {
+    GithubAction {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    #[serde(untagged)]
+    Package { version: String },
 }
 
 impl Observation {
@@ -89,10 +104,10 @@ impl Inventory {
         }
         let position = self.entries.len() + self.skipped.len() + 1;
         match identity(entry) {
-            Ok((target, version)) => self.entries.push(Observation {
+            Ok((target, scope)) => self.entries.push(Observation {
                 id: format!("item-{position}"),
                 target,
-                version,
+                scope,
             }),
             Err(reason) => self.skipped.push(Skipped {
                 position: Some(position),
@@ -300,6 +315,7 @@ fn spdx_json(inventory: &mut Inventory, doc: &Value) -> Result<(), &'static str>
     let packages = doc["packages"]
         .as_array()
         .ok_or("expected an array of SPDX packages")?;
+    let subjects = json_subjects(doc);
     for package in packages {
         if !package.is_object() {
             return Err("expected an SPDX package object");
@@ -316,9 +332,64 @@ fn spdx_json(inventory: &mut Inventory, doc: &Value) -> Result<(), &'static str>
         if let Some(refs) = package.get("externalRefs") {
             spdx_refs(&mut entry, refs)?;
         }
-        inventory.add(&entry);
+        add_spdx(inventory, &entry, package["SPDXID"].as_str(), &subjects);
     }
     Ok(())
+}
+
+fn add_spdx(
+    inventory: &mut Inventory,
+    entry: &Entry<'_>,
+    id: Option<&str>,
+    subjects: &HashSet<&str>,
+) {
+    // The exported repository is the document subject. Other GitHub packages
+    // and described non-repository packages remain independently auditable.
+    if !entry.conflict
+        && id.is_some_and(|id| subjects.contains(id))
+        && entry
+            .purl
+            .and_then(|p| p.strip_prefix("pkg:")?.split_once('/'))
+            .is_some_and(|(kind, _)| kind.eq_ignore_ascii_case("github"))
+    {
+        return;
+    }
+    inventory.add(entry);
+}
+
+fn subject<'a>(from: &'a str, relation: &str, to: &'a str) -> Option<&'a str> {
+    match (from, relation, to) {
+        ("SPDXRef-DOCUMENT", "DESCRIBES", id) | (id, "DESCRIBED_BY", "SPDXRef-DOCUMENT") => {
+            Some(id)
+        }
+        _ => None,
+    }
+}
+
+fn tag_subject(value: &str) -> Option<&str> {
+    let mut fields = value.split_whitespace();
+    let id = subject(fields.next()?, fields.next()?, fields.next()?)?;
+    fields.next().is_none().then_some(id)
+}
+
+fn json_subjects(doc: &Value) -> HashSet<&str> {
+    let direct = doc["documentDescribes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    let links = doc["relationships"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            subject(
+                r["spdxElementId"].as_str()?,
+                r["relationshipType"].as_str()?,
+                r["relatedSpdxElement"].as_str()?,
+            )
+        });
+    direct.chain(links).collect()
 }
 
 fn spdx_refs<'a>(entry: &mut Entry<'a>, refs: &'a Value) -> Result<(), &'static str> {
@@ -355,6 +426,11 @@ fn spdx_tags<'a>(
     inventory: &mut Inventory,
     mut lines: impl Iterator<Item = &'a str>,
 ) -> Result<(), &'static str> {
+    // Relationships can follow the packages they describe. Keep borrowed
+    // fields until the document's subject IDs are known.
+    let mut packages = Vec::new();
+    let mut subjects = HashSet::new();
+    let mut id = None;
     let mut pending: Option<Entry<'_>> = None;
     while let Some(line) = lines.find(is_tag) {
         let (tag, value) = line.split_once(':').ok_or("invalid SPDX tag-value line")?;
@@ -377,7 +453,13 @@ fn spdx_tags<'a>(
                 | "Annotator"
         ) && let Some(entry) = pending.take()
         {
-            inventory.add(&entry);
+            packages.push((id.take(), entry));
+        }
+        if tag == "Relationship" {
+            subjects.extend(tag_subject(value));
+        }
+        if tag == "SPDXID" && pending.is_some() {
+            id = Some(value);
         }
         if tag == "PackageName" {
             pending = Some(Entry {
@@ -391,7 +473,10 @@ fn spdx_tags<'a>(
         }
     }
     if let Some(entry) = pending {
-        inventory.add(&entry);
+        packages.push((id.take(), entry));
+    }
+    for (id, entry) in packages {
+        add_spdx(inventory, &entry, id, &subjects);
     }
     Ok(())
 }
@@ -451,7 +536,7 @@ fn record_tag<'a>(entry: &mut Entry<'a>, tag: &str, value: &'a str) {
     }
 }
 
-fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
+fn identity(entry: &Entry<'_>) -> Result<(String, Scope), Reason> {
     if entry.conflict {
         return Err(Reason::Conflict);
     }
@@ -461,7 +546,9 @@ fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
         .strip_prefix("pkg:")
         .ok_or(Reason::Invalid)?;
     let (kind, body) = purl.split_once('/').ok_or(Reason::Invalid)?;
-    let body = body.split('#').next().ok_or(Reason::Invalid)?;
+    let (body, subpath) = body
+        .split_once('#')
+        .map_or((body, None), |(body, path)| (body, Some(path)));
     let body = if let Some((base, query)) = body.split_once('?') {
         if query.split('&').any(|q| {
             !q.starts_with("type=") && !q.starts_with("classifier=") && !q.starts_with("arch=")
@@ -487,6 +574,9 @@ fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
     if supplied.is_some_and(|v| v != version) {
         return Err(Reason::Conflict);
     }
+    if kind.eq_ignore_ascii_case("githubactions") {
+        return action(&name, &version, subpath);
+    }
     // Versions travel separately from compact targets. Preserve epochs and port revisions.
     if version.is_empty()
         || version.chars().any(|c| c.is_control() || c.is_whitespace())
@@ -494,7 +584,36 @@ fn identity(entry: &Entry<'_>) -> Result<(String, String), Reason> {
     {
         return Err(Reason::Invalid);
     }
-    Ok((target(&kind.to_ascii_lowercase(), &name)?, version))
+    Ok((
+        target(&kind.to_ascii_lowercase(), &name)?,
+        Scope::Package { version },
+    ))
+}
+
+fn action(name: &str, git_ref: &str, subpath: Option<&str>) -> Result<(String, Scope), Reason> {
+    let (owner, rest) = name.split_once('/').ok_or(Reason::Invalid)?;
+    let (repo, inline) = rest
+        .split_once('/')
+        .map_or((rest, None), |(repo, path)| (repo, Some(path)));
+    if !segment(owner) || !segment(repo) || !git_ref.split('/').all(segment) {
+        return Err(Reason::Invalid);
+    }
+    let path = match (inline, subpath) {
+        (Some(_), Some(_)) => return Err(Reason::Conflict),
+        (Some(path), None) => Some(path.to_owned()),
+        (None, Some(path)) => Some(decode(path)?.into_owned()),
+        (None, None) => None,
+    };
+    if path
+        .as_ref()
+        .is_some_and(|p| p.len() > 500 || !p.split('/').all(segment))
+    {
+        return Err(Reason::Invalid);
+    }
+    Ok((
+        format!("github:{owner}/{repo}@{git_ref}"),
+        Scope::GithubAction { path },
+    ))
 }
 
 fn decode(value: &str) -> Result<std::borrow::Cow<'_, str>, Reason> {
@@ -545,6 +664,12 @@ fn target(kind: &str, name: &str) -> Result<String, Reason> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn package(version: &str) -> Scope {
+        Scope::Package {
+            version: version.into(),
+        }
+    }
     #[test]
     fn audit_sbom_version_syntax_and_partial_scope() {
         let docs = [
@@ -553,7 +678,7 @@ mod tests {
         ];
         for (doc, version) in docs.into_iter().zip(["1!1.0", "1.2#3"]) {
             let inventory = Inventory::parse(doc.as_bytes()).expect("document");
-            assert_eq!(inventory.entries[0].version, version);
+            assert_eq!(inventory.entries[0].scope, package(version));
             assert!(matches!(inventory.skipped[0].reason, Reason::Resolution));
         }
     }
@@ -583,7 +708,7 @@ mod tests {
             };
             assert_eq!(
                 identity(&entry).expect("supported"),
-                (expected.into(), "1".into())
+                (expected.into(), package("1"))
             );
         }
     }
@@ -649,7 +774,7 @@ mod tests {
             assert_eq!(inventory.entries.len(), 2);
             assert_eq!(inventory.entries[0].target, "npm:root");
             assert_eq!(inventory.entries[1].target, "crates:child");
-            assert_eq!(inventory.entries[1].version, "2");
+            assert_eq!(inventory.entries[1].scope, package("2"));
             assert_eq!(inventory.skipped[0].name, "local");
             assert!(matches!(inventory.skipped[1].reason, Reason::Composition));
         }
@@ -665,7 +790,7 @@ mod tests {
         ] {
             let inventory = Inventory::parse(doc.as_bytes()).expect("SPDX 2.2");
             assert_eq!(inventory.entries[0].target, "npm:demo");
-            assert_eq!(inventory.entries[0].version, "1");
+            assert_eq!(inventory.entries[0].scope, package("1"));
             assert!(inventory.skipped.is_empty());
         }
     }
@@ -699,6 +824,62 @@ mod tests {
         assert!(matches!(inventory.skipped[1].reason, Reason::Conflict));
         assert!(matches!(inventory.skipped[2].reason, Reason::Conflict));
         assert!(matches!(inventory.skipped[3].reason, Reason::Resolution));
+    }
+
+    #[test]
+    fn audit_sbom_spdx_repository_subjects() {
+        let tags = "SPDXVersion: SPDX-2.2
+PackageName: project
+SPDXID: SPDXRef-root
+ExternalRef: PACKAGE-MANAGER purl pkg:github/example/project@main
+PackageName: dependency
+SPDXID: SPDXRef-lib
+ExternalRef: PACKAGE-MANAGER purl pkg:github/example/lib@1
+PackageComment: <text>example
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-lib
+</text>
+Relationship: SPDXRef-root DESCRIBED_BY SPDXRef-DOCUMENT";
+        let json = r#"{"spdxVersion":"SPDX-2.2","documentDescribes":["SPDXRef-root"],"packages":[
+          {"SPDXID":"SPDXRef-root","externalRefs":[{"referenceCategory":"PACKAGE_MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example/project@main"}]},
+          {"SPDXID":"SPDXRef-lib","externalRefs":[{"referenceCategory":"PACKAGE_MANAGER","referenceType":"purl","referenceLocator":"pkg:github/example/lib@1"}]}
+        ]}"#;
+        for doc in [tags, json] {
+            let inventory = Inventory::parse(doc.as_bytes()).expect("document");
+            assert_eq!(inventory.entries.len(), 1);
+            assert_eq!(inventory.entries[0].target, "github:example/lib");
+            assert_eq!(inventory.entries[0].id, "item-1");
+            assert!(inventory.skipped.is_empty());
+        }
+    }
+
+    #[test]
+    fn audit_sbom_action_refs_and_selectors() {
+        let parse = |purl: &str| {
+            identity(&Entry {
+                purl: Some(purl),
+                ..Entry::default()
+            })
+        };
+        let (target, scope) =
+            parse("pkg:githubactions/example/tools/build/linux@release%2Fv2").expect("action");
+        assert_eq!(target, "github:example/tools@release/v2");
+        assert_eq!(
+            scope,
+            Scope::GithubAction {
+                path: Some("build/linux".into())
+            }
+        );
+        for purl in [
+            "pkg:githubactions/example/tools@4.*.*",
+            "pkg:githubactions/example/tools",
+            "pkg:githubactions/example/tools@v1#%2e%2e/script",
+            "pkg:githubactions/example/tools/build@v1#test",
+        ] {
+            assert!(parse(purl).is_err(), "{purl}");
+        }
+        let prefix = "pkg:githubactions/example/tools@v1#";
+        assert!(parse(&format!("{prefix}{}", "a".repeat(500))).is_ok());
+        assert!(parse(&format!("{prefix}{}", "a".repeat(501))).is_err());
     }
 
     #[test]

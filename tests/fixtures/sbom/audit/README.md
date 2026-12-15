@@ -33,7 +33,8 @@ metadata are omitted. The Cargo inputs come from this repository at `39966872`.
 
 - `github.spdx.json` comes from the `sbom` document in GitHub’s
   `GET /repos/githits-com/githits-scan/dependency-graph/sbom` response.
-  Keep the GitHub Actions reference before serde to test position numbering.
+  Keep the action before serde, the root repository and the document’s
+  DESCRIBES link. Only the action and serde belong in the upload.
 - `syft1.6.cdx.json` uses Syft 1.20.0 with
   `syft scan file:sample/Cargo.lock -o cyclonedx-json`.
 - `syft1.7.cdx.json` uses Syft 1.57.2 with

@@ -32,6 +32,12 @@ JSON fields and unsupported versions fail before submission. Only short numeric 
   the locator comes from `externalRefs[].referenceLocator`. Repeated identical
   references count once per package, and conflicting ones cause a skip.
 
+Scan excludes a `pkg:github` repository when its SPDX ID is the document
+subject via `documentDescribes`, `DESCRIBES` or the inverse `DESCRIBED_BY`.
+Tag-value relationships can follow package sections, so Scan resolves
+subjects before assigning positions. Ordinary GitHub dependencies and
+described packages from other registries remain eligible.
+
 Scan skips structural manifest and lock subject records without a PURL,
 identified by the CycloneDX record kind or the SPDX package comment's JSON
 record kind. A PURL makes any CycloneDX record a candidate. Without one,
@@ -50,6 +56,9 @@ the first skipped package when available. Scan never guesses a registry from a b
 
 Supported identities include npm (including scopes), Cargo, PyPI, Maven, Go,
 Composer, RubyGems, NuGet, Hex, Pub, vcpkg and GitHub repository versions.
+An explicit `pkg:githubactions` PURL supplies the repository and ref. The
+action directory may follow the repository name or appear in the PURL
+subpath. Conflicting selectors, wildcard refs and invalid paths stay local.
 The service owns exact version interpretation and advisory matching. These
 observations do not establish lockfile ancestry, project-compatible fixes,
 archive contents or completeness of the input inventory.

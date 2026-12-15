@@ -36,6 +36,29 @@
       "licenseConcluded": "MIT OR Apache-2.0",
       "name": "serde",
       "versionInfo": "1.0.230"
+    },
+    {
+      "SPDXID": "SPDXRef-github-githits-com-githits-scan-main-7846b8",
+      "downloadLocation": "git+https://github.com/githits-com/githits-scan",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:github/githits-com/githits-scan@main",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseDeclared": "Apache-2.0",
+      "name": "com.github.githits-com/githits-scan",
+      "versionInfo": "main"
+    }
+  ],
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "relationships": [
+    {
+      "relatedSpdxElement": "SPDXRef-github-githits-com-githits-scan-main-7846b8",
+      "relationshipType": "DESCRIBES",
+      "spdxElementId": "SPDXRef-DOCUMENT"
     }
   ]
 }
