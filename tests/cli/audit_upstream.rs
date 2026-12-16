@@ -368,13 +368,24 @@ fn audit_upstream_supported_component_has_separately_scoped_unsupported_fix() {
     lines[1]["ends_on"] = "2027-07-01".into();
     lines[1]["security_evidence"] = json!([{"source":"https://example.org/demo","authority":"publisher","method":"integration","observed_at":"2026-10-14T12:00:00Z","revision":null,"ends_on":"2027-07-01"}]);
     lines[1]["gaps"] = json!([]);
-    report["components"]["summary"]["findings"] = 1.into();
+    report["components"]["summary"]["findings"] = 2.into();
     report["components"]["rows"][4]["findings"] = json!([{
         "advisory_id":"GHSA-example","aliases":[],"related_advisory_ids":[],
         "summary":"Example","severity_score":null,"severity_type":null,"scope":"package_version",
         "fixed_in_versions":[],"verified_remedies":["1.1.1"],"matched_ranges":[],"evidence":[]
     }]);
+    let mut second = report["components"]["rows"][4]["findings"][0].clone();
+    second["advisory_id"] = "GHSA-other".into();
+    report["components"]["rows"][4]["findings"]
+        .as_array_mut()
+        .expect("findings")
+        .push(second);
     let root = repo();
+    fs::write(
+        root.path().join("githits-components.yml"),
+        "schema_version: 1\ncomponents:\n  - id: jobs\n    target: pypi:demo@2.0.0\n",
+    )
+    .expect("manifest");
     let path = root.path().join("archive");
     let mock = raw_server(report.to_string().as_bytes());
     let live = run(
@@ -396,6 +407,22 @@ fn audit_upstream_supported_component_has_separately_scoped_unsupported_fix() {
         "{text}"
     );
     assert!(!text.contains("client (npm:runtime@1.0.0) —"), "{text}");
+    let note = "Fix 1.1.1 — security fixes ended 2026-09-01";
+    for rendered in [&text, &prose(&stdout(&live))] {
+        assert_eq!(rendered.matches(note).count(), 1, "{rendered}");
+        assert!(rendered.contains("GHSA-example") && rendered.contains("GHSA-other"));
+    }
+    let doc: Value = serde_json::from_slice(&offline(&path, &["--sarif"]).stdout).expect("SARIF");
+    let alerts = doc["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(alerts.len(), 2);
+    for alert in alerts {
+        assert!(
+            alert["message"]["text"]
+                .as_str()
+                .expect("message")
+                .contains(note)
+        );
+    }
     let mut archive = stored;
     archive["producer_report"]["lifecycle"]["upstream_support"]
         .as_array_mut()

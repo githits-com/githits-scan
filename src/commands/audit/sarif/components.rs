@@ -79,7 +79,7 @@ fn component_result(
     for &(i, finding) in group {
         let (label, gaps) = &contexts[i];
         let mut text = Vec::new();
-        render::write_finding(finding, true, &mut text)?;
+        render::write_finding(finding, &finding.support, true, &mut text)?;
         for key in [None, Some(id)] {
             text.extend(gaps.get(&key).into_iter().flatten());
         }
