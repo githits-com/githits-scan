@@ -296,7 +296,7 @@ pub(super) fn inventory(
         }
         buffer.clear();
         render::components::write_usage(row, true, true, &mut buffer)?;
-        let actionable = !row.findings.is_empty()
+        let actionable = row.findings.iter().any(|finding| !finding.ignored)
             || row
                 .incomplete_checks
                 .iter()

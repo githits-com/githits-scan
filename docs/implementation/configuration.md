@@ -73,9 +73,10 @@ upload, as with the existing SPDX allow list and PURL rules.
 nonblank `reason`. IDs cannot contain whitespace or repeat. Unknown keys are
 errors; expiry is not supported. Aliases do not match. An ignore applies across
 all packages carrying that advisory ID. Findings remain in JSON/text as ignored,
-with the configured reason; raw vulnerability totals remain intact. Only those
-findings stop contributing to exit 1: maintenance findings, input disagreements,
-coverage gaps and inconsistent reports still fail. No configuration changes
+with the configured reason and raw vulnerability totals intact. Ignored findings
+and [publisher diagnostics uniquely linked to them](audit.md#observed-component-manifests)
+do not trigger exit 1. Maintenance findings, input disagreements, independent
+actionable gaps and inconsistent reports still fail. No configuration changes
 which checks the service performs. See [audit policy](audit.md#local-advisory-policy).
 
 Both policy blocks and comments survive `detect --save`. Informational

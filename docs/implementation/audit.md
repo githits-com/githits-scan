@@ -300,7 +300,9 @@ and no actionable evidence gaps remain, exit is 0 and the headline is
 `No unignored audit findings in available evidence`. The human summary retains
 the total and ignored count. Ignored advisories with actionable incomplete evidence still
 produce `Audit results` and exit 1; other findings produce `Audit findings` and
-exit 1. Ignores never suppress coverage or accounting errors.
+exit 1. [Publisher fix limitations and release disagreements](#observed-component-manifests)
+uniquely linked to an ignored component finding remain informational.
+Independent coverage failures and accounting errors still trigger exit 1.
 
 There is no category-specific `--fail-on` or configuration equivalent. Audit is
 an attention gate across vulnerabilities, maintenance, input disagreements and
@@ -1206,7 +1208,7 @@ coverage remain separate product work; there is no universal production group.
 New output formats and CI integrations must consume the same curated result,
 escape untrusted text, preserve gaps and exit semantics, and avoid invented file
 line numbers. An HTML report should work without a server or remote assets.
-The attention gate covers all unignored findings and gaps. Advisory ignores
+The attention gate covers unignored findings and actionable gaps. Advisory ignores
 have exact-ID, repository-wide scope with mandatory reasons and no expiry;
 aliases and package/path constraints are not selectors. Any future category or
 severity policy must define missing severity, malicious evidence and incomplete

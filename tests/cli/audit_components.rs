@@ -898,3 +898,31 @@ fn publisher_ignore_does_not_clear_an_independent_failure_on_the_same_usage() {
     assert_eq!(gaps[1]["actionable"], true);
     assert_eq!(result["actionable_incomplete"], true);
 }
+
+#[test]
+fn publisher_inventory_replay_uses_the_stored_ignore_for_sarif_severity() {
+    let mut analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_not_published",
+        "CVE-evidence",
+    );
+    analysis["selected_manifests"] = json!([]);
+    analysis["skipped_components"] = json!([]);
+    for (code, level) in [(0, "note"), (1, "warning")] {
+        let sarif = json_output(&replay_publisher(&analysis, &["--sarif"]), code);
+        let notes = &sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"];
+        let usage = notes
+            .as_array()
+            .expect("notifications")
+            .iter()
+            .find(|note| {
+                note["message"]["text"]
+                    .as_str()
+                    .expect("notification text")
+                    .contains("No published release contains the proposed fix.")
+            })
+            .expect("publisher diagnostic");
+        assert_eq!(usage["level"], level);
+        analysis["audit_policy"]["ignore"] = json!([]);
+    }
+}
