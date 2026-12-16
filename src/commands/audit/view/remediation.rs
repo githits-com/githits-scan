@@ -246,7 +246,6 @@ pub(in crate::commands::audit) struct Change {
     /// Original consumed change, including archive-only data.
     pub data: wire::Change,
     pub support: Vec<String>,
-    pub support_caveat: bool,
     /// Compact checked effects; None preserves optional evidence absence.
     pub reasons: Option<Vec<Reason>>,
 }
@@ -283,7 +282,6 @@ impl Record {
                 .map(|change| Change {
                     data: change.clone(),
                     support: Vec::new(),
-                    support_caveat: false,
                     reasons: change.reasons.as_ref().map(|reasons| {
                         reasons
                             .iter()

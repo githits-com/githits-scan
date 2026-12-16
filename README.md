@@ -264,10 +264,10 @@ Standalone SBOM audits have no repository paths. Their findings appear only
 in run notices. Do not upload them as a replacement for a repository scan.
 SARIF can contain private package names, file paths and ignore reasons.
 
-Audit requests report v6 in one job. Scan shows when upstream security fixes
-end for selected releases and update targets. An advisory fix can still leave
+Audit requests report v6 in one job. Scan flags selected releases and update
+targets that no longer receive upstream security fixes. An advisory fix can still leave
 you on an unsupported release line. Check the support notice even if no
-vulnerabilities were reported. A missing schedule does not establish support.
+vulnerabilities were reported. Silence does not establish support. Use `--json` for all reported schedules.
 
 End of life alone leaves the exit code unchanged. A verified registry warning
 such as a yanked release still causes exit 1. Version 6 can find these warnings

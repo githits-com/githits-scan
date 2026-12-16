@@ -123,15 +123,14 @@ fn audit_upstream_target_and_selected_support_survive_saved_analysis() {
         let text = prose(&text);
         for expected in [
             "1.1.1",
-            "target is unsupported",
+            "unsupported since 2026-09-01",
             "2.0.0",
-            "security fixes until 2027-09-01",
             "deprecated",
             "Upstream security support",
         ] {
             assert!(text.contains(expected), "{expected}: {text}");
         }
-        assert!(!text.contains("end_of_life"));
+        assert!(!text.contains("end_of_life") && !text.contains("security fixes until"));
     }
     let stored: Value = serde_json::from_slice(&fs::read(&path).expect("save")).expect("JSON");
     assert_eq!(stored["schema_version"], 2);
@@ -144,11 +143,11 @@ fn audit_upstream_target_and_selected_support_survive_saved_analysis() {
         sarif["runs"][0]["results"][0]["message"]["text"]
             .as_str()
             .expect("alert")
-            .contains("target is unsupported")
+            .contains("unsupported since 2026-09-01")
     );
     let explanation = replay(&report, &["--explain", "npm:demo@1.0.0"], 1);
     assert!(
-        prose(&explanation).contains("target is unsupported"),
+        prose(&explanation).contains("unsupported since 2026-09-01"),
         "{explanation}"
     );
 }
@@ -165,12 +164,17 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
         "2026-09-01",
         "out of date",
         "disagree",
-        "reports an end date of 2027-09-01",
         "no security end date",
     ] {
         assert!(text.contains(expected), "{expected}: {text}");
     }
+    let details = prose(&replay(&report, &["--details"], 0));
+    assert!(
+        details.contains("reports an end date of 2027-09-01"),
+        "{details}"
+    );
     for absent in [
+        "observed 2026",
         "npm:runtime",
         "security_date_unknown",
         "line_absent",
@@ -252,7 +256,6 @@ fn audit_upstream_undated_claims_keep_source_and_do_not_invent_dates() {
             "security fixes have ended",
         ),
         ("end_of_life", "end_of_life", true, "schedule out of date"),
-        ("supported", "supported", false, "receives security fixes"),
         (
             "unknown",
             "supported",
@@ -267,8 +270,15 @@ fn audit_upstream_undated_claims_keep_source_and_do_not_invent_dates() {
         line["status_evidence"] = json!([{"status":claim,"source":"https://example.org/releases","authority":"publisher","method":"manual","observed_at":"2026-09-15T00:00:00Z","revision":null}]);
         let text = prose(&replay(&report, &[], 0));
         assert!(
-            text.contains(expected) && text.contains("https://example.org/releases"),
+            text.contains(expected)
+                && !text.contains("https://example.org/releases")
+                && !text.contains("no security end date"),
             "{text}"
+        );
+        let details = prose(&replay(&report, &["--details"], 0));
+        assert!(
+            details.contains("https://example.org/releases") && details.contains("observed 2026"),
+            "{details}"
         );
         assert!(
             !text.contains("ended 2026")
@@ -292,6 +302,7 @@ fn audit_upstream_matches_only_exact_subject_target_and_advice_paths() {
     wrong["targets"] = json!(["1.1.1"]);
     wrong["selected"] = json!([]);
     lines.as_array_mut().expect("lines").push(wrong);
+    report["findings"]["vulnerabilities"][0]["verified_remedies"] = json!(["1.1.1", "1.2.0"]);
     let old = &mut report["findings"]["outdated"][0];
     old["paths"] = json!(["package-lock.json", "web/package-lock.json"]);
     old["routine_update"] = json!({"status":"recommended","paths":["package-lock.json"],"target_version":"1.2.0","age_status":"eligible","published_at":"2026-10-01T00:00:00Z"});
@@ -309,11 +320,12 @@ fn audit_upstream_matches_only_exact_subject_target_and_advice_paths() {
         "{text}"
     );
     assert!(
-        text.contains("Fix npm:demo@1.1.1 — security fixes ended"),
+        text.contains("unsupported since 2026-09-01") && !text.contains("Fix npm:demo@1.1.1"),
         "{text}"
     );
     assert!(
-        !text.contains("Fix npm:demo@1.1.0")
+        text.contains("Fix npm:demo@1.2.0 — security fixes ended")
+            && !text.contains("Fix npm:demo@1.1.0")
             && !text.contains("Installed 1.0.0")
             && !text.contains("npm:demo@1.0.0 — no longer"),
         "{text}"
@@ -345,7 +357,7 @@ fn audit_upstream_target_only_lines_include_resolved_additions() {
         text.contains("adds npm:child@1.0.0 — security fixes ended"),
         "{text}"
     );
-    assert!(text.contains("target is unsupported"), "{text}");
+    assert!(text.contains("unsupported since 2026-09-01"), "{text}");
 }
 
 #[test]
@@ -399,7 +411,7 @@ fn audit_upstream_supported_component_has_separately_scoped_unsupported_fix() {
     assert_eq!(stored["producer_report"]["lifecycle"], report["lifecycle"]);
     let text = prose(&stdout(&offline(&path, &["--details"])));
     assert!(
-        text.contains("jobs (pypi:demo@2.0.0) — security fixes until 2027-07-01"),
+        text.contains("jobs (pypi:demo@2.0.0)") && !text.contains("security fixes until"),
         "{text}"
     );
     assert!(
@@ -445,7 +457,7 @@ fn audit_upstream_unmapped_and_missing_target_never_imply_support() {
         text.contains("no security support assessment for the target"),
         "{text}"
     );
-    assert!(!text.contains("target is unsupported") && !text.contains("Fix npm:demo@1.1.1"));
+    assert!(!text.contains("unsupported") && !text.contains("Fix npm:demo@1.1.1"));
     report["lifecycle"]["upstream_support"] = json!([]);
     let text = prose(&replay(&report, &[], 1));
     assert!(
@@ -488,21 +500,33 @@ fn audit_upstream_supported_target_is_not_a_caveat() {
         serde_json::from_str(&replay(&report, &["--presentation-json"], 1)).expect("presentation");
     let action = &doc["remediation"]["recommendations"][0];
     assert!(
-        action["compact_summary"]
+        !action["compact_summary"]
             .as_str()
             .expect("summary")
-            .contains("security fixes until")
+            .contains("support")
     );
     assert_eq!(action["details_recommended"], false);
+    assert_eq!(doc["audit"]["lifecycle"], report["lifecycle"]);
+    for flags in [
+        &[][..],
+        &["--details"],
+        &["--sarif"],
+        &["--explain", "npm:demo@1.0.0"],
+    ] {
+        let text = replay(&report, flags, 1);
+        assert!(
+            !text.contains("security fixes until")
+                && !text.contains("no security support assessment")
+                && !text.contains("Upstream security support"),
+            "{text}"
+        );
+    }
 }
 #[test]
 fn audit_upstream_undated_target_preserves_conflict_and_eol() {
     let mut report = upstream_report(package_case(), None);
     for (status, expected) in [
-        (
-            "end_of_life",
-            "target is unsupported — security fixes have ended",
-        ),
+        ("end_of_life", "target is unsupported"),
         (
             "conflicting",
             "target — sources disagree about security support",
@@ -524,7 +548,12 @@ fn audit_upstream_undated_target_preserves_conflict_and_eol() {
         }
         let text = prose(&replay(&report, &[], 1));
         assert!(text.contains(expected), "{text}");
+        assert!(
+            !text.contains("https://example.org/other") && !text.contains("observed 2026"),
+            "{text}"
+        );
         if status == "conflicting" {
+            let text = prose(&replay(&report, &["--details"], 1));
             assert!(
                 text.contains("reports ongoing security fixes")
                     && text.contains("reports that security fixes ended"),
@@ -543,7 +572,7 @@ fn audit_upstream_additions_do_not_hide_results() {
     lifecycle["upstream_support"][0]["gaps"] =
         json!([{"source":"https://example.org/demo","reason":"line_absent","extra":1}]);
     let text = prose(&replay(&report, &[], 1));
-    assert!(text.contains("target is unsupported"), "{text}");
+    assert!(text.contains("target is unsupported — security fixes ended 2026-09-01 (the schedule does not list this release line)"), "{text}");
 }
 #[test]
 fn audit_upstream_mixed_fresh_and_stale_end_dates() {
@@ -565,10 +594,34 @@ fn audit_upstream_known_schedule_gaps_explain_target_warnings() {
         json!([{"source":"https://example.org/demo","reason":"line_absent"}]);
     let doc: Value = serde_json::from_str(&replay(&report, &["--sarif"], 1)).expect("SARIF");
     let notes = doc["runs"][0]["invocations"][0]["toolExecutionNotifications"].to_string();
-    assert!(notes.contains("Latest 2.0.0 — security fixes until 2027-09-01 (the schedule does not list this release line)"),"{notes}");
+    assert!(
+        notes.contains("Latest 2.0.0 — the schedule does not list this release line"),
+        "{notes}"
+    );
 }
 #[test]
 fn audit_upstream_outdated_preview_has_its_own_heading() {
     let text = prose(&replay(&upstream_report(package_case(), None), &[], 1));
     assert!(text.contains("Latest releases npm:demo@1.0.0"), "{text}");
+}
+
+#[test]
+fn audit_upstream_undated_support_is_silent_and_still_recorded() {
+    let mut report = upstream_report(failed_schedule_case(), None);
+    let line = &mut report["lifecycle"]["upstream_support"][0];
+    line["status"] = "supported".into();
+    line["gaps"][0]["reason"] = "security_date_unknown".into();
+    line["status_evidence"] = json!([{"status":"supported","source":"https://example.org/releases","authority":"publisher","method":"manual","observed_at":"2026-09-15T00:00:00Z","revision":null}]);
+    for flags in [&[][..], &["--details"], &["--sarif"]] {
+        let text = replay(&report, flags, 0);
+        assert!(
+            !text.contains("security fixes")
+                && !text.contains("security end date")
+                && !text.contains("Upstream security support")
+                && !text.contains("example.org/releases"),
+            "{text}"
+        );
+    }
+    let doc: Value = serde_json::from_str(&replay(&report, &["--json"], 0)).expect("facts");
+    assert_eq!(doc["lifecycle"], report["lifecycle"]);
 }

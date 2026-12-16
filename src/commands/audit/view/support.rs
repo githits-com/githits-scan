@@ -66,41 +66,42 @@ impl<'a> Index<'a> {
     fn finding(&self, c: &Coordinate, paths: &[String], fixes: &[String]) -> Vec<String> {
         let selected = self.selected(c, paths);
         let mut notes = Vec::new();
-        if let Some(line) = selected {
+        if let Some(line) = selected.filter(|l| material(l)) {
             notes.push(format!(
                 "{} — {}",
                 safe(&c.to_string()),
                 selected_status(line)
             ));
         }
-        for (fix, line) in fixes.iter().filter_map(|fix| {
-            self.target(&c.registry, &c.name, fix)
-                .map(|line| (fix, line))
-        }) {
-            notes.push(format!(
-                "Fix {}:{}@{} — {}",
-                safe(&c.registry),
-                safe(&c.name),
-                safe(fix),
-                status(line)
-            ));
-        }
+        notes.extend(
+            fixes
+                .iter()
+                .filter_map(|fix| self.fix(&c.registry, &c.name, fix)),
+        );
         notes
     }
 
-    fn change(&self, change: &crate::api::audit::remediation::Change) -> (Vec<String>, bool) {
-        let mut caveat = false;
+    fn fix(&self, registry: &str, name: &str, version: &str) -> Option<String> {
+        let line = self
+            .target(registry, name, version)
+            .filter(|l| material(l))?;
+        Some(format!(
+            "Fix {}:{}@{} — {}",
+            safe(registry),
+            safe(name),
+            safe(version),
+            status(line)
+        ))
+    }
+
+    fn change(&self, change: &crate::api::audit::remediation::Change) -> Vec<String> {
         let mut notes = Vec::new();
         if let Some(line) = self.target(&change.registry, &change.name, &change.target_version) {
-            caveat = material(line);
-            notes.push(target_status(line));
-        }
-        if notes.is_empty()
-            && self
-                .packages
-                .contains_key(&(change.registry.as_str(), change.name.as_str()))
+            notes.extend(target_status(line));
+        } else if self
+            .packages
+            .contains_key(&(change.registry.as_str(), change.name.as_str()))
         {
-            caveat = true;
             notes.push("no security support assessment for the target".to_owned());
         }
         let mut added = BTreeSet::new();
@@ -112,14 +113,14 @@ impl<'a> Index<'a> {
             .map(|x| &x.coordinate)
             .filter_map(|c| {
                 self.target(&c.registry, &c.name, &c.version)
+                    .filter(|l| material(l))
                     .map(|line| (c, line))
             })
         {
-            caveat |= material(line);
             added.insert(format!("adds {} — {}", safe(&c.to_string()), status(line)));
         }
         notes.extend(added);
-        (notes, caveat)
+        notes
     }
 }
 
@@ -141,7 +142,7 @@ pub(super) fn attach(view: &mut View, data: &Data) {
     }
     for (out, f) in view.outdated.iter_mut().zip(&data.findings.outdated) {
         let c = &f.coordinate;
-        if let Some(selected) = index.selected(c, &f.paths) {
+        if let Some(selected) = index.selected(c, &f.paths).filter(|l| material(l)) {
             out.support.push(format!(
                 "Installed {} — {}",
                 safe(&c.version),
@@ -193,9 +194,7 @@ pub(super) fn attach(view: &mut View, data: &Data) {
             .flat_map(|f| &f.support)
             .cloned()
             .collect();
-        for change in &mut r.changes {
-            (change.support, change.support_caveat) = index.change(&change.data);
-        }
+        attach_changes(r, &index);
     }
 }
 
@@ -212,8 +211,6 @@ pub(in crate::commands::audit) fn status(line: &SupportLine) -> String {
         ("end_of_life", Some(date)) => format!("security fixes ended {date}"),
         ("end_of_life", None) => "security fixes have ended".into(),
         ("supported", _) if line.stale => "current security support is unconfirmed".into(),
-        ("supported", Some(date)) => format!("security fixes until {date}"),
-        ("supported", None) => "receives security fixes".into(),
         ("conflicting", _) => "sources disagree about security support".into(),
         ("unknown", _)
             if line.stale
@@ -228,10 +225,17 @@ pub(in crate::commands::audit) fn status(line: &SupportLine) -> String {
         ("unknown", _) if line.gaps.is_empty() => {
             "the service did not explain why security support could not be determined".into()
         }
-        ("unknown", _) => String::new(),
+        ("supported" | "unknown", _) => String::new(),
         _ => "the service returned an unfamiliar security support assessment".into(),
     };
-    let reasons: BTreeSet<_> = line.gaps.iter().map(|g| missing(&g.reason)).collect();
+    let reasons: BTreeSet<_> = line
+        .gaps
+        .iter()
+        .filter(|g| {
+            g.reason != "security_date_unknown" || text.is_empty() && line.status == "unknown"
+        })
+        .map(|g| missing(&g.reason))
+        .collect();
     for reason in reasons {
         if text.is_empty() {
             text.push_str(reason);
@@ -242,44 +246,7 @@ pub(in crate::commands::audit) fn status(line: &SupportLine) -> String {
     if line.stale {
         text.push_str(" (schedule out of date)");
     }
-    if line.status == "conflicting" {
-        conflict(&mut text, line);
-    } else if line.ends_on.is_none() {
-        for evidence in line.status_evidence.iter().flatten() {
-            let _ = write!(
-                text,
-                " — {} observed {}",
-                safe(&evidence.claim.source),
-                safe(&evidence.claim.observed_at)
-            );
-        }
-    }
     text
-}
-
-fn conflict(text: &mut String, line: &SupportLine) {
-    for evidence in &line.security_evidence {
-        let _ = write!(
-            text,
-            " — {} reports an end date of {} (observed {})",
-            safe(&evidence.claim.source),
-            safe(&evidence.ends_on),
-            safe(&evidence.claim.observed_at)
-        );
-    }
-    for evidence in line.status_evidence.iter().flatten() {
-        let claim = match evidence.status.as_str() {
-            "supported" => "reports ongoing security fixes",
-            "end_of_life" => "reports that security fixes ended",
-            _ => "reports an unfamiliar support status",
-        };
-        let _ = write!(
-            text,
-            " — {} {claim} (observed {})",
-            safe(&evidence.claim.source),
-            safe(&evidence.claim.observed_at)
-        );
-    }
 }
 
 fn missing(reason: &str) -> &'static str {
@@ -292,18 +259,29 @@ fn missing(reason: &str) -> &'static str {
     }
 }
 
-fn target_status(line: &SupportLine) -> String {
+fn target_status(line: &SupportLine) -> Option<String> {
+    if !material(line) {
+        return None;
+    }
+    if line.status == "end_of_life" && !line.stale && !has_schedule_gap(line) {
+        return Some(line.ends_on.as_deref().map_or_else(
+            || "target is unsupported".into(),
+            |date| format!("unsupported since {}", safe(date)),
+        ));
+    }
     let label = if line.status == "end_of_life" {
         "target is unsupported"
     } else {
         "target"
     };
-    format!("{label} — {}", status(line))
+    Some(format!("{label} — {}", status(line)))
 }
 
 fn attach_usage(row: &mut super::components::Row, index: &Index<'_>) {
     let selected = index.usages.get(row.observation.id.as_str());
-    row.support = selected.map(|line| selected_status(line));
+    row.support = selected
+        .filter(|line| material(line))
+        .map(|line| selected_status(line));
     let package = crate::audit::supplier_package(&row.observation);
     let subject = selected.map(|line| &line.subject).or_else(|| {
         let key = package.split_once(':')?;
@@ -316,19 +294,41 @@ fn attach_usage(row: &mut super::components::Row, index: &Index<'_>) {
         finding
             .support
             .extend(finding.facts.verified_remedies.iter().filter_map(|fix| {
-                let target = index.targets.get(&(subject, fix.as_str()))?;
+                let target = index
+                    .targets
+                    .get(&(subject, fix.as_str()))
+                    .filter(|l| material(l))?;
                 Some(format!("Fix {} — {}", safe(fix), status(target)))
             }));
     }
 }
 
-fn material(line: &SupportLine) -> bool {
-    line.status != "supported" || line.stale || !line.gaps.is_empty()
+// An undated decision is still a decision. A missing date alone warrants
+// no warning when the service confirms current support.
+pub(in crate::commands::audit) fn material(line: &SupportLine) -> bool {
+    line.status != "supported" || line.stale || has_schedule_gap(line)
+}
+
+fn has_schedule_gap(line: &SupportLine) -> bool {
+    line.gaps
+        .iter()
+        .any(|g| g.reason != "security_date_unknown")
 }
 
 fn update_note(out: &mut super::Finding, line: &SupportLine, note: String) {
     if material(line) {
         out.update_warnings.push(note.clone());
+        out.support.push(note);
     }
-    out.support.push(note);
+}
+
+fn attach_changes(r: &mut super::remediation::Record, index: &Index<'_>) {
+    for change in &mut r.changes {
+        let target = &change.data;
+        change.support = index.change(target);
+        // The change already carries this exact fix's support warning inline.
+        if let Some(note) = index.fix(&target.registry, &target.name, &target.target_version) {
+            r.support.remove(&note);
+        }
+    }
 }
