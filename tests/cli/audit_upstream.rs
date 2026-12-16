@@ -18,6 +18,19 @@ fn component_case() -> (Value, Value) {
     (report, case["upstream_support"].take())
 }
 
+fn upstream_report((mut report, lines): (Value, Value), gap: Option<&str>) -> Value {
+    report["schema_version"] = 6.into();
+    report["lifecycle"]["upstream_support"] = lines;
+    if let Some(reason) = gap {
+        report["lifecycle"]["upstream_support_gap"] = json!({
+            "source": "https://endoflife.date/api/v1/products/full",
+            "reason": reason
+        });
+    }
+    acknowledge_default_release_age(&mut report);
+    report
+}
+
 #[test]
 fn audit_upstream_legacy_replay_keeps_native_evidence_and_exit_policy() {
     let root = repo();
@@ -43,10 +56,12 @@ fn audit_upstream_legacy_replay_keeps_native_evidence_and_exit_policy() {
 
 #[test]
 fn audit_upstream_unrequested_version_writes_no_analysis() {
-    for (mut report, lines) in [package_case(), component_case()] {
-        report["schema_version"] = 6.into();
-        report["lifecycle"]["upstream_support"] = lines;
-        acknowledge_default_release_age(&mut report);
+    for report in [
+        upstream_report(package_case(), None),
+        upstream_report(package_case(), Some("lookup_failed")),
+        upstream_report(component_case(), Some("schedule_unavailable")),
+        upstream_report((combined(clean()), json!([])), Some("lookup_failed")),
+    ] {
         let root = repo();
         let path = root.path().join("analysis.json");
         let mock = raw_server(report.to_string().as_bytes());

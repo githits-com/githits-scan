@@ -68,3 +68,10 @@ line. A separate line lacks a security date. The repository tag has conflicting
 claims, while the similarly named npm package has no evidence. All mappings,
 dates and claims are invented to test attribution, independent of real product
 coverage. Neither fixture represents a captured job.
+
+The `upstream_report` builder in `tests/cli/audit_upstream.rs` adds an optional
+report-wide catalogue gap alongside the support lines. A failed read can leave
+other support evidence intact or be the only information in an otherwise clean
+audit. An unavailable initial schedule can coexist with dated evidence from
+other sources. Successful reads omit the gap. These cases exercise rejection of
+an unrequested report version while Scan still requests v5.
