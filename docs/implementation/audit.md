@@ -122,7 +122,9 @@ incomplete checks. Package versions and repository commits have different
 scopes. Unconfirmed action and workflow applicability remains visible.
 The component renderer explains generic GitHub and OSV coverage messages in
 plain language in text and SARIF. It keeps more specific service explanations
-intact. JSON and saved analyses preserve the original messages.
+intact. JSON and saved analyses preserve the original messages and
+[grouped advisory counts and samples](json-output.md#component-audits).
+Samples never establish an ignore match or change whether a gap needs attention.
 Publisher fix nominations stay separate from versions checked against a
 specific advisory. Only the exact primary advisory ID selects an ignore.
 The service may report that a fix was never published, that it could not

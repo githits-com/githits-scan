@@ -129,6 +129,8 @@ pub(crate) struct Finding {
 pub(crate) struct Gap {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_count: Option<u64>,
     #[serde(
         default,
         deserialize_with = "optional",
@@ -141,6 +143,8 @@ pub(crate) struct Gap {
     pub reason: String,
     #[serde(deserialize_with = "nullable")]
     pub retry_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_advisory_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -289,6 +293,26 @@ mod tests {
         invalid["rows"][0]["incomplete_checks"][0]["message"] = 1.into();
         assert!(serde_json::from_value::<Components>(invalid).is_err());
     }
+
+    #[test]
+    fn component_gap_metadata_is_independently_optional_and_typed() {
+        let base = json!({
+            "check":"repository_ancestry","reason":"ancestry_pack_limit",
+            "message":"Some checks were incomplete.","next_step":"","retry_at":null
+        });
+        for (field, valid, invalid) in [
+            ("advisory_count", json!(7), json!(-1)),
+            ("sample_advisory_ids", json!(["GHSA-example"]), json!([1])),
+        ] {
+            let mut input = base.clone();
+            input[field] = valid;
+            let gap: Gap = serde_json::from_value(input.clone()).expect("gap");
+            assert_eq!(serde_json::to_value(gap).expect("gap"), input);
+            input[field] = invalid;
+            assert!(serde_json::from_value::<Gap>(input).is_err());
+        }
+    }
+
     #[test]
     fn audit_sbom_upload_limit_is_inclusive() {
         let mut item = Entry {
