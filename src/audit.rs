@@ -1,5 +1,7 @@
 //! Pure interpretation of native audit evidence, never an advisory or upgrade solver.
+use crate::api::audit::components::{Gap, Row};
 use crate::api::audit::wire::MetadataCoverage;
+use crate::coverage::Attention;
 use std::collections::BTreeSet;
 
 mod assessment;
@@ -27,6 +29,49 @@ pub(crate) fn ignored<'a>(
     id: &str,
 ) -> Option<&'a crate::config::AdvisoryIgnore> {
     policy.ignore.iter().find(|ignore| ignore.id == id)
+}
+
+/// Publisher diagnostics inherit an ignore only through one finding in this usage.
+pub(crate) fn component_attention(
+    row: &Row,
+    gap: &Gap,
+    policy: &crate::config::Audit,
+) -> Attention {
+    match (gap.check.as_str(), gap.reason.as_str()) {
+        ("repository_advisories", "github_advisories_unavailable")
+        | ("publisher_cve", "publisher_version_ranges_unavailable")
+        | ("artifact_applicability", "artifact_scope_unproved") => Attention::Informational,
+        (
+            "publisher_fix",
+            "publisher_product_fix_boundary_unproved"
+            | "publisher_product_fix_not_published"
+            | "publisher_product_fix_unproved",
+        )
+        | ("publisher_release", "publisher_release_disagreement")
+            if linked_to_ignored_finding(row, gap, policy) =>
+        {
+            Attention::Informational
+        }
+        _ => Attention::Actionable,
+    }
+}
+
+fn linked_to_ignored_finding(row: &Row, gap: &Gap, policy: &crate::config::Audit) -> bool {
+    let Some(id) = gap
+        .advisory_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+    else {
+        return false;
+    };
+    // Count findings, since several evidence records can identify the same finding.
+    let mut matches = row.findings.iter().filter(|finding| {
+        finding.advisory_id == id || finding.evidence.iter().any(|e| e.advisory_id == id)
+    });
+    let Some(finding) = matches.next() else {
+        return false;
+    };
+    matches.next().is_none() && ignored(policy, &finding.advisory_id).is_some()
 }
 
 pub(crate) struct Assessment {

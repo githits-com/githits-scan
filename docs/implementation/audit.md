@@ -124,8 +124,16 @@ The component renderer explains generic GitHub and OSV coverage messages in
 plain language in text and SARIF. It keeps more specific service explanations
 intact. JSON and saved analyses preserve the original messages.
 Publisher fix nominations stay separate from versions checked against a
-specific advisory. The same exact-ID ignore policy applies. A finding or
-actionable gap can exit 1. Known service coverage limits such as uncollected
+specific advisory. Only the exact primary advisory ID selects an ignore.
+The service may report that a fix was never published, that it could not
+verify the fix or its version boundary, or that sources disagree about a
+publisher release. These diagnostics remain visible but informational when
+the diagnostic identifies exactly one finding in that usage and the policy
+ignores it. The link can use the primary ID or a retained evidence ID.
+Aliases and related IDs alone do not establish a link. Missing or ambiguous
+links, unfamiliar publisher checks and independent coverage failures still
+need attention. An unignored finding or actionable gap can exit 1.
+Known service coverage limits such as uncollected
 GitHub advisory evidence remain visible when they are the only gap and
 exit 0. Findings, gaps and usage counts remain separate from package totals.
 

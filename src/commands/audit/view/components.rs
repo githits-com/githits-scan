@@ -3,9 +3,9 @@
 use serde::Serialize;
 
 use crate::api::audit::components as wire;
-use crate::audit::ignored;
+use crate::audit::{component_attention, ignored};
 use crate::config::{AdvisoryIgnore, Audit};
-use crate::coverage::{Attention, component_attention};
+use crate::coverage::Attention;
 
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Components {
@@ -71,7 +71,7 @@ impl Row {
                 .incomplete_checks
                 .iter()
                 .map(|facts| Gap {
-                    actionable: component_attention(&facts.check, &facts.reason),
+                    actionable: component_attention(row, facts, policy),
                     facts: facts.clone(),
                 })
                 .collect(),
