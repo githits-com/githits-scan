@@ -23,6 +23,12 @@ versions, including proved repository tags. An npm name never identifies a
 Node.js installation. Match targets only within the supplying subject and
 only at an exact reported target version. Advice owns its own file scope.
 A reported fix without target evidence carries no support guarantee.
+A component package fix can have its own assessment even if the installed
+version has none. Use the same supplier identity as bundled attribution.
+Reject ambiguous assignments of one target to multiple lines of one subject.
+Keep the service's single conflicting assessment visible. SARIF records
+outdated target warnings as run notices. A fresh supported target alone does
+not warrant a prompt to inspect details.
 
 Show selected end-of-life lines independently of advisory counts, once per
 subject and line. Keep stale observations qualified and conflicts unresolved.

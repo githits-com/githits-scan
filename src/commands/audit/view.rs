@@ -134,6 +134,8 @@ pub(super) struct Finding {
     pub package_name: String,
     #[serde(skip)]
     pub support: Vec<String>,
+    #[serde(skip)]
+    pub update_warnings: Vec<String>,
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

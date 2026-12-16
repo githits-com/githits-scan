@@ -158,6 +158,7 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     let report = upstream_report(component_case(), None);
     let text = prose(&replay(&report, &[], 0));
     assert_eq!(text.matches("pypi:demo 1 —").count(), 1, "{text}");
+    assert!(text.contains("out-of-date schedule"), "{text}");
     for expected in [
         "1.0.0",
         "1.1.1",
@@ -297,6 +298,14 @@ fn audit_upstream_matches_only_exact_subject_target_and_advice_paths() {
     old["paths"] = json!(["package-lock.json", "web/package-lock.json"]);
     old["routine_update"] = json!({"status":"recommended","paths":["package-lock.json"],"target_version":"1.2.0","age_status":"eligible","published_at":"2026-10-01T00:00:00Z"});
     let text = prose(&replay(&report, &[], 1));
+    let sarif: Value = serde_json::from_str(&replay(&report, &["--sarif"], 1)).expect("SARIF");
+    assert!(
+        sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+            .to_string()
+            .contains(
+                "npm:demo@1.0.0 — Routine update 1.2.0 in package-lock.json — security fixes ended"
+            )
+    );
     assert!(
         text.contains("Routine update 1.2.0 in package-lock.json — security fixes ended"),
         "{text}"
@@ -389,6 +398,17 @@ fn audit_upstream_supported_component_has_separately_scoped_unsupported_fix() {
         "{text}"
     );
     assert!(!text.contains("client (npm:runtime@1.0.0) —"), "{text}");
+    let mut archive = stored;
+    archive["producer_report"]["lifecycle"]["upstream_support"]
+        .as_array_mut()
+        .expect("lines")
+        .remove(1);
+    archive["producer_report"]["components"]["rows"][4]["target"] = "pypi:Demo@2.0.0".into();
+    let text = prose(&replay(&archive, &["--details"], 1));
+    assert!(
+        text.contains("Fix 1.1.1 — security fixes ended 2026-09-01"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -407,4 +427,77 @@ fn audit_upstream_unmapped_and_missing_target_never_imply_support() {
         !text.contains("security support") && !text.contains("security fixes"),
         "{text}"
     );
+}
+
+#[test]
+fn audit_upstream_rejects_positional_gap() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support_gap"] = json!(["schedule", "lookup_failed"]);
+    assert_eq!(replay(&report, &[], 2), "");
+}
+#[test]
+fn audit_upstream_rejects_positional_override() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support"][0]["security_evidence"][0]["override"] =
+        json!(["a", "b", "c"]);
+    assert_eq!(replay(&report, &[], 2), "");
+}
+#[test]
+fn audit_upstream_rejects_ambiguous_targets() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support"][1]["targets"] = json!(["1.1.1"]);
+    assert_eq!(replay(&report, &[], 2), "");
+}
+#[test]
+fn audit_upstream_supported_target_is_not_a_caveat() {
+    let mut report = fixture();
+    report["remediation"] =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/remediation.json"))
+            .expect("remediation");
+    let mut report = upstream_report((combined(report), package_case().1), None);
+    let line = &mut report["lifecycle"]["upstream_support"][0];
+    line["status"] = "supported".into();
+    line["ends_on"] = "2027-07-01".into();
+    line["security_evidence"][0]["ends_on"] = "2027-07-01".into();
+    let doc: Value =
+        serde_json::from_str(&replay(&report, &["--presentation-json"], 1)).expect("presentation");
+    let action = &doc["remediation"]["recommendations"][0];
+    assert!(
+        action["compact_summary"]
+            .as_str()
+            .expect("summary")
+            .contains("security fixes until")
+    );
+    assert_eq!(action["details_recommended"], false);
+}
+#[test]
+fn audit_upstream_undated_target_preserves_conflict_and_eol() {
+    let mut report = upstream_report(package_case(), None);
+    for (status, expected) in [
+        (
+            "end_of_life",
+            "target is unsupported — security fixes have ended",
+        ),
+        (
+            "conflicting",
+            "target — sources disagree about security support",
+        ),
+    ] {
+        let line = &mut report["lifecycle"]["upstream_support"][0];
+        line["ends_on"] = Value::Null;
+        line["security_evidence"] = json!([]);
+        line["status"] = status.into();
+        line["status_evidence"] = json!([{"status":"end_of_life","source":"https://example.org/demo","authority":"publisher","method":"manual","observed_at":"2026-10-14T12:00:00Z","revision":null}]);
+        if status == "conflicting" {
+            let mut other = line["status_evidence"][0].clone();
+            other["status"] = "supported".into();
+            other["source"] = "https://example.org/other".into();
+            line["status_evidence"]
+                .as_array_mut()
+                .expect("claims")
+                .push(other);
+        }
+        let text = prose(&replay(&report, &[], 1));
+        assert!(text.contains(expected), "{text}");
+    }
 }

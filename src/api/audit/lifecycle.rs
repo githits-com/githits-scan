@@ -34,10 +34,16 @@ impl Lifecycle {
         let Some(lines) = &self.upstream_support else {
             return false;
         };
+        // An exact target cannot have two assessments. Only the producer can resolve conflicts.
+        let mut targets = std::collections::BTreeSet::new();
         lines.iter().all(|line| {
             line.status_evidence
                 .as_ref()
                 .is_none_or(|claims| !claims.is_empty())
+                && line
+                    .targets
+                    .iter()
+                    .all(|target| targets.insert((&line.subject, target)))
         })
     }
 }

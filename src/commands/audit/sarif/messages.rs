@@ -212,6 +212,14 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         .iter()
         .map(|text| notice("note", text))
         .collect();
+    for finding in &view.outdated {
+        for warning in &finding.update_warnings {
+            notes.push(notice(
+                "note",
+                &format!("{} — {warning}", safe(&finding.package)),
+            ));
+        }
+    }
     let mut buffer = Vec::new();
     render::native::mismatches(view, &mut buffer, Palette::PLAIN)?;
     if !buffer.is_empty() {

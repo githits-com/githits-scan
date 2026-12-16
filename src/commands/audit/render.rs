@@ -249,17 +249,8 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         "Audit needs attention for bundled advisories"
     } else if view.actionable_incomplete {
         "Incomplete audit checks need attention"
-    } else if view
-        .lifecycle
-        .as_ref()
-        .and_then(|l| l.upstream_support.as_ref())
-        .is_some_and(|lines| {
-            lines
-                .iter()
-                .any(|line| line.status == "end_of_life" && !line.selected.is_empty())
-        })
-    {
-        "Upstream security fixes have ended for selected releases"
+    } else if let Some(headline) = support::headline(view) {
+        headline
     } else if has_ignored {
         "No unignored audit findings in available evidence"
     } else {

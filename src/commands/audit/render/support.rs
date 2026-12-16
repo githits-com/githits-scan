@@ -81,3 +81,19 @@ fn notice(line: &SupportLine, details: bool) -> String {
     }
     text
 }
+
+pub(super) fn headline(view: &View) -> Option<&'static str> {
+    let mut ended = view
+        .lifecycle
+        .as_ref()?
+        .upstream_support
+        .as_ref()?
+        .iter()
+        .filter(|l| l.status == "end_of_life" && !l.selected.is_empty())
+        .peekable();
+    ended.peek()?;
+    if ended.any(|l| l.stale) {
+        return Some("An out-of-date schedule reports that security fixes have ended");
+    }
+    Some("Upstream security fixes have ended for selected releases")
+}

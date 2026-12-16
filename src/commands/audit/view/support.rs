@@ -88,9 +88,11 @@ impl<'a> Index<'a> {
         notes
     }
 
-    fn change(&self, change: &crate::api::audit::remediation::Change) -> Vec<String> {
+    fn change(&self, change: &crate::api::audit::remediation::Change) -> (Vec<String>, bool) {
+        let mut caveat = false;
         let mut notes = Vec::new();
         if let Some(line) = self.target(&change.registry, &change.name, &change.target_version) {
+            caveat = material(line);
             notes.push(target_status(line));
         }
         if notes.is_empty()
@@ -98,6 +100,7 @@ impl<'a> Index<'a> {
                 .packages
                 .contains_key(&(change.registry.as_str(), change.name.as_str()))
         {
+            caveat = true;
             notes.push("no security support assessment for the target".to_owned());
         }
         let mut added = BTreeSet::new();
@@ -112,10 +115,11 @@ impl<'a> Index<'a> {
                     .map(|line| (c, line))
             })
         {
+            caveat |= material(line);
             added.insert(format!("adds {} — {}", safe(&c.to_string()), status(line)));
         }
         notes.extend(added);
-        notes
+        (notes, caveat)
     }
 }
 
@@ -145,23 +149,27 @@ pub(super) fn attach(view: &mut View, data: &Data) {
             ));
         }
         if let Some(line) = index.target(&c.registry, &c.name, &f.latest_version) {
-            out.support.push(format!(
-                "Latest {} — {}",
-                safe(&f.latest_version),
-                status(line)
-            ));
+            update_note(
+                out,
+                line,
+                format!("Latest {} — {}", safe(&f.latest_version), status(line)),
+            );
         }
         if let Some(update) = &f.routine_update
             && let Advice::Known(KnownAdvice::Recommended { target_version, .. }) = &update.advice
             && target_version != &f.latest_version
             && let Some(line) = index.target(&c.registry, &c.name, target_version)
         {
-            out.support.push(format!(
-                "Routine update {} in {} — {}",
-                safe(target_version),
-                super::super::presentation::list(&update.paths),
-                status(line)
-            ));
+            update_note(
+                out,
+                line,
+                format!(
+                    "Routine update {} in {} — {}",
+                    safe(target_version),
+                    super::super::presentation::list(&update.paths),
+                    status(line)
+                ),
+            );
         }
     }
     for row in view.components.iter_mut().flat_map(|c| &mut c.rows) {
@@ -186,7 +194,7 @@ pub(super) fn attach(view: &mut View, data: &Data) {
             .cloned()
             .collect();
         for change in &mut r.changes {
-            change.support = index.change(&change.data);
+            (change.support, change.support_caveat) = index.change(&change.data);
         }
     }
 }
@@ -257,16 +265,33 @@ fn target_status(line: &SupportLine) -> String {
 }
 
 fn attach_usage(row: &mut super::components::Row, index: &Index<'_>) {
-    let Some(line) = index.usages.get(row.observation.id.as_str()) else {
+    let selected = index.usages.get(row.observation.id.as_str());
+    row.support = selected.map(|line| selected_status(line));
+    let package = crate::audit::supplier_package(&row.observation);
+    let subject = selected.map(|line| &line.subject).or_else(|| {
+        let key = package.split_once(':')?;
+        index.packages.get(&key).copied()
+    });
+    let Some(subject) = subject else {
         return;
     };
-    row.support = Some(selected_status(line));
     for finding in &mut row.findings {
         finding
             .support
             .extend(finding.facts.verified_remedies.iter().filter_map(|fix| {
-                let target = index.targets.get(&(&line.subject, fix.as_str()))?;
+                let target = index.targets.get(&(subject, fix.as_str()))?;
                 Some(format!("Fix {} — {}", safe(fix), status(target)))
             }));
     }
+}
+
+fn material(line: &SupportLine) -> bool {
+    line.status != "supported" || line.stale || !line.gaps.is_empty()
+}
+
+fn update_note(out: &mut super::Finding, line: &SupportLine, note: String) {
+    if material(line) {
+        out.update_warnings.push(note.clone());
+    }
+    out.support.push(note);
 }

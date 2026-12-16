@@ -628,6 +628,7 @@ fn change(
             qualifiers.push(label.into());
         }
     }
+    let target_caveat = !details.is_empty() || c.support_caveat;
     qualifiers.extend(c.support.iter().cloned());
     details.extend(c.support.iter().cloned());
     if data.strategy == "override" {
@@ -651,7 +652,7 @@ fn change(
         compact: format!("{version_change}{note}{edit}{}", location(&files)),
         application_issue: qualification
             .map(|issue| application_issue(issue, &package, r.changes.len() > 1)),
-        target_caveat: !details.is_empty(),
+        target_caveat,
         project: Vec::new(),
         summary: format!("{action} {version_change}{partial}{edit}"),
         details,

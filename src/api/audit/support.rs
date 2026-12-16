@@ -74,6 +74,8 @@ pub(crate) struct Claim {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Override {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
     pub author: String,
     pub reason: String,
     pub supersedes: String,
@@ -82,6 +84,8 @@ pub(crate) struct Override {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Gap {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
     pub source: String,
     pub reason: String,
 }
