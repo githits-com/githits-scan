@@ -56,3 +56,25 @@ competing edits, incomplete evidence, and older archives.
 producer result. Its stopped search is a scoped decision with the exact input
 and measured budget. Tests exercise direct replay and a Scan archive containing
 this producer version, plus candidate paths, next actions and deprecation.
+
+`upstream-support.json` supplies synthetic audit v6 security support lines for
+`combined_decisions()`. The selected 1.0.0, verified remedy and proposed change
+1.1.1 share an unsupported line. The unverified advisory suggestion 1.1.0 has
+no target evidence. Latest 2.0.0 is also selected in a different lockfile.
+
+`upstream-components.json` pairs component observations with support lines for
+an audit without advisories. Two component IDs share one stale end-of-life
+line. A separate line lacks a security date. The repository tag has conflicting
+claims, while the similarly named npm package has no evidence. All mappings,
+dates and claims are invented to test attribution, independent of real product
+coverage. Neither fixture represents a captured job.
+
+The `upstream_report` builder in `tests/cli/audit_upstream.rs` adds an optional
+report-wide catalogue gap alongside the support lines. A failed read leaves
+catalogue-only packages without rows. A dedicated schedule can still identify
+a release line. `upstream-failed.json` pairs that line’s missing evidence with
+the report-wide failure to exercise the risk of duplicate explanations at
+adoption. Two cases with no rows distinguish a failed read from an initial
+catalogue that is not yet available. The package and component examples
+omit the report-wide gap. Tests verify the explanations, saved evidence and
+exit policy independently of advisory counts.

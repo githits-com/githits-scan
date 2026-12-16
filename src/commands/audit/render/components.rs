@@ -1,5 +1,6 @@
 //! Human output for declared component usages and their scoped findings.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 
 use super::{list, safe};
@@ -105,8 +106,10 @@ pub(in crate::commands::audit) fn write_usage(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     usage_label(row, sbom, out)?;
+    let mut shown = BTreeSet::new();
     for finding in &row.findings {
-        write_finding(finding, details, out)?;
+        let notes = finding.support.iter().filter(|note| shown.insert(*note));
+        write_finding(finding, notes, details, out)?;
     }
     for gap in &row.incomplete_checks {
         write_gap(gap, out)?;
@@ -130,6 +133,9 @@ pub(in crate::commands::audit) fn usage_label(
             write!(out, " at {}", safe(version))?;
         }
     }
+    if let Some(note) = &row.support {
+        write!(out, " — {note}")?;
+    }
     if let Some(path) = &usage.path {
         write!(out, " [{}]", safe(path))?;
     }
@@ -137,8 +143,9 @@ pub(in crate::commands::audit) fn usage_label(
     Ok(())
 }
 
-pub(in crate::commands::audit) fn write_finding(
+pub(in crate::commands::audit) fn write_finding<'a>(
     finding: &Finding,
+    notes: impl IntoIterator<Item = &'a String>,
     details: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
@@ -173,6 +180,9 @@ pub(in crate::commands::audit) fn write_finding(
         .filter(|fixes| !fixes.is_empty())
     {
         writeln!(out, "      Publisher-reported fixes: {}", list(fixes))?;
+    }
+    for note in notes {
+        writeln!(out, "      {note}")?;
     }
     if !details {
         return Ok(());

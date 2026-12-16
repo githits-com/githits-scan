@@ -17,7 +17,10 @@ pub fn combined(mut report: serde_json::Value) -> serde_json::Value {
     use serde_json::json;
 
     assert_eq!(report["schema_version"], 3);
-    report["schema_version"] = 5.into();
+    report["schema_version"] = 6.into();
+    if let Some(lifecycle) = report["lifecycle"].as_object_mut() {
+        lifecycle.insert("upstream_support".into(), json!([]));
+    }
     let status = if report["findings"]["vulnerabilities"] == json!([]) {
         "not_needed"
     } else {

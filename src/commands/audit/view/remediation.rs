@@ -1,5 +1,5 @@
 //! Curated action records with finding identities and action-local change references.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -38,6 +38,7 @@ impl State {
         };
         let requesters = Requesters::new(&data.trace);
         Self::Present(Box::new(Remediation {
+            support_by_subject: BTreeMap::new(),
             problem_indices: data
                 .recommendations
                 .iter()
@@ -80,6 +81,8 @@ pub(in crate::commands::audit) struct Remediation {
     problem_indices: BTreeSet<usize>,
     pub status: String,
     pub recommendations: Vec<Record>,
+    #[serde(skip)]
+    pub support_by_subject: BTreeMap<String, BTreeSet<String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub path_explanations: Vec<PathExplanation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -243,6 +246,7 @@ pub(in crate::commands::audit) struct Finding {
 pub(in crate::commands::audit) struct Change {
     /// Original consumed change, including archive-only data.
     pub data: wire::Change,
+    pub support: Vec<String>,
     /// Compact checked effects; None preserves optional evidence absence.
     pub reasons: Option<Vec<Reason>>,
 }
@@ -277,6 +281,7 @@ impl Record {
                 .iter()
                 .map(|change| Change {
                     data: change.clone(),
+                    support: Vec::new(),
                     reasons: change.reasons.as_ref().map(|reasons| {
                         reasons
                             .iter()

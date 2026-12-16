@@ -628,6 +628,8 @@ fn change(
             qualifiers.push(label.into());
         }
     }
+    qualifiers.extend(c.support.iter().cloned());
+    details.extend(c.support.iter().cloned());
     if data.strategy == "override" {
         qualifiers.push("override proposal".into());
     }

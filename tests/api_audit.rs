@@ -172,7 +172,7 @@ fn audit_result_media_structure_and_size_fail_closed() {
     for r in [
         response("200 OK", &[("Content-Type", "text/plain")], &report()),
         result(b"{}"),
-        result(br#"{"schema_version":5}"#),
+        result(br#"{"schema_version":6}"#),
     ] {
         let s = success(r);
         let error = audit(&s).expect_err("invalid result");
@@ -188,7 +188,7 @@ fn audit_result_media_structure_and_size_fail_closed() {
 }
 
 #[test]
-fn audit_combined_requires_version_five_without_resubmitting() {
+fn audit_combined_requires_version_six_without_resubmitting() {
     let s = success(result(include_bytes!(
         "fixtures/audit/native-findings.json"
     )));
@@ -202,7 +202,7 @@ fn audit_combined_requires_version_five_without_resubmitting() {
     ));
     let message = error.to_string().to_ascii_lowercase();
     assert!(message.contains("schema version 3"));
-    assert!(message.contains("requires version 5"));
+    assert!(message.contains("requires version 6"));
     assert!(message.contains("older format"));
     assert!(message.contains("contact support"));
     assert!(message.contains("request id req-audit-result"));
@@ -219,7 +219,7 @@ fn audit_combined_requires_version_five_without_resubmitting() {
         1
     );
     assert!(head(&requests[0]).starts_with(
-        "post /v1/experimental/lockfile-jobs?kind=audit&format=json&report_version=5 http/1.1"
+        "post /v1/experimental/lockfile-jobs?kind=audit&format=json&report_version=6 http/1.1"
     ));
     assert!(
         head(&requests[1]).starts_with("get /v1/experimental/lockfile-jobs/")

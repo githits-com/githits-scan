@@ -20,6 +20,7 @@ pub(super) mod composer_advisory;
 pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
+pub(super) mod support;
 
 #[derive(Serialize)]
 pub(super) struct View {
@@ -133,6 +134,10 @@ pub(super) struct Finding {
     // Preserve the registry and name without parsing a display coordinate containing @.
     #[serde(skip)]
     pub package_name: String,
+    #[serde(skip)]
+    pub support: Vec<String>,
+    #[serde(skip)]
+    pub update_warnings: Vec<String>,
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -397,6 +402,7 @@ impl View {
         let ignored = view.vulnerabilities.iter().filter(|f| f.ignored).count();
         view.summary.ignored_vulnerabilities = (ignored != 0).then_some(ignored as u64);
         view.remediation = remediation::State::new(report, a);
+        support::attach(&mut view, &report.data);
         view
     }
 

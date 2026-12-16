@@ -13,7 +13,7 @@ pub(crate) mod remediation;
 pub(crate) mod saved;
 #[cfg(test)]
 mod test_support;
-pub(crate) use assessment::{BundledAssessment, assess};
+pub(crate) use assessment::{BundledAssessment, assess, supplier_package};
 
 pub(crate) struct Summary {
     pub dependencies: u64,

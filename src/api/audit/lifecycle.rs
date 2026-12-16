@@ -12,6 +12,40 @@ pub(crate) struct Lifecycle {
     pub coverage: Coverage,
     pub unknowns: Vec<Unknown>,
     pub content_safety: ContentSafety,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub upstream_support: Option<Vec<super::support::SupportLine>>,
+    #[serde(
+        default,
+        deserialize_with = "super::wire::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub upstream_support_gap: Option<super::support::Gap>,
+}
+
+impl Lifecycle {
+    pub(super) fn support_layout(&self, version: u64) -> bool {
+        if version != super::SCHEMA_VERSION {
+            return self.upstream_support.is_none() && self.upstream_support_gap.is_none();
+        }
+        let Some(lines) = &self.upstream_support else {
+            return false;
+        };
+        // An exact target cannot have two assessments. Only the producer can resolve conflicts.
+        let mut targets = std::collections::BTreeSet::new();
+        lines.iter().all(|line| {
+            line.status_evidence
+                .as_ref()
+                .is_none_or(|claims| !claims.is_empty())
+                && line
+                    .targets
+                    .iter()
+                    .all(|target| targets.insert((&line.subject, target)))
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

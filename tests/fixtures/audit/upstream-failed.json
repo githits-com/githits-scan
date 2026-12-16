@@ -1,0 +1,10 @@
+[
+  {
+    "registry": "pypi", "name": "django", "product": "Django", "scope": "Upstream security fixes",
+    "line": "4.2", "status": "unknown", "ends_on": null, "stale": false,
+    "security_evidence": [],
+    "gaps": [{"source": "https://endoflife.date/api/v1/products/django", "reason": "lookup_failed"}],
+    "selected": [{"version": "4.2.1", "paths": ["uv.lock"], "component_ids": []}],
+    "targets": []
+  }
+]
