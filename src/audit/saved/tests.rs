@@ -5,7 +5,7 @@ fn encode(
     manifests: &BTreeSet<String>,
     policy: &crate::config::Audit,
 ) -> Result<Vec<u8>, Error> {
-    super::encode(report, manifests, policy, None)
+    super::encode(report, manifests, policy, None, &super::Locations::new())
 }
 use crate::audit::test_support::{report, value};
 

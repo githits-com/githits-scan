@@ -12,7 +12,7 @@ use crate::api::audit::{
     wire::{Additional, optional},
 };
 
-use super::inventory::Skipped;
+use super::{inventory::Skipped, locations::Locations};
 
 const FORMAT: &str = "githits-scan-analysis";
 const SCHEMA_VERSION: u8 = 2;
@@ -39,6 +39,7 @@ pub(crate) enum Error {
 }
 
 pub(crate) struct Analysis {
+    pub locations: Locations,
     pub report: Report,
     pub skipped_components: Option<Vec<Skipped>>,
     pub selected_manifests: BTreeSet<String>,
@@ -63,6 +64,8 @@ struct Envelope<'a> {
     writer_version: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     skipped_components: Option<&'a [Skipped]>,
+    #[serde(skip_serializing_if = "Locations::is_empty")]
+    locations: &'a Locations,
     producer_report: Producer<'a>,
     selected_manifests: &'a BTreeSet<String>,
     #[serde(skip_serializing_if = "crate::config::Audit::is_empty")]
@@ -94,6 +97,8 @@ struct Input {
     writer_version: String,
     #[serde(default, deserialize_with = "optional")]
     skipped_components: Option<Vec<Skipped>>,
+    #[serde(default)]
+    locations: Locations,
     producer_report: serde_json::Value,
     selected_manifests: BTreeSet<String>,
     #[serde(default)]
@@ -105,6 +110,7 @@ pub(crate) fn encode(
     manifests: &BTreeSet<String>,
     policy: &crate::config::Audit,
     skipped: Option<&[Skipped]>,
+    locations: &Locations,
 ) -> Result<Vec<u8>, Error> {
     let body = &report.data;
     let envelope = Envelope {
@@ -115,6 +121,7 @@ pub(crate) fn encode(
             SCHEMA_VERSION
         },
         skipped_components: skipped,
+        locations,
         writer_version: env!("CARGO_PKG_VERSION"),
         producer_report: Producer {
             schema_version: report.schema_version,
@@ -205,6 +212,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
         input.audit_policy,
         Some((archive_version, input.writer_version)),
     );
+    analysis.locations = input.locations;
     analysis.skipped_components = input.skipped_components;
     Ok(analysis)
 }
@@ -224,6 +232,7 @@ impl Analysis {
                 generated_at: report.data.generated_at.clone(),
             },
             report,
+            locations: Locations::new(),
             skipped_components: None,
             selected_manifests,
             audit_policy,

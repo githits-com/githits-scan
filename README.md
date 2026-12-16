@@ -254,6 +254,10 @@ archive offline. When replaying, omit the repository path, `--config`,
 
 For [GitHub code scanning](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support),
 run the audit from the checkout root so alert paths match the repository.
+Scan marks the resolved version or component declaration when it can match
+the exact input record. File-only alerts have no region. [Actions consumers](docs/implementation/audit.md#sarif-for-github-code-scanning)
+can use the same regions without uploading SARIF. Check the file digest
+against the PR head before using a line in a diff.
 Use a new output path for each run. Upload the report only if Scan exits 0 or 1
 and creates the file. Inventory drift or an empty selection can return 1 before
 writing anything, leaving a previous report untouched.

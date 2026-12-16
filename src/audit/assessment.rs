@@ -166,14 +166,7 @@ pub(crate) fn supplier_package(usage: &crate::api::audit::components::Observatio
         .strip_suffix(&format!("@{supplied}"))
         .unwrap_or(&usage.target);
     match target.split_once(':') {
-        Some(("pypi", name)) => {
-            let name = name
-                .split(['.', '-', '_'])
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join("-");
-            format!("pypi:{}", name.to_ascii_lowercase())
-        }
+        Some(("pypi", name)) => format!("pypi:{}", super::pypi_name(name)),
         Some(("nuget", _)) => target.to_ascii_lowercase(),
         _ => target.to_owned(),
     }

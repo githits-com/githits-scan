@@ -352,13 +352,14 @@ workflow.
 `audit --sarif` writes one SARIF 2.1.0 run to stdout or `--output`. It conflicts
 with `--json`, `--presentation-json` and `--explain`. The same renderer consumes
 the assessed audit view online and with `--from-analysis`. Neither `--details`
-nor color settings change SARIF. The CLI exit policy and analysis archive stay
-unchanged. Omit the flag to return to text.
+nor color settings change SARIF. Exit policy is unchanged. Omit the flag to
+return to text.
 
-GitHub displays only the first location. Scan emits a result for each distinct
-unignored advisory, registry, package name and input file. A version bump that
-remains vulnerable keeps the same alert identity. Concurrent affected versions
-share one alert with separate guidance for each version. Conditional bundled
+GitHub displays only the first location. Scan emits a separate alert for
+each proven occurrence of an unignored advisory in an input file. Concurrent
+affected versions with separate locations keep their own messages. When only
+a file is known, unlocated versions share a file-only alert with guidance
+for each version. Conditional bundled
 matches also distinguish platform, archive path and digest, component and
 component version. A verified lockfile binding locates an archive alert.
 For selected components, Scan can instead link the archive to the authored
@@ -371,9 +372,52 @@ Without a unique recorded manifest, findings remain in run notices. Component
 gaps retain their usage and any advisory restriction.
 Archive members and observation IDs are never treated as repository files.
 Paths are relative to the original scan root, which should be the checkout
-root. Scan validates and percent-encodes paths without opening files. Line 1,
-column 1 anchors the alert to the file. The audit supplies no declaration line.
-A saved analysis cannot establish that a path still exists.
+root. Scan validates and percent-encodes paths. Without a proven token,
+the artifact URI remains and the region is absent, including for reports
+and older analyses with no saved locations. A saved analysis cannot
+establish that a path still exists.
+
+The audit layer joins service coordinates and input paths to structured
+records in the exact validated upload. It keeps a bounded copy during the
+request only for repository SARIF or analysis saves. No additional files
+are read or sent. Discovery selects files and the catalog identifies formats.
+SARIF only projects recorded evidence. Supported records include
+
+- npm and shrinkwrap `packages` installations, Bun package tuples, pnpm
+  project `packages` keys with `name@version` after any environment document,
+  Yarn classic version stanzas and
+  Yarn Berry npm resolutions
+- crates.io Cargo entries and Python TOML package tables in uv, Poetry and
+  PDM lockfiles, Go module requirements, Composer runtime and development
+  packages, NuGet framework resolutions and single-line Mix package tuples
+  from the public Hex registry
+- declared component targets or explicit versions matched by usage ID,
+  target, kind and upstream subpath in the selected component manifest.
+
+Other formats and indirect resolutions without a matching record remain
+file-only. The service supplies no token ranges. A name match, dependency
+edge, upstream path or repeated version string cannot establish a position.
+Optional archive `locations` map original paths to file digests and subjects
+with one-based line, column, width and a hashed occurrence identifier.
+Scan does not store source text or read the checkout on replay.
+
+**Using SARIF for ordinary Actions annotations**
+
+An Action can read the SARIF file directly without uploading it. Decode
+`locations[0].physicalLocation.artifactLocation.uri` once as a repository
+path. Use `region.startLine` and `endLine` (inclusive) only with a matching
+`result.properties.sourceSha256`, the lowercase SHA-256 of the original
+file bytes. Columns count UTF-16 code units starting at one, with an exclusive
+end. For line annotations omit columns.
+
+For PRs, compare that digest to the file at the PR head and the annotation
+commit. The default checkout can be a merge commit. Intersect the range with
+added lines on the **new** side of the merge-base to head diff for that path.
+If a digest differs, rescan the intended snapshot before attaching a line
+or keep the finding in the summary. Skip inline placement if evidence or
+the diff is unavailable. Use an annotation API that escapes file paths
+and messages. Never execute strings from the report.
+
 Standalone SBOM audits and their saved analyses record no repository paths.
 Scan reports their package coordinates, archive matches and skipped entries
 in run notices only. Archive metadata cannot establish a checkout location.
@@ -386,7 +430,11 @@ a separate advisory namespace. Each supplying release and archive retains
 its own alert with all matching member paths and match bases. Component
 alerts group evidence by usage, advisory and scope.
 A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
-because findings describe whole files. Changes to ordering, severity, prose
+over the rule and file plus archive identity where applicable. A single result
+retains its prior fingerprint across version bumps. Concurrent results add
+a hash of the native installation path, selector set, framework or resolution
+identity to distinguish occurrences. Splitting or coalescing alerts can change
+triage identity. Changes to line numbers, ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at
 least 7 through 10 use `error`. Other results use `warning`. Only reported
 scores in (0, 10] supply GitHub security severity. Advisory links use GitHub

@@ -29,12 +29,14 @@ pub(super) fn save(
     manifests: &[String],
     policy: &crate::config::Audit,
     skipped: Option<&[crate::audit::inventory::Skipped]>,
+    locations: &crate::audit::locations::Locations,
 ) -> Result<(), Error> {
     let bytes = saved::encode(
         report,
         &manifests.iter().cloned().collect(),
         policy,
         skipped,
+        locations,
     )
     .map_err(|error| Error::SaveAnalysis {
         path: path.to_path_buf(),
@@ -101,6 +103,7 @@ pub(super) fn replay(
             })?;
         }
         ReplayMode::Report(format) => {
+            result.locations = analysis.locations;
             result.analysis = Some(analysis.provenance);
             super::write_result(
                 &result,

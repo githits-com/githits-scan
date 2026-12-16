@@ -1,5 +1,14 @@
 # Backlog
 
+## Service-provided dependency locations
+
+For indirect resolutions and formats outside the [local source readers](docs/implementation/audit.md#sarif-for-github-code-scanning),
+consume per-occurrence input paths, stable native identities and token ranges
+when the service exposes them. The service owns resolution across manifests,
+constraints and lockfiles. Reconstructing those decisions in Scan would require
+a second resolver. Verify the ranges against the submitted snapshot and reuse
+the saved location and SARIF projection for online and offline results.
+
 ## Action adoption of native lifecycle and coverage attention
 
 Before Action advances its pinned Scan version, a separately authorized handoff

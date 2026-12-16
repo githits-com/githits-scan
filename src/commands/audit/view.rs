@@ -24,6 +24,8 @@ pub(super) mod support;
 
 #[derive(Serialize)]
 pub(super) struct View {
+    #[serde(skip)]
+    pub locations: crate::audit::locations::Locations,
     schema_version: u8,
     pub incomplete: bool,
     pub actionable_incomplete: bool,
@@ -341,6 +343,7 @@ impl View {
     ) -> Self {
         let s = &a.summary;
         let mut view = Self {
+            locations: BTreeMap::new(),
             schema_version: 2,
             incomplete: a.incomplete,
             actionable_incomplete: a.actionable_incomplete,
