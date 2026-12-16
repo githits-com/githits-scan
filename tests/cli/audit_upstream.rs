@@ -1,6 +1,6 @@
 //! Version boundaries for the same selected releases, with and without support evidence.
 use super::*;
-use crate::support::audit::combined_decisions;
+use crate::support::audit::{combined_decisions, pypi_not_applicable};
 use serde_json::{Value, json};
 
 fn package_case() -> (Value, Value) {
@@ -16,6 +16,12 @@ fn component_case() -> (Value, Value) {
     let mut report = combined(clean());
     report["components"] = case["components"].take();
     (report, case["upstream_support"].take())
+}
+
+fn failed_schedule_case() -> (Value, Value) {
+    let lines = serde_json::from_slice(include_bytes!("../fixtures/audit/upstream-failed.json"))
+        .expect("dedicated schedule lookup failure");
+    (combined(pypi_not_applicable()), lines)
 }
 
 fn upstream_report((mut report, lines): (Value, Value), gap: Option<&str>) -> Value {
@@ -56,9 +62,11 @@ fn audit_upstream_legacy_replay_keeps_native_evidence_and_exit_policy() {
 
 #[test]
 fn audit_upstream_unrequested_version_writes_no_analysis() {
+    // These payloads stage distinct adoption cases. The v5 client rejects the
+    // envelope before parsing any of the support evidence.
     for report in [
         upstream_report(package_case(), None),
-        upstream_report(package_case(), Some("lookup_failed")),
+        upstream_report(failed_schedule_case(), Some("lookup_failed")),
         upstream_report(component_case(), Some("schedule_unavailable")),
         upstream_report((combined(clean()), json!([])), Some("lookup_failed")),
     ] {
@@ -71,11 +79,15 @@ fn audit_upstream_unrequested_version_writes_no_analysis() {
             &["--save-analysis", path.to_str().expect("path")],
         );
         assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-        assert!(
-            stderr(&output).contains("schema version 6"),
-            "{}",
-            stderr(&output)
-        );
+        let message = prose(&stderr(&output));
+        for expected in [
+            "schema version 6",
+            "newer Scan release",
+            "was not saved",
+            "req-audit-result",
+        ] {
+            assert!(message.contains(expected), "{message}");
+        }
         assert_eq!(output.stdout, [] as [u8; 0]);
         assert!(!path.exists());
         let requests = mock.requests();

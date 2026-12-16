@@ -70,8 +70,11 @@ dates and claims are invented to test attribution, independent of real product
 coverage. Neither fixture represents a captured job.
 
 The `upstream_report` builder in `tests/cli/audit_upstream.rs` adds an optional
-report-wide catalogue gap alongside the support lines. A failed read can leave
-other support evidence intact or be the only information in an otherwise clean
-audit. An unavailable initial schedule can coexist with dated evidence from
-other sources. Successful reads omit the gap. These cases exercise rejection of
-an unrequested report version while Scan still requests v5.
+report-wide catalogue gap alongside the support lines. A failed read leaves
+catalogue-only packages without rows. A dedicated schedule can still identify
+a release line. `upstream-failed.json` pairs that line’s missing evidence with
+the report-wide failure to exercise the risk of duplicate explanations at
+adoption. A separate failure case has no rows. An unavailable initial
+catalogue can coexist with dated evidence from independent schedules.
+Successful reads omit the gap. These cases currently test only rejection
+of an unrequested report version while Scan requests v5.

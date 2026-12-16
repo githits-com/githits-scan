@@ -3,7 +3,7 @@
     "registry": "npm", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
     "line": "1", "status": "end_of_life", "ends_on": "2026-09-01", "stale": false,
     "security_evidence": [
-      {"source": "Demo schedule", "authority": "publisher", "method": "integration",
+      {"source": "https://example.org/demo/schedule", "authority": "publisher", "method": "integration",
        "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2026-09-01"}
     ],
     "gaps": [],
@@ -14,7 +14,7 @@
     "registry": "npm", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
     "line": "2", "status": "supported", "ends_on": "2027-09-01", "stale": false,
     "security_evidence": [
-      {"source": "Demo schedule", "authority": "publisher", "method": "integration",
+      {"source": "https://example.org/demo/schedule", "authority": "publisher", "method": "integration",
        "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2027-09-01"}
     ],
     "gaps": [],
