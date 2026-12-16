@@ -134,6 +134,12 @@ pub(crate) struct Gap {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_id: Option<String>,
     pub check: String,
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    diverged_fix_boundary: Option<DivergedFixBoundary>,
     pub message: String,
     pub next_step: String,
     pub reason: String,
@@ -141,6 +147,14 @@ pub(crate) struct Gap {
     pub retry_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample_advisory_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct DivergedFixBoundary {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    subject: String,
+    fixes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -309,6 +323,24 @@ mod tests {
             assert_eq!(serde_json::to_value(gap).expect("gap"), base);
             input[field] = invalid;
             assert!(serde_json::from_value::<Gap>(input).is_err());
+        }
+    }
+
+    #[test]
+    fn component_gap_metadata_requires_compared_commits_when_present() {
+        for boundary in [
+            json!(null),
+            json!({"subject":"abc"}),
+            json!({"fixes":["def"]}),
+            json!({"subject":"abc","fixes":[1]}),
+            json!(["abc", ["def"]]),
+        ] {
+            let input = json!({
+                "check":"repository_ancestry","reason":"diverged_git_fix_boundary",
+                "message":"The commits diverged.","next_step":"","retry_at":null,
+                "diverged_fix_boundary":boundary
+            });
+            assert!(serde_json::from_value::<Gap>(input).is_err(), "{boundary}");
         }
     }
 

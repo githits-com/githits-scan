@@ -320,6 +320,10 @@ fn component_gap_metadata_survives_online_save_and_replay() {
     grouped["sample_advisory_ids"] = json!(["GHSA-second", "GHSA-first"]);
     let mut individual = checks[0].clone();
     individual["advisory_id"] = "GHSA-first".into();
+    individual["reason"] = "diverged_git_fix_boundary".into();
+    individual["diverged_fix_boundary"] = json!({
+        "subject":"a".repeat(40), "fixes":["c".repeat(40), "b".repeat(40)]
+    });
     *checks = json!([grouped, individual, {
         "check":"repository_advisories","reason":"github_advisories_unavailable",
         "message":"Advisory evidence was unavailable.","next_step":"","retry_at":null
