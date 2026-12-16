@@ -187,29 +187,50 @@ impl Input<'_> {
         } else {
             name
         };
-        // Universal locks may select this release from different indexes.
-        // Hash the index with the version and never persist its URL.
-        let slot = source
-            .and_then(|s| s.get("registry")?.as_str())
-            .map(|index| format!("{version}\0{index}"));
-        self.record(
-            (registry, name, version),
-            item.span()?.start + 1,
-            slot.as_deref().unwrap_or(version),
-        );
+        let slot = self.toml_slot(entry, registry, name, version);
+        self.record((registry, name, version), item.span()?.start + 1, &slot);
         Some(())
+    }
+
+    // PDM repeats a release for different extras. Poetry's extras table
+    // describes available options instead and does not identify a selection.
+    fn toml_slot(
+        &self,
+        entry: &toml_edit::Table,
+        registry: &str,
+        name: &str,
+        version: &str,
+    ) -> String {
+        let mut extras: Vec<_> = entry
+            .get("extras")
+            .and_then(toml_edit::Item::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml_edit::Value::as_str)
+            .collect();
+        extras.sort_unstable();
+        let index = entry
+            .get("source")
+            .and_then(|s| s.get("registry")?.as_str())
+            .unwrap_or_default();
+        // Keep identities through upgrades unless concurrent releases need
+        // disambiguation. Only the digest of this key enters the archive.
+        let multiple = self
+            .keys
+            .range((registry, name, "")..)
+            .take_while(|(r, n, _)| (*r, *n) == (registry, name))
+            .nth(1)
+            .is_some();
+        let release = if multiple { version } else { "" };
+        format!("{release}\0{index}\0{}", extras.join(","))
     }
 }
 
+// SARIF's default newline sequences and Git diff hunks both require LF.
+// A bare CR can delimit YAML scalars but stays on the same diff line.
 fn advance(text: &str, mut line: u32, mut column: u32) -> Option<(u32, u32)> {
-    let mut previous_cr = false;
     for c in text.chars() {
-        let crlf = previous_cr && c == '\n';
-        previous_cr = c == '\r';
-        if crlf {
-            continue;
-        }
-        if matches!(c, '\n' | '\r') {
+        if c == '\n' {
             line += 1;
             column = 1;
         } else {

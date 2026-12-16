@@ -348,7 +348,8 @@ are read or sent. Discovery selects files and the catalog identifies formats.
 SARIF only projects recorded evidence. Supported records include
 
 - npm and shrinkwrap `packages` installations, Bun package tuples, pnpm
-  `packages` keys with `name@version`, Yarn classic version stanzas and
+  project `packages` keys with `name@version` after any environment document,
+  Yarn classic version stanzas and
   Yarn Berry npm resolutions
 - crates.io Cargo entries and Python TOML package tables in uv, Poetry and
   PDM lockfiles, Go module requirements, Composer runtime and development
@@ -395,7 +396,7 @@ alerts group evidence by usage, advisory and scope.
 A stable `primaryLocationLineHash` uses length-prefixed identity fields and FNV-1a
 over the rule and file plus archive identity where applicable. A single result
 retains its prior fingerprint across version bumps. Concurrent results add
-a hash of the native installation path, selector, framework or resolution
+a hash of the native installation path, selector set, framework or resolution
 identity to distinguish occurrences. Splitting or coalescing alerts can change
 triage identity. Changes to line numbers, ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at

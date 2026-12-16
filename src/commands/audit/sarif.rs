@@ -469,7 +469,7 @@ fn fingerprint(alert: &Alert<'_>, rule_id: &str, file: &str, site: Option<&Site>
     for field in [rule_id, file]
         .into_iter()
         .chain(extra.iter().copied())
-        .chain(site.map(|s| s.slot.as_str()).filter(|s| !s.is_empty()))
+        .chain(site.map(|s| s.slot.as_str()))
     {
         for byte in (field.len() as u64)
             .to_le_bytes()

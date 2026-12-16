@@ -1,5 +1,5 @@
 //! Consume only the relevant YAML collections. Reject aliases, duplicate keys
-//! and additional documents instead of assigning another node's source span.
+//! and ambiguous streams instead of assigning another node's source span.
 use super::{Input, Span, digest};
 use crate::api::audit::components::{Components, Observation};
 use saphyr_parser::{Event, Parser};
@@ -95,8 +95,21 @@ fn literal(source: &str, offset: usize, value: &str) -> Option<usize> {
 }
 
 pub(super) fn pnpm(input: &mut Input<'_>) -> Option<()> {
-    let mut stream = events(input.source);
-    section(&mut stream, "packages", |items| package_map(items, input))
+    // pnpm can prepend a package-manager environment, delimited by two
+    // explicit document starts. Only the project document supplies sites.
+    let mut lines = input.source.split_inclusive('\n');
+    let marker = |line: &str| matches!(line, "---\n" | "---\r\n");
+    let base = if let Some(first) = lines.next()
+        && marker(first.trim_start_matches('\u{feff}'))
+        && let Some(boundary) = lines.find(|line| marker(line))
+    {
+        input.source.substr_range(boundary)?.end
+    } else {
+        0
+    };
+    let stream = events(&input.source[base..]);
+    let mut original = stream.map(|node| node.map(|(event, offset)| (event, base + offset)));
+    section(&mut original, "packages", |items| package_map(items, input))
 }
 
 fn package_map(items: &mut Events<'_, '_>, input: &mut Input<'_>) -> Option<()> {

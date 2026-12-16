@@ -770,7 +770,18 @@ fn audit_sarif_bare_cr() {
     );
     assert_eq!(
         rows[0]["locations"][0]["physicalLocation"]["region"],
-        json!({"startLine":3,"endLine":3,"startColumn":8,"endColumn":13})
+        json!({"startLine":1,"endLine":1,"startColumn":41,"endColumn":46})
+    );
+    let go = location_report(
+        "go.mod",
+        "go",
+        "example.org/demo",
+        "v1.0.0",
+        "// test\rmore\nrequire example.org/demo v1.0.0\n",
+    );
+    assert_eq!(
+        go[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+        2
     );
 }
 
@@ -858,5 +869,50 @@ fn audit_sarif_invalid_digest() {
         let result = offline(&path, &["--sarif"]);
         assert_eq!(result.status.code(), Some(2));
         assert_eq!(result.stdout, b"");
+    }
+}
+
+#[test]
+fn audit_sarif_pdm_extras() {
+    let mut previous = None;
+    for (version, extras) in [("1.0.0", "'test', 'docs'"), ("1.0.1", "'docs', 'test'")] {
+        let entry = format!("[[package]]\nname = 'demo'\nversion = '{version}'\n");
+        let source = format!("{entry}\n{entry}extras = [{extras}]\n");
+        let rows = location_report("pdm.lock", "pypi", "demo", version, &source);
+        assert_eq!(rows.as_array().expect("rows").len(), 2);
+        let ids = [
+            &rows[0]["partialFingerprints"],
+            &rows[1]["partialFingerprints"],
+        ];
+        assert_ne!(ids[0], ids[1]);
+        assert_eq!(previous.get_or_insert_with(|| json!(ids)), &json!(ids));
+    }
+    let poetry = location_report(
+        "poetry.lock",
+        "pypi",
+        "demo",
+        "1.0.0",
+        "[[package]]\nname='demo'\nversion='1.0.0'\n[package.extras]\ndocs=['sphinx']\n",
+    );
+    assert_eq!(
+        poetry[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+        3
+    );
+}
+
+#[test]
+fn audit_sarif_pnpm_env() {
+    let source = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    configDependencies: {}\npackages:\n  demo@1.0.0: {}\n---\nlockfileVersion: '9.0'\npackages:\n  demo@1.0.0: {}\n";
+    for data in [
+        source.to_owned(),
+        source.replace('\n', "\r\n"),
+        format!("\u{feff}{source}"),
+    ] {
+        let rows = location_report("pnpm-lock.yaml", "npm", "demo", "1.0.0", &data);
+        assert_eq!(rows.as_array().expect("rows").len(), 1);
+        assert_eq!(
+            rows[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+            11
+        );
     }
 }
