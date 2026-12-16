@@ -862,3 +862,45 @@ fn audit_sbom_github_release_range_and_workflow() {
     );
     assert!(!text.contains("malformed"), "{text}");
 }
+
+#[test]
+fn audit_sbom_sarif_only_downgrades_verified_fully_ignored_bundle_matches() {
+    let mut report = combined(result(false, false));
+    report["bundled"] = crate::support::audit::bundled();
+    let groups = report["bundled"]["groups"].as_array_mut().expect("groups");
+    groups.remove(0);
+    groups[0]["coordinate"] = json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    let root = repository(&[]);
+    let path = root.path().join("analysis.json");
+    for (usage, ignored, code, level) in [
+        ("item-1", true, 0, "note"),
+        ("item-1", false, 1, "warning"),
+        ("missing", true, 1, "warning"),
+    ] {
+        report["bundled"]["groups"][0]["component_observation_ids"] = json!([usage]);
+        let mut archive = json!({
+            "format":"githits-scan-analysis","schema_version":3,"writer_version":"0.8.0",
+            "producer_report":report,"selected_manifests":[],"skipped_components":[]
+        });
+        if ignored {
+            archive["audit_policy"] = json!({"ignore":[{"id":"BUNDLE-3","reason":"Reviewed"}]});
+        }
+        fs::write(&path, archive.to_string()).expect("archive");
+        let output = offline(&path, &["--sarif"]);
+        assert_eq!(output.status.code(), Some(code), "{}", stderr(&output));
+        let sarif: Value = serde_json::from_slice(&output.stdout).expect("SARIF");
+        let notes = &sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"];
+        let notice = notes
+            .as_array()
+            .expect("notes")
+            .iter()
+            .find(|note| {
+                note["message"]["text"]
+                    .as_str()
+                    .expect("message")
+                    .contains("Toolchain runtime")
+            })
+            .expect("bundle notice");
+        assert_eq!(notice["level"], level);
+    }
+}

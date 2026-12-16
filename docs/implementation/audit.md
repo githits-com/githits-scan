@@ -298,9 +298,9 @@ explanations also mark ignored problems with the reason.
 When all vulnerabilities are ignored, all other finding categories are empty,
 and no actionable evidence gaps remain, exit is 0 and the headline is
 `No unignored audit findings in available evidence`. The human summary retains
-the total and ignored count. Ignored advisories with actionable incomplete evidence still
-produce `Audit results` and exit 1; other findings produce `Audit findings` and
-exit 1. [Publisher fix limitations and release disagreements](#observed-component-manifests)
+the total and ignored count. When only actionable gaps require attention,
+Scan prints `Incomplete audit checks need attention` and exits 1.
+[Publisher fix limitations and release disagreements](#observed-component-manifests)
 uniquely linked to an ignored component finding remain informational.
 Independent coverage failures and accounting errors still trigger exit 1.
 
@@ -926,8 +926,9 @@ retain the findings with a focused consistency issue. Structural decoding alone
 cannot establish a clean scan. Parser completeness is open source applicability, not
 a universal `complete` token: package inventory and relationship detail are
 different facts. Scan consumes backend source coverage instead of duplicating
-parser-family rules. Human headlines lead with findings or neutral `Audit results`
-for actionable-gap-only reports. Actionable exclusions appear once under **Packages not checked**,
+parser-family rules. When only actionable gaps require attention,
+the headline reads `Incomplete audit checks need attention`.
+Actionable exclusions appear once under **Packages not checked**,
 with their reason and files, separately from **Incomplete checks**. A non-registry
 source is ineligible for registry matching, not a failed package lookup. The wire
 reason does not distinguish local workspace packages from every other non-registry
