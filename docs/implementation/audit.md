@@ -27,10 +27,10 @@ A component package fix can have its own assessment even if the installed
 version has none. Use the same supplier identity as bundled attribution.
 Reject ambiguous assignments of one target to multiple lines of one subject.
 Keep the service's single conflicting assessment visible. SARIF records
-outdated target warnings as run notices. Text and SARIF omit routine positive support
-assessments. An undated decision is still a decision. A missing date alone
-does not qualify a confirmed status. Preserve material gaps and conflicts,
-and keep source observations in details and all support facts in JSON.
+outdated target warnings as run notices. Text and SARIF omit routine
+positive support assessments. A missing date alone does not weaken a
+confirmed status. Preserve material gaps and conflicts. Keep source
+observations in details and all support facts in JSON.
 Show a verified fix's warning inline with the matching change instead of
 repeating it in the same recommendation.
 
