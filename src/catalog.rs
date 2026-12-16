@@ -330,6 +330,20 @@ const fn go_supplement(matcher: Matcher) -> Rule {
 const CARGO_MANIFEST: &str = "Cargo.toml";
 
 const CARGO_LOCKFILE: &str = "Cargo.lock";
+const YARN_LOCKFILE: &str = "yarn.lock";
+const PNPM_LOCKFILE: &str = "pnpm-lock.yaml";
+
+pub(crate) fn is_yarn_lock(path: &str) -> bool {
+    Path::new(path)
+        .file_name()
+        .is_some_and(|name| name == YARN_LOCKFILE)
+}
+
+pub(crate) fn is_pnpm_lock(path: &str) -> bool {
+    Path::new(path)
+        .file_name()
+        .is_some_and(|name| name == PNPM_LOCKFILE)
+}
 const NPM_PACKAGE_LOCKFILE: &str = "package-lock.json";
 const BUN_LOCKFILE: &str = "bun.lock";
 const NPM_SHRINKWRAP_LOCKFILE: &str = "npm-shrinkwrap.json";
@@ -353,8 +367,8 @@ const RULES: &[Rule] = &[
     manifest(CARGO_MANIFEST, Ecosystem::Rust),
     lockfile(NPM_PACKAGE_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
     lockfile(NPM_SHRINKWRAP_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
-    lockfile("pnpm-lock.yaml", Ecosystem::JavaScript, PACKAGE_JSON),
-    lockfile("yarn.lock", Ecosystem::JavaScript, PACKAGE_JSON),
+    lockfile(PNPM_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
+    lockfile(YARN_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
     lockfile(BUN_LOCKFILE, Ecosystem::JavaScript, PACKAGE_JSON),
     manifest(NPM_MANIFEST, Ecosystem::JavaScript),
     lockfile("deno.lock", Ecosystem::Deno, Owner::Uncombinable),

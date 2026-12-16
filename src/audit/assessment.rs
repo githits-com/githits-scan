@@ -158,14 +158,7 @@ fn supplier_coordinate(usage: &crate::api::audit::components::Observation) -> St
         .unwrap_or(&usage.target);
     let version = usage.assessed_version.as_ref().unwrap_or(supplied);
     let canonical = match target.split_once(':') {
-        Some(("pypi", name)) => {
-            let name = name
-                .split(['.', '-', '_'])
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join("-");
-            format!("pypi:{}", name.to_ascii_lowercase())
-        }
+        Some(("pypi", name)) => format!("pypi:{}", super::pypi_name(name)),
         Some(("nuget", _)) => target.to_ascii_lowercase(),
         _ => target.to_owned(),
     };

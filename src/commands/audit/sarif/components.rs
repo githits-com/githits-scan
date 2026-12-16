@@ -130,7 +130,8 @@ fn component_result(
             "warning"
         },
     };
-    run.result(&alert, file, &text)
+    let site = super::sites(run.locations, file, usage).first();
+    run.result(&alert, file, &text, site, false)
 }
 
 type Context<'a> = (Vec<u8>, BTreeMap<Option<&'a str>, Vec<u8>>);

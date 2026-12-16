@@ -926,3 +926,47 @@ fn publisher_inventory_replay_uses_the_stored_ignore_for_sarif_severity() {
         analysis["audit_policy"]["ignore"] = json!([]);
     }
 }
+
+#[test]
+fn audit_sarif_action_uses_exact_local_declaration() {
+    let source = "schema_version: 1\ncomponents:\n  - id: other\n    target: 'github:org/action@v2'\n    kind: github_action\n    path: init\n  - id: service\n    target: 'github:org/action@v2'\n    kind: github_action\n    path: init\n";
+    let r = repository(&[(PATH, source)]);
+    let archive = r.path().join("analysis.json");
+    let mut report = components_only();
+    with_finding(&mut report);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:org/action@v2".into();
+    row["version"] = Value::Null;
+    row["kind"] = "github_action".into();
+    row["path"] = "init".into();
+    row["findings"][0]["scope"] = "repository_commit".into();
+    let mut other = row.clone();
+    other["id"] = "other".into();
+    other["findings"] = json!([]);
+    report["components"]["rows"]
+        .as_array_mut()
+        .expect("rows")
+        .push(other);
+    report["components"]["summary"]["observations"] = 2.into();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let doc = json_output(
+        &run(
+            r.path(),
+            Some(&mock.origin()),
+            &[
+                "--sarif",
+                "--save-analysis",
+                archive.to_str().expect("path"),
+            ],
+        ),
+        1,
+    );
+    fs::write(r.path().join(PATH), MANIFEST).expect("replace component manifest");
+    assert_eq!(doc, json_output(&offline(&archive, &["--sarif"]), 1));
+    let physical = &doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"];
+    assert_eq!(physical["artifactLocation"]["uri"], PATH);
+    assert_eq!(
+        physical["region"],
+        json!({"startLine":8,"startColumn":14,"endLine":8,"endColumn":34})
+    );
+}

@@ -43,10 +43,12 @@ fn audit_sarif_live_and_replay_keep_qualified_guidance_and_bundle_scope() {
             result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
             "package-lock.json"
         );
-        assert_eq!(
-            result["locations"][0]["physicalLocation"]["region"],
-            json!({"startLine":1,"startColumn":1,"endLine":1,"endColumn":1})
+        assert!(
+            result["locations"][0]["physicalLocation"]
+                .get("region")
+                .is_none()
         );
+        assert!(result["properties"].get("sourceSha256").is_none());
         for field in ["shortDescription", "fullDescription", "help"] {
             assert!(rule[field]["text"].as_str().is_some_and(|s| !s.is_empty()));
         }
@@ -413,4 +415,282 @@ fn audit_sarif_distinguishes_suppliers_and_keeps_archive_evidence() {
         "another_basis"
     );
     assert!(results[1].to_string().contains("build-fixture@2.0.1"));
+}
+
+#[test]
+fn audit_sarif_changed_resolution_survives_checkout_removal() {
+    let source = r#"{
+  "lockfileVersion": 3,
+  "packages": {
+    "": {"dependencies": {"demo": "^1"}},
+    "node_modules/demo": {
+      "version": "1.0.0"
+    }
+  }
+}"#;
+    let root = repository(&[("package-lock.json", source)]);
+    let temp = tempfile::tempdir().expect("archive directory");
+    let archive = temp.path().join("audit.json");
+    let mock = server(REPORT);
+    let doc = document(
+        &run(
+            root.path(),
+            Some(&mock.origin()),
+            &[
+                "--sarif",
+                "--save-analysis",
+                archive.to_str().expect("path"),
+            ],
+        ),
+        1,
+    );
+    root.close().expect("remove original checkout");
+    assert_eq!(doc, document(&offline(&archive, &["--sarif"]), 1));
+    let result = &doc["runs"][0]["results"][0];
+    assert_eq!(
+        result["properties"]["sourceSha256"],
+        "ba9a56d3b12c574055939fde5305372b48f878798b923be8a4b2c2d16f9afceb"
+    );
+    assert_eq!(
+        result["locations"][0]["physicalLocation"]["region"],
+        json!({"startLine":6,"startColumn":19,"endLine":6,"endColumn":24})
+    );
+}
+
+#[test]
+fn audit_sarif_exact_occurrences_and_snapshot_identity() {
+    let source = r#"{
+  "packages": {
+    "node_modules/demo": {"version":"1.0.0"},
+    "node_modules/a/node_modules/demo": {"version":"2.0.0"},
+    "node_modules/b/node_modules/demo": {"version":"1.0.0"},
+    "node_modules/c/node_modules/demo": {"version":"3.0.0"},
+    "node_modules/other": {"version":"1.0.0","dependencies":{"demo":"1.0.0"}},
+    "packages/demo": {"name":"demo","version":"1.0.0"}
+  }
+}"#;
+    let a = "one/package-lock.json";
+    let b = "two/package-lock.json";
+    let mut report = fixture();
+    let mut first = report["findings"]["vulnerabilities"][0].clone();
+    first["paths"] = json!([a, b]);
+    let mut second = first.clone();
+    second["coordinate"]["version"] = "2.0.0".into();
+    second["paths"] = json!([a]);
+    report["findings"]["vulnerabilities"] = json!([first, second]);
+    report["summary"]["vulnerabilities"] = 2.into();
+    let mut fingerprints = None;
+    let mut original = None;
+    for shift in 0..=1 {
+        let shifted = format!("{}{source}", "\n".repeat(shift));
+        let root = repository(&[
+            (a, &shifted),
+            (
+                b,
+                r#"{"packages":{"node_modules/demo":{"version":"1.0.0"}}}"#,
+            ),
+        ]);
+        let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+        let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+        let results = doc["runs"][0]["results"].as_array().expect("results");
+        assert_eq!(results.len(), 4);
+        let mut hashes = std::collections::BTreeSet::new();
+        for (i, result) in results.iter().enumerate() {
+            let physical = &result["locations"][0]["physicalLocation"];
+            assert_eq!(
+                physical["artifactLocation"]["uri"],
+                if i == 3 { b } else { a }
+            );
+            assert_eq!(
+                physical["region"]["startLine"],
+                if i == 3 { 1 } else { i + 3 + shift }
+            );
+            let msg = result["message"]["text"].as_str().expect("text");
+            assert_eq!(msg.contains("npm:demo@2.0.0"), i == 1);
+            assert_eq!(msg.contains("npm:demo@1.0.0"), i != 1);
+            assert!(hashes.insert(result["partialFingerprints"].to_string()));
+        }
+        assert_eq!(fingerprints.get_or_insert_with(|| hashes.clone()), &hashes);
+        let digest = results[0]["properties"]["sourceSha256"]
+            .as_str()
+            .expect("snapshot");
+        assert_eq!(digest.len(), 64);
+        if let Some(head) = original.replace(digest.to_owned()) {
+            assert_ne!(
+                head, digest,
+                "a shifted checkout cannot reuse PR head coordinates"
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_sarif_structured_lock_versions() {
+    for (path, registry, source, line) in [
+        ("yarn.lock", "npm", "\"demo@^1\":\n  version \"1.0.0\"\n", 2),
+        (
+            "yarn.lock",
+            "npm",
+            "\"demo@npm:^1\":\n  version: 1.0.0\n  resolution: \"demo@npm:1.0.0\"\n",
+            2,
+        ),
+        (
+            "poetry.lock",
+            "pypi",
+            "[[package]]\nname = 'DeMo._Pkg'\nversion = '1.0.0'\n",
+            3,
+        ),
+        (
+            "go.mod",
+            "go",
+            "module example.org/project\nrequire (\n example.org/demo v1.0.0 // indirect\n)\n",
+            3,
+        ),
+        (
+            "composer.lock",
+            "packagist",
+            "{\n \"packages\": [{\"name\":\"example/demo\",\"version\":\"v1.0.0\"}]\n}",
+            2,
+        ),
+        (
+            "packages.lock.json",
+            "nuget",
+            "{\n\"dependencies\":{\"net9.0\":{\"Demo\":{\"resolved\":\"1.0.0\"}}}}",
+            2,
+        ),
+        (
+            "bun.lock",
+            "npm",
+            "{\n // test\n \"packages\": {\n \"demo\": [\"demo@1.0.0\", \"\", {}, \"\"],\n },\n}",
+            4,
+        ),
+        (
+            "pnpm-lock.yaml",
+            "npm",
+            "lockfileVersion: '9.0'\nimporters: {}\npackages:\n  demo@2.0.0: {}\n  'demo@1.0.0':\n    resolution: {}\nsnapshots:\n  demo@1.0.0: {}\n",
+            5,
+        ),
+        (
+            "Cargo.lock",
+            "crates",
+            "version = 4\n[[package]]\nname = 'demo'\nversion = '1.0.0'\nsource = 'registry+https://github.com/rust-lang/crates.io-index'\n",
+            4,
+        ),
+        (
+            "uv.lock",
+            "pypi",
+            "version = 1\n[[package]]\nname = 'demo'\nversion = '1.0.0'\nsource = { registry = 'https://pypi.org/simple' }\n",
+            4,
+        ),
+    ] {
+        let mut report = fixture();
+        let finding = &mut report["findings"]["vulnerabilities"][0];
+        let name = match path {
+            "poetry.lock" => "demo-pkg",
+            "go.mod" => "example.org/demo",
+            "composer.lock" => "example/demo",
+            _ => "demo",
+        };
+        let version = if registry == "go" { "v1.0.0" } else { "1.0.0" };
+        finding["coordinate"] = json!({"registry":registry,"name":name,"version":version});
+        finding["paths"] = json!([path]);
+        let root = repository(&[(path, source)]);
+        let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+        let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+        let region = &doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"];
+        assert_eq!(region["startLine"], line, "{path}");
+        let column = source
+            .lines()
+            .nth(line - 1)
+            .expect("line")
+            .find(version)
+            .expect("version")
+            + 1;
+        assert_eq!(region["startColumn"], column);
+        assert_eq!(region["endColumn"], column + version.len());
+    }
+}
+
+#[test]
+fn audit_sarif_version_bump_keeps_identity_from_file_only_archive() {
+    let root = repo();
+    let file = root.path().join("input.json");
+    let mut report = fixture();
+    write_legacy_analysis(&file, &report);
+    let old = document(&offline(&file, &["--sarif"]), 1);
+    let previous = &old["runs"][0]["results"][0];
+    assert!(
+        previous["locations"][0]["physicalLocation"]
+            .get("region")
+            .is_none()
+    );
+    for version in ["1.0.0", "1.0.1"] {
+        let source = format!(r#"{{"packages":{{"node_modules/demo":{{"version":"{version}"}}}}}}"#);
+        let checkout = repository(&[("package-lock.json", &source)]);
+        report["findings"]["vulnerabilities"][0]["coordinate"]["version"] = version.into();
+        let server = server(&serde_json::to_vec(&report).expect("fixture"));
+        let saved = checkout.path().join("saved.json");
+        let output = run(
+            checkout.path(),
+            Some(&server.origin()),
+            &["--json", "--save-analysis", saved.to_str().expect("path")],
+        );
+        assert_eq!(output.status.code(), Some(1));
+        let doc = document(&offline(&saved, &["--sarif"]), 1);
+        let current = &doc["runs"][0]["results"][0];
+        assert_eq!(
+            previous["partialFingerprints"],
+            current["partialFingerprints"]
+        );
+        assert_eq!(
+            current["locations"][0]["physicalLocation"]["region"]["startLine"],
+            1
+        );
+    }
+}
+
+#[test]
+fn audit_sarif_bundled_supplier_and_missing_package_evidence() {
+    let source = r#"{
+  "packages":{
+    "node_modules/demo":{"version":"9.9.9"},
+    "node_modules/build-fixture":{"version":"2.0.0"}
+  }
+}"#;
+    let root = repository(&[("package-lock.json", source)]);
+    let mut report = combined_decisions();
+    report["bundled"] = bundled();
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let results = doc["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 3);
+    for result in results {
+        let location = &result["locations"][0]["physicalLocation"];
+        if result["properties"]["package"] == "npm:demo" {
+            assert!(location.get("region").is_none());
+        } else {
+            assert_eq!(location["region"]["startLine"], 4);
+        }
+    }
+}
+
+#[test]
+fn audit_sarif_columns_count_utf16_after_unicode_and_crlf() {
+    let source = "{\r\n  \"packages\": {\"node_modules/demo\":{\"note\":\"📦é\",\"version\":\"1.0.0\"}}\r\n}";
+    let root = repository(&[("package-lock.json", source)]);
+    let mock = server(REPORT);
+    let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let region = &doc["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"];
+    let line = source.lines().nth(1).expect("record");
+    let start = line
+        .split_once("1.0.0")
+        .expect("version")
+        .0
+        .encode_utf16()
+        .count()
+        + 1;
+    assert_eq!(
+        region,
+        &json!({"startLine":2,"startColumn":start,"endLine":2,"endColumn":start+5})
+    );
 }

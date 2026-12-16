@@ -8,6 +8,7 @@ mod assessment;
 pub(crate) mod explain;
 pub(crate) mod inventory;
 mod lifecycle;
+pub(crate) mod locations;
 pub(crate) mod remediation;
 pub(crate) mod saved;
 #[cfg(test)]
@@ -99,3 +100,12 @@ fn metadata_total(c: &MetadataCoverage) -> Option<u64> {
 
 #[cfg(test)]
 mod tests;
+
+// PyPI treats runs of dots, dashes and underscores as a single dash.
+fn pypi_name(name: &str) -> String {
+    name.split(['.', '-', '_'])
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase()
+}

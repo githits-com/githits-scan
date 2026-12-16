@@ -151,6 +151,11 @@ pub fn run(
             prepared.component,
         )
     };
+    // The API consumes the upload. Keep its bounded snapshot only when we need
+    // local source evidence after receiving the affected coordinates.
+    let snapshot = (request.sbom.is_none()
+        && (request.format == Format::Sarif || request.save_analysis.is_some()))
+    .then(|| submission.upload.clone());
     let report = api
         .audit(submission, &mut |event| {
             if super::progress::visible(event, request.format == Format::Text && !request.quiet) {
@@ -167,11 +172,30 @@ pub fn run(
         }
         .into());
     }
+    let locations = snapshot
+        .map(|files| {
+            crate::audit::locations::collect(
+                &files,
+                component
+                    .as_ref()
+                    .map(|c| (c.wire_path.as_str(), c.path.as_str())),
+                &report,
+            )
+        })
+        .unwrap_or_default();
     let skipped = request.sbom.map(|_| inventory.skipped);
     if let Some(path) = request.save_analysis {
-        saved::save(path, &report, &manifests, &policy, skipped.as_deref())?;
+        saved::save(
+            path,
+            &report,
+            &manifests,
+            &policy,
+            skipped.as_deref(),
+            &locations,
+        )?;
     }
-    let (view, outcome) = project(&report, manifests, &policy, skipped);
+    let (mut view, outcome) = project(&report, manifests, &policy, skipped);
+    view.locations = locations;
     write_result(
         &view,
         request.format,

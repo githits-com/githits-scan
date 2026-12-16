@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::view::{BundledMatch, View};
 use crate::api::upload::check_path;
+use crate::audit::locations::{Locations, Site};
 use crate::commands::safe;
 
 mod components;
@@ -17,6 +18,7 @@ pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
     out.write_all(br#"{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"results":["#)?;
     let mut run = Run {
         out,
+        locations: &view.locations,
         rules: Vec::new(),
         indices: BTreeMap::new(),
         notes: messages::coverage(view)?,
@@ -40,6 +42,7 @@ pub(super) fn write(view: &View, out: &mut dyn Write) -> io::Result<()> {
 
 struct Run<'a> {
     out: &'a mut dyn Write,
+    locations: &'a Locations,
     rules: Vec<Value>,
     indices: BTreeMap<String, usize>,
     notes: Vec<Value>,
@@ -70,14 +73,29 @@ struct Alert<'a> {
 #[derive(Default)]
 struct PackageRule<'a> {
     score: Option<f64>,
-    files: BTreeMap<&'a str, Vec<usize>>,
+    files: BTreeMap<&'a str, BTreeMap<Option<&'a Site>, Vec<usize>>>,
 }
 
 fn packages(run: &mut Run<'_>, view: &View) -> io::Result<()> {
     let guidance = messages::guidance(view, &mut run.notes);
     for ((id, package), group) in package_rules(view, &mut run.notes) {
-        for (file, indices) in group.files {
-            let (level, text) = messages::package_alert(view, id, file, &indices, &guidance);
+        write_package(group, run, view, id, package, &guidance)?;
+    }
+    Ok(())
+}
+
+fn write_package(
+    group: PackageRule<'_>,
+    run: &mut Run<'_>,
+    view: &View,
+    id: &str,
+    package: &str,
+    guidance: &messages::Guidance<'_>,
+) -> io::Result<()> {
+    for (file, occurrences) in group.files {
+        let multiple = occurrences.len() > 1;
+        for (site, indices) in occurrences {
+            let (level, text) = messages::package_alert(view, id, file, &indices, guidance);
             let alert = Alert {
                 id,
                 package,
@@ -85,7 +103,7 @@ fn packages(run: &mut Run<'_>, view: &View) -> io::Result<()> {
                 score: group.score,
                 level,
             };
-            run.result(&alert, file, &text)?;
+            run.result(&alert, file, &text, site, multiple)?;
         }
     }
     Ok(())
@@ -142,10 +160,29 @@ fn package_rules<'a>(
                 .into_iter()
                 .chain(score(f))
                 .max_by(f64::total_cmp);
-            rule.files.entry(file).or_default().push(index);
+            rule.add(file, sites(&view.locations, file, &f.package), index);
         }
     }
     groups
+}
+
+impl<'a> PackageRule<'a> {
+    fn add(&mut self, file: &'a str, sites: &'a [Site], index: usize) {
+        let entries = self.files.entry(file).or_default();
+        if sites.is_empty() {
+            entries.entry(None).or_default().push(index);
+        }
+        for site in sites {
+            entries.entry(Some(site)).or_default().push(index);
+        }
+    }
+}
+
+fn sites<'a>(locations: &'a Locations, file: &str, subject: &str) -> &'a [Site] {
+    locations
+        .get(file)
+        .and_then(|f| f.subjects.get(subject))
+        .map_or(&[], Vec::as_slice)
 }
 
 fn score(f: &super::view::Finding) -> Option<f64> {
@@ -261,7 +298,29 @@ fn archive_results(
             score: None,
             level: "warning",
         };
-        run.result(&alert, file, &text)?;
+        let mut subjects = BTreeSet::from([package]);
+        for group in &groups {
+            subjects.extend(
+                group
+                    .facts
+                    .component_observation_ids
+                    .iter()
+                    .flatten()
+                    .map(String::as_str),
+            );
+        }
+        let locations = run.locations;
+        let found: BTreeSet<_> = subjects
+            .into_iter()
+            .flat_map(|key| sites(locations, file, key))
+            .collect();
+        if found.is_empty() {
+            run.result(&alert, file, &text, None, false)?;
+        }
+        let multiple = found.len() > 1;
+        for site in found {
+            run.result(&alert, file, &text, Some(site), multiple)?;
+        }
     }
     Ok(())
 }
@@ -280,7 +339,14 @@ fn valid_path(file: &str) -> bool {
 }
 
 impl Run<'_> {
-    fn result(&mut self, alert: &Alert<'_>, file: &str, text: &str) -> io::Result<()> {
+    fn result(
+        &mut self,
+        alert: &Alert<'_>,
+        file: &str,
+        text: &str,
+        site: Option<&Site>,
+        multiple: bool,
+    ) -> io::Result<()> {
         if !valid_path(file) {
             self.notes.push(notice(
                 "warning",
@@ -301,7 +367,8 @@ impl Run<'_> {
                 encode(scope, false)
             ),
         };
-        let hash = fingerprint(alert, &rule_id, file);
+        // Preserve existing file identity for a single alert, including version bumps.
+        let hash = fingerprint(alert, &rule_id, file, site.filter(|_| multiple));
         if !self.indices.is_empty() {
             self.out.write_all(b",")?;
         }
@@ -310,7 +377,7 @@ impl Run<'_> {
             self.rules.len() - 1
         });
 
-        let properties = match alert.source {
+        let mut properties = match alert.source {
             Source::Component { usage, scope } => {
                 json!({"componentUsage":usage,"scope":scope,"advisory":alert.id})
             }
@@ -318,13 +385,16 @@ impl Run<'_> {
                "matches":groups.iter().map(|g|json!({"basis":g.facts.match_basis,"members":g.facts.member_paths})).collect::<Vec<_>>()}),
             Source::Package => json!({"package":alert.package,"advisory":alert.id}),
         };
+        let mut physical = json!({"artifactLocation":{"uri":encode(file,true)}});
+        if let Some(site) = site {
+            physical["region"] = json!({"startLine":site.line,"endLine":site.line,
+                "startColumn":site.column,"endColumn":u64::from(site.column.get())+u64::from(site.width.get())});
+            properties["sourceSha256"] = json!(self.locations[file].sha256);
+        }
         let result = json!({
             "ruleId":rule_id,"ruleIndex":index,"level":alert.level,
             "message":message(text),
-            "locations":[{"physicalLocation":{
-                "artifactLocation":{"uri":encode(file,true)},
-                "region":{"startLine":1,"startColumn":1,"endLine":1,"endColumn":1}
-            }}],
+            "locations":[{"physicalLocation":physical}],
             "partialFingerprints":{"primaryLocationLineHash":format!("{hash:016x}:1")},
             "properties":properties
         });
@@ -359,12 +429,12 @@ fn rule(rule_id: &str, alert: &Alert<'_>) -> Value {
         Source::Package => (
             "Dependency advisory",
             "A dependency in the indicated file matches a security advisory.",
-            "Check the affected versions and any proposed changes against your project requirements. The location marks the beginning of the file.",
+            "Check the affected versions and any proposed changes against your project requirements.",
         ),
         Source::Bundled { .. } => (
             "Conditional bundled component advisory",
             "A component shipped inside a selected package archive matches a security advisory.",
-            "Compare the installed archive’s platform and digest with the reported archive. The location marks the beginning of the input file.",
+            "Compare the installed archive’s platform and digest with the reported archive.",
         ),
     };
     let mut rule = json!({
@@ -390,13 +460,17 @@ fn rule(rule_id: &str, alert: &Alert<'_>) -> Value {
 
 // FNV-1a over length-prefixed UTF-8 fields. A reproducible comparison key,
 // independent of Rust's hasher, input order, prose, scores and fix suggestions.
-fn fingerprint(alert: &Alert<'_>, rule_id: &str, file: &str) -> u64 {
+fn fingerprint(alert: &Alert<'_>, rule_id: &str, file: &str, site: Option<&Site>) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let extra = match alert.source {
         Source::Bundled { archive, .. } => archive,
         Source::Package | Source::Component { .. } => &[][..],
     };
-    for field in [rule_id, file].into_iter().chain(extra.iter().copied()) {
+    for field in [rule_id, file]
+        .into_iter()
+        .chain(extra.iter().copied())
+        .chain(site.map(|s| s.slot.as_str()).filter(|s| !s.is_empty()))
+    {
         for byte in (field.len() as u64)
             .to_le_bytes()
             .into_iter()

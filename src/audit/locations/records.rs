@@ -1,0 +1,179 @@
+//! Records whose grammar supplies an exact version together with its owner.
+use super::Input;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Composer<'a> {
+    #[serde(borrow)]
+    packages: Vec<Package<'a>>,
+    #[serde(borrow, default, rename = "packages-dev")]
+    dev: Vec<Package<'a>>,
+}
+#[derive(Deserialize)]
+struct Package<'a> {
+    name: String,
+    version: &'a str,
+}
+
+pub(super) fn composer(input: &mut Input<'_>) -> Option<()> {
+    let lock: Composer<'_> = serde_json::from_str(input.source).ok()?;
+    for (scope, entries) in [("runtime", lock.packages), ("dev", lock.dev)] {
+        composer_entries(input, scope, entries)?;
+    }
+    Some(())
+}
+
+fn composer_entries(input: &mut Input<'_>, scope: &str, entries: Vec<Package<'_>>) -> Option<()> {
+    for entry in entries {
+        let version = entry.version;
+        let name = entry.name.as_str();
+        let version = if input.keys.contains(&("packagist", name, version)) {
+            version
+        } else {
+            version.strip_prefix('v').unwrap_or(version)
+        };
+        input.record(
+            ("packagist", name, version),
+            input.source.substr_range(version)?.start,
+            scope,
+        );
+    }
+    Some(())
+}
+
+#[derive(Deserialize)]
+struct Nuget<'a> {
+    #[serde(borrow)]
+    dependencies: BTreeMap<String, BTreeMap<String, Resolution<'a>>>,
+}
+
+#[derive(Deserialize)]
+struct Resolution<'a> {
+    #[serde(borrow)]
+    resolved: Option<&'a str>,
+}
+
+pub(super) fn nuget(input: &mut Input<'_>) -> Option<()> {
+    let lock: Nuget<'_> = serde_json::from_str(input.source).ok()?;
+    for (framework, packages) in lock.dependencies {
+        nuget_entries(input, &framework, packages)?;
+    }
+    Some(())
+}
+
+fn nuget_entries(
+    input: &mut Input<'_>,
+    framework: &str,
+    packages: BTreeMap<String, Resolution<'_>>,
+) -> Option<()> {
+    for (name, entry) in packages {
+        let Some(version) = entry.resolved else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        let name = if input.keys.contains(&("nuget", &name, version)) {
+            &name
+        } else {
+            &lower
+        };
+        input.record(
+            ("nuget", name, version),
+            input.source.substr_range(version)?.start,
+            framework,
+        );
+    }
+    Some(())
+}
+
+pub(super) fn go(input: &mut Input<'_>) -> Option<()> {
+    let mut block = false;
+    for line in input.source.lines() {
+        let code = line.split("//").next()?.trim();
+        let mut words = code.split_whitespace();
+        let (name, version) = match (words.next(), words.next(), words.next(), words.next()) {
+            (Some("require"), Some("("), None, None) => {
+                block = true;
+                continue;
+            }
+            (Some(")"), None, None, None) => {
+                block = false;
+                continue;
+            }
+            (Some("require"), Some(name), Some(version), None) => (name, version),
+            (Some(name), Some(version), None, None) if block => (name, version),
+            _ => continue,
+        };
+        input.record(
+            ("go", name, version),
+            input.source.substr_range(version)?.start,
+            name,
+        );
+    }
+    Some(())
+}
+
+// A Yarn classic stanza identifies its package by the selector. Modern
+// workspaces and aliases can have different identities, so use the explicit
+// npm resolution from Yarn Berry instead.
+pub(super) fn yarn(input: &mut Input<'_>) -> Option<()> {
+    let mut selector = "";
+    let mut version = None;
+    for line in input.source.lines() {
+        if !line.starts_with(' ') {
+            selector = line.strip_suffix(':').unwrap_or_default();
+            version = None;
+            continue;
+        }
+        let Some(field) = line.strip_prefix("  ") else {
+            continue;
+        };
+        if let Some(value) = field.strip_prefix("version ") {
+            classic(input, selector, value)?;
+        } else if let Some(value) = field.strip_prefix("version: ") {
+            version = Some(value.trim_matches('"'));
+        } else if let Some(value) = field.strip_prefix("resolution: ") {
+            berry(input, selector, version, value)?;
+        }
+    }
+    Some(())
+}
+
+fn classic(input: &mut Input<'_>, selector: &str, value: &str) -> Option<()> {
+    let Some(version) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
+        return Some(());
+    };
+    let mut names = selector
+        .split(", ")
+        .map(|s| s.trim_matches('"').rsplit_once('@'));
+    let Some(Some((name, range))) = names.next() else {
+        return Some(());
+    };
+    if name.contains("@npm:")
+        || range.contains(':')
+        || !names.all(|pair| pair.is_some_and(|(n, _)| n == name))
+    {
+        return Some(());
+    }
+    input.record(
+        ("npm", name, version),
+        input.source.substr_range(version)?.start,
+        selector,
+    );
+    Some(())
+}
+
+fn berry(input: &mut Input<'_>, selector: &str, version: Option<&str>, value: &str) -> Option<()> {
+    if let Some((name, resolved)) = value.trim_matches('"').rsplit_once("@npm:")
+        && let Some(version) = version
+        && version == resolved
+        && !selector.is_empty()
+    {
+        input.record(
+            ("npm", name, version),
+            input.source.substr_range(version)?.start,
+            selector,
+        );
+    }
+    Some(())
+}
