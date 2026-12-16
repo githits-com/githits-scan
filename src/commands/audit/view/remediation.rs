@@ -181,6 +181,8 @@ impl ScopeCause {
 
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Record {
+    #[serde(skip)]
+    pub support: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurrence_scope: Option<crate::audit::explain::OccurrenceScope>,
     pub subject: String,
@@ -243,6 +245,7 @@ pub(in crate::commands::audit) struct Finding {
 pub(in crate::commands::audit) struct Change {
     /// Original consumed change, including archive-only data.
     pub data: wire::Change,
+    pub support: Vec<String>,
     /// Compact checked effects; None preserves optional evidence absence.
     pub reasons: Option<Vec<Reason>>,
 }
@@ -266,6 +269,7 @@ impl Record {
         requesters: &Requesters<'_>,
     ) -> Self {
         Self {
+            support: BTreeSet::new(),
             occurrence_scope: None,
             subject: coordinate(&r.subject),
             recorded_requests: requesters.joint(r),
@@ -277,6 +281,7 @@ impl Record {
                 .iter()
                 .map(|change| Change {
                     data: change.clone(),
+                    support: Vec::new(),
                     reasons: change.reasons.as_ref().map(|reasons| {
                         reasons
                             .iter()

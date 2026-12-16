@@ -154,6 +154,7 @@ pub(super) fn write(
 }
 
 fn problem_details(problems: &[&view::Finding], out: &mut dyn Write) -> io::Result<()> {
+    let mut seen = BTreeSet::new();
     for f in problems {
         write!(
             out,
@@ -176,6 +177,11 @@ fn problem_details(problems: &[&view::Finding], out: &mut dyn Write) -> io::Resu
             write!(out, ": {}", safe(title))?;
         }
         writeln!(out)?;
+    }
+    for note in problems.iter().flat_map(|f| &f.support) {
+        if seen.insert(note) {
+            render::remediation::line(note, "  ", out)?;
+        }
     }
     let files = problems
         .iter()

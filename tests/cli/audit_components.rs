@@ -67,7 +67,7 @@ fn component_audit_sends_only_selected_bytes_under_the_wire_name() {
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
     let post = String::from_utf8_lossy(&requests[0]);
-    assert!(post.contains("report_version=5&minimum_release_age_days=3"));
+    assert!(post.contains("report_version=6&minimum_release_age_days=3"));
     assert!(post.contains("filename=\"infra/component.yml\""));
     assert!(post.contains(MANIFEST));
     assert!(!post.contains("githits-components.yml"));
@@ -87,7 +87,7 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
     let mut report = components_only();
     report["summary"] = clean()["summary"].clone();
     report["coverage"] = clean()["coverage"].clone();
-    report["lifecycle"] = clean()["lifecycle"].clone();
+    report["lifecycle"]["coverage"] = clean()["lifecycle"]["coverage"].clone();
     report["bundled"] = crate::support::audit::bundled();
     report["components"]["rows"][0]["id"] = "component-example".into();
     report["bundled"]["groups"][1]["coordinate"] =

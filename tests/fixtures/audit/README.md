@@ -76,5 +76,5 @@ a release line. `upstream-failed.json` pairs that line’s missing evidence with
 the report-wide failure to exercise the risk of duplicate explanations at
 adoption. Two cases with no rows distinguish a failed read from an initial
 catalogue that is not yet available. The package and component examples
-omit the report-wide gap. These cases currently test only rejection
-of an unrequested report version while Scan requests v5.
+omit the report-wide gap. Tests verify the explanations, saved evidence and
+exit policy independently of advisory counts.

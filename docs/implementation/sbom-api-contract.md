@@ -31,7 +31,7 @@ The API is pre-production: the `/v1` contract is not yet frozen and the SBOM ope
 ### Component inventory
 
 For `audit --sbom`, read at most 16,777,216 document bytes plus one byte to
-detect overflow. Submit one audit v5 job with one `files[]` part named
+detect overflow. Submit one audit v6 job with one `files[]` part named
 `component.yml` containing schema version 1 and an ordered YAML list of
 generated IDs and compact targets. Packages use a separate version string.
 For GitHub Actions with a literal ref, the target includes that ref.
@@ -290,7 +290,7 @@ was retained. Binary compatibility is pinned by exact output/exit tests.
 ## Shared audit transport
 
 Audit uses the same upload/job limits, security, progress framing and result path
-with `kind=audit&format=json&report_version=5` and `application/json` result media.
+with `kind=audit&format=json&report_version=6` and `application/json` result media.
 Audit also sends `minimum_release_age_days` when its configured value is positive.
 The result must confirm the same effective value before output, including when
 the report contains no outdated findings. An omitted release-age confirmation

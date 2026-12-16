@@ -118,11 +118,19 @@ Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`
 provenance, required `summary`, and useful common groups:
 `vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
-omitted. Version 3 and 5 producer reports include `lifecycle`. Version 4 reports
+omitted. Version 3, 5 and 6 producer reports include `lifecycle`. Version 4 reports
 carry their original `deprecated` findings and `deprecation_coverage` in place
 of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
+
+For v6 the required `lifecycle.upstream_support` array groups selected
+versions, paths, component IDs and target versions by package or repository
+and release line. It retains security claims, dates, source attribution and
+gaps. Preserve `status_evidence` when supplied for undated claims. The optional
+`lifecycle.upstream_support_gap` retains the catalogue source and reason once
+per report. Empty or absent evidence makes no support guarantee. These
+informational facts are independent of advisory and native coverage counts.
 
 The canonical `lifecycle` subtree contains native events, distinct source
 observations with exact affected coordinates/paths, retained registry warnings,
@@ -159,14 +167,14 @@ contain confirmed package advisories. Conditional bundled matches remain in
 Saved explanation JSON has `schema_version: 2`, `kind: audit_explanation`,
 `analysis`, selected `problems`, `sources`, `issues`, `audit_incomplete`,
 `audit_actionable_incomplete`, `audit_issues` and optional `remediation`.
-Focused output includes `audit_lifecycle` from versions 3 and 5 or
+Focused output includes `audit_lifecycle` from versions 3, 5 and 6 or
 `audit_deprecated` and `audit_deprecation_coverage` from version 4. Focused advisory
 algorithms remain source-local; native audit evidence and the whole-audit outcome
 are preserved. A saved analysis is a separate format with
-`format: githits-scan-analysis`, archive schema 2 or 3, and producer report version 3, 4 or 5. Raw version 4 and 5 results
+`format: githits-scan-analysis`, archive schema 2 or 3, and producer report version 3 through 6. Raw version 4 through 6 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
-Version 3 recommendations carry `blockers`. Version 4 and 5 recommendations carry
+Version 3 recommendations carry `blockers`. Version 4 through 6 recommendations carry
 `causes`. A cause carries
 `kind`, `operation`, `reason`, `witness` with its diagnostic data, and `next_action`.
 Each remediation-level `path_explanations` row carries `findings`, the candidate

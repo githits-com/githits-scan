@@ -1,11 +1,37 @@
 # Audit consumer
 
 `githits-scan audit [PATH]` submits the selected files as one combined asynchronous
-analysis. The API client requests version 5, which combines native lifecycle and
+analysis. The API client requests version 6, which combines upstream security support, native lifecycle and
 compact remediation in one result. Scan leaves `artifact_platforms` omitted so the
 service checks all supported archives represented in the selected evidence,
 including universal wheels. The service owns parsing, applicability and metadata
 assessment. Scan owns evidence interpretation, output and exit policy.
+
+## Upstream security support
+
+The service owns product mapping and release lines. Scan uses the supplied
+status at audit time, including on replay. The API decoder requires
+`lifecycle.upstream_support` in v6. The optional report-wide
+`upstream_support_gap` distinguishes a failed read from a catalogue awaiting
+its first refresh. Explain it once, keep usable lines and never infer complete
+coverage from omission. A new audit can retry a read. Wait for the first
+refresh if the catalogue was unavailable.
+
+The command view matches installed packages by canonical registry, name,
+exact version and file scope. Component IDs link observations to selected
+versions, including proved repository tags. An npm name never identifies a
+Node.js installation. Match targets only within the supplying subject and
+only at an exact reported target version. Advice owns its own file scope.
+A reported fix without target evidence carries no support guarantee.
+
+Show selected end-of-life lines independently of advisory counts, once per
+subject and line. Keep stale observations qualified and conflicts unresolved.
+If a source reports support status without a date, retain its claim and
+observation time without inventing an end date. A missing security date alone
+proves neither support nor end of life. Support notices do not add SARIF alerts,
+affect policy or alter native counts. The service can now establish a native
+yank from accepted catalogue evidence alone. Such a finding still causes exit 1.
+No second package lookup or SBOM generation change is involved.
 
 ## Existing SBOMs
 
@@ -117,7 +143,7 @@ basename `component.yml`. Selection, diagnostics and saved reports use
 the authored filename. The name distinguishes the inventory from unrelated
 component YAML. The service validates [ComponentManifestV1](https://api.githits.dev/v1/openapi.json).
 
-Audit v5 returns component usages with their own findings, evidence and
+Audit v6 returns component usages with their own findings, evidence and
 incomplete checks. Package versions and repository commits have different
 scopes. Unconfirmed action and workflow applicability remains visible.
 The component renderer explains generic GitHub and OSV coverage messages in
@@ -131,7 +157,7 @@ exit 0. Findings, gaps and usage counts remain separate from package totals.
 
 Saved Scan analyses with component evidence use archive format 3, which
 requires a component-aware reader. Dependency-only archives continue to
-use format 2. Use a component-aware Scan for direct v4 or v5 result replay
+use format 2. Use a component-aware Scan for direct v4, v5 or v6 result replay
 when the report contains component evidence.
 
 Human output omits empty finding totals and keeps package warnings distinct.
@@ -157,14 +183,14 @@ never establish package reachability.
 
 Audit and saved-explanation JSON use Scan schema 2. Empty optional common groups
 are omitted. `summary` is required. Native lifecycle evidence is present for
-versions 3 and 5. Version 4 carries legacy deprecation findings and coverage.
-Versions 4 and 5 require compact remediation, including a disposition when no
+versions 3, 5 and 6. Version 4 carries legacy deprecation findings and coverage.
+Versions 4 through 6 require compact remediation, including a disposition when no
 guidance is needed. The API decoder validates the lifecycle and remediation
 layouts independently.
 `incomplete`
 means factual coverage gaps or inconsistent consumed evidence, independently of
-positive findings. Replay supports producer schemas 3, 4 and 5. A live result in
-a format other than version 5 fails with exit 3, request ID and an explanation
+positive findings. Replay supports producer schemas 3 through 6. A live result in
+a format other than version 6 fails with exit 3, request ID and an explanation
 before writing output. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
 
@@ -389,8 +415,8 @@ Archive format 3 requires producer `components` evidence. SBOM audits add
 `skipped_components`, including an empty list when nothing was skipped.
 Repository audits omit the list and preserve authored component names. Older readers reject format 3, preventing
 them from discarding component findings and reporting a clean dependency audit.
-The same offline command accepts raw version 4 and 5 job results and format 2
-archives containing version 3, 4 or 5. A raw result carries producer provenance.
+The same offline command accepts raw version 4 through 6 job results and format 2
+archives containing version 3 through 6. A raw result carries producer provenance.
 Scan archive metadata and local advisory policy are available in the archive
 envelope. Historical reports with bundled facts receive the same assessment as
 live reports. Version 4 replay retains that version's deprecation warnings and
@@ -831,7 +857,7 @@ inspection described above; replay and inspection make no API call.
 
 `api::AuditApi` is injectable independently of `SbomApi`. `HttpSbomApi` implements
 both using one internal operation selector and one submit/events/result path.
-Audit requests `kind=audit&format=json&report_version=5` in the query, leaving multipart files and
+Audit requests `kind=audit&format=json&report_version=6` in the query, leaving multipart files and
 canonical upload-size estimation unchanged. Result media is `application/json`.
 One accepted job is never resubmitted for an events/result failure. Current full
 snapshots replace progress even when revisions are equal; reconnect starts with
@@ -850,13 +876,12 @@ global reconnect count or new polling fallback. Explicit HTTP 429 refusals at an
 request share the [bounded rate-limit policy](sbom-api-contract.md#rate-limit-recovery).
 
 `api::audit::Report` decodes version 3 native lifecycle evidence, version 4 legacy
-deprecation with compact decisions, and version 5 native lifecycle with compact
-decisions. Structural validation checks required fields, including required
-nullable fields. Live Scan requires service support for version 5. Unsupported
+deprecation with compact decisions, version 5 native lifecycle with compact
+decisions and version 6 with upstream support. Structural validation checks required fields, including required
+nullable fields. Live Scan requires service support for version 6. Unsupported
 live versions fail with the result request ID. If the service rolls back its
-version 5 support, share that request ID with support. A newer returned format may
-need a newer Scan release for future audits. Replay of a v5 result requires a Scan
-release with v5 support.
+version 6 support, share that request ID with support. A newer returned format may
+need a newer Scan release for future audits. Keep a v6-capable Scan for replay of v6 results when rolling back to a reader that only supports v5.
 
 Pure interpretation checks common advisory/outdated coverage, summary/group/gap
 counts, duplicate origins, and the reported native lifecycle or deprecation evidence. The compact report has
@@ -1187,7 +1212,7 @@ a disagreement marks the report unverified/incomplete, not a decoding failure.
 Empty attribution paths or a recorded null/empty requirement also mark consumed
 new rows unverified. These optional evidence fields may be absent in native v3 reports.
 Audit and explanation JSON use schema 2. Saved analyses use format 2 or 3 with
-producer report 3, 4 or 5. Replay retains the findings, and vulnerability explanation still selects a component from the full
+producer report 3 through 6. Replay retains the findings, and vulnerability explanation still selects a component from the full
 analysis without hiding its overall outcome.
 
 Scan does not yet request native dependency groups. Group defaults and reconciled
@@ -1214,7 +1239,7 @@ established by the presence of license checks, offline replay or remediation.
 
 ## Public schema publication
 
-The public OpenAPI publishes audit v3, v4 and v5 and the native lifecycle and
+The public OpenAPI publishes audit v3 through v6 and the native lifecycle and
 bundled evidence schemas.
 Some recommendation, blocker and qualified mismatch fields remain partially
 described.

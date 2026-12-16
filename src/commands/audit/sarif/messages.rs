@@ -71,6 +71,9 @@ pub(super) fn package(f: &Finding, id: &str) -> String {
             list(&f.verified_advisory_fixes)
         );
     }
+    for note in &f.support {
+        let _ = write!(text, " {note}.");
+    }
     if !f.verified_advisory_fixes.is_empty() || !f.proposed_fixes.is_empty() {
         text.push_str(" Verify project compatibility before upgrading.");
     }
@@ -205,7 +208,10 @@ pub(super) fn guidance<'a>(view: &'a View, notes: &mut Vec<Value>) -> Guidance<'
 }
 
 pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
-    let mut notes = Vec::new();
+    let mut notes: Vec<_> = render::support::notices(view, false)
+        .iter()
+        .map(|text| notice("note", text))
+        .collect();
     let mut buffer = Vec::new();
     render::native::mismatches(view, &mut buffer, Palette::PLAIN)?;
     if !buffer.is_empty() {

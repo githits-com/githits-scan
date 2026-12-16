@@ -116,7 +116,7 @@ fn server(bytes: &[u8]) -> ScriptedServer {
     if report["schema_version"] == 3 && report.get("summary").is_some() {
         report = combined(report);
     }
-    if report["schema_version"] == 5 && report.get("minimum_release_age_days").is_none() {
+    if report["schema_version"] == 6 && report.get("minimum_release_age_days").is_none() {
         acknowledge_default_release_age(&mut report);
     }
     raw_server(&serde_json::to_vec(&report).expect("report"))
@@ -352,7 +352,7 @@ fn audit_binary_semantic_discrepancy_is_incomplete_without_dumping_raw_evidence(
 
 #[test]
 fn audit_binary_unsupported_reports_fail_without_emitting_or_resubmitting() {
-    for version in [1, 2, 3, 4, 6, u64::MAX] {
+    for version in [1, 2, 3, 4, 5, 7, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"private_field":"opaque"}),
         )
@@ -363,7 +363,7 @@ fn audit_binary_unsupported_reports_fail_without_emitting_or_resubmitting() {
             let output = run(r.path(), Some(&s.origin()), args);
             assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
             assert_eq!(output.stdout, [] as [u8; 0]);
-            assert!(stderr(&output).contains("requires version 5"));
+            assert!(stderr(&output).contains("requires version 6"));
             assert!(!stderr(&output).contains("opaque"));
             assert_eq!(s.requests().len(), 3, "no automatic resubmission");
         }

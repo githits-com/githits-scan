@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use crate::api::MAX_RESPONSE_BYTES;
 use crate::api::audit::{
-    COMPACT_SCHEMA_VERSION, Report, SCHEMA_VERSION as COMBINED_SCHEMA_VERSION,
+    COMBINED_SCHEMA_VERSION, COMPACT_SCHEMA_VERSION, Report, SCHEMA_VERSION as LIVE_SCHEMA_VERSION,
     report::Data,
     wire::{Additional, optional},
 };
@@ -23,7 +23,7 @@ pub(crate) enum Error {
     #[error("analysis exceeds the {MAX_RESPONSE_BYTES}-byte limit")]
     TooLarge,
     #[error(
-        "not a valid saved audit analysis; use analysis format 2 or 3, or a saved audit report version 4 or 5"
+        "not a valid saved audit analysis; use analysis format 2 or 3, or a saved audit report version 4, 5 or 6"
     )]
     Invalid,
     #[error(
@@ -31,7 +31,7 @@ pub(crate) enum Error {
     )]
     Version { version: u64, writer: String },
     #[error(
-        "saved analysis contains audit report version {version}; this Scan requires version 3, 4 or 5. Use its recorded writer for compatible offline replay"
+        "saved analysis contains audit report version {version}; this Scan requires version 3, 4, 5 or 6. Use its recorded writer for compatible offline replay"
     )]
     ProducerVersion { version: u64 },
     #[error("cannot encode saved audit analysis")]
@@ -153,7 +153,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Analysis, Error> {
     if header.format.is_none()
         && matches!(
             header.schema_version,
-            COMPACT_SCHEMA_VERSION | COMBINED_SCHEMA_VERSION
+            COMPACT_SCHEMA_VERSION | COMBINED_SCHEMA_VERSION | LIVE_SCHEMA_VERSION
         )
     {
         return Report::from_bytes(bytes)

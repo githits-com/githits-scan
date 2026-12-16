@@ -17,6 +17,8 @@ pub(in crate::commands::audit) struct Components {
 pub(in crate::commands::audit) struct Row {
     #[serde(flatten)]
     pub observation: wire::Observation,
+    #[serde(skip)]
+    pub support: Option<String>,
     pub findings: Vec<Finding>,
     pub incomplete_checks: Vec<Gap>,
 }
@@ -25,6 +27,8 @@ pub(in crate::commands::audit) struct Row {
 pub(in crate::commands::audit) struct Finding {
     #[serde(flatten)]
     pub facts: wire::Finding,
+    #[serde(skip)]
+    pub support: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ignored: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,6 +59,7 @@ impl Row {
     fn new(row: &wire::Row, policy: &Audit) -> Self {
         Self {
             observation: row.observation.clone(),
+            support: None,
             findings: row
                 .findings
                 .iter()
@@ -62,6 +67,7 @@ impl Row {
                     let ignore = ignored(policy, &facts.advisory_id).cloned();
                     Finding {
                         facts: facts.clone(),
+                        support: Vec::new(),
                         ignored: ignore.is_some(),
                         ignore,
                     }

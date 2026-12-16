@@ -130,6 +130,9 @@ pub(in crate::commands::audit) fn usage_label(
             write!(out, " at {}", safe(version))?;
         }
     }
+    if let Some(note) = &row.support {
+        write!(out, " — {note}")?;
+    }
     if let Some(path) = &usage.path {
         write!(out, " [{}]", safe(path))?;
     }
@@ -173,6 +176,9 @@ pub(in crate::commands::audit) fn write_finding(
         .filter(|fixes| !fixes.is_empty())
     {
         writeln!(out, "      Publisher-reported fixes: {}", list(fixes))?;
+    }
+    for note in &finding.support {
+        writeln!(out, "      {note}")?;
     }
     if !details {
         return Ok(());

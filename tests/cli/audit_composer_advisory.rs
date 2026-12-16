@@ -461,7 +461,7 @@ fn audit_composer_advisory_keeps_legacy_report_version_boundary() {
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(output.stdout, [] as [u8; 0]);
     assert!(stderr(&output).contains("returned report schema version 2"));
-    assert!(stderr(&output).contains("this Scan requires version 5"));
+    assert!(stderr(&output).contains("this Scan requires version 6"));
 }
 
 #[test]
