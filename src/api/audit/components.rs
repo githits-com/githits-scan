@@ -131,11 +131,7 @@ pub(crate) struct Gap {
     _additional: Additional,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_count: Option<u64>,
-    #[serde(
-        default,
-        deserialize_with = "optional",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_id: Option<String>,
     pub check: String,
     pub message: String,
@@ -308,6 +304,9 @@ mod tests {
             input[field] = valid;
             let gap: Gap = serde_json::from_value(input.clone()).expect("gap");
             assert_eq!(serde_json::to_value(gap).expect("gap"), input);
+            input[field] = serde_json::Value::Null;
+            let gap: Gap = serde_json::from_value(input.clone()).expect("absent metadata");
+            assert_eq!(serde_json::to_value(gap).expect("gap"), base);
             input[field] = invalid;
             assert!(serde_json::from_value::<Gap>(input).is_err());
         }

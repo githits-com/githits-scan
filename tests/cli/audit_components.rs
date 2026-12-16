@@ -355,6 +355,7 @@ fn component_gap_metadata_survives_online_save_and_replay() {
 
     for mut native in [compact, report] {
         native["components"] = components.clone();
+        native["components"]["rows"][0]["incomplete_checks"][0]["advisory_id"] = Value::Null;
         let path = r.path().join("report.json");
         fs::write(&path, native.to_string()).expect("producer report");
         let direct = json_output(&offline(&path, &["--json"]), 1);
