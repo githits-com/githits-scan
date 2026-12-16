@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 struct Composer<'a> {
     #[serde(borrow)]
     packages: Vec<Package<'a>>,
-    #[serde(borrow, default, rename = "packages-dev")]
-    dev: Vec<Package<'a>>,
+    #[serde(borrow, rename = "packages-dev")]
+    dev: Option<Vec<Package<'a>>>,
 }
 #[derive(Deserialize)]
 struct Package<'a> {
@@ -18,7 +18,10 @@ struct Package<'a> {
 
 pub(super) fn composer(input: &mut Input<'_>) -> Option<()> {
     let lock: Composer<'_> = serde_json::from_str(input.source).ok()?;
-    for (scope, entries) in [("runtime", lock.packages), ("dev", lock.dev)] {
+    for (scope, entries) in [
+        ("runtime", lock.packages),
+        ("dev", lock.dev.unwrap_or_default()),
+    ] {
         composer_entries(input, scope, entries)?;
     }
     Some(())

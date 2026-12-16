@@ -954,3 +954,32 @@ fn audit_sarif_concurrent_crate_versions() {
         assert_eq!(previous.get_or_insert_with(|| ids.clone()), &ids);
     }
 }
+
+#[test]
+fn audit_sarif_composer_null_dev_inventory() {
+    let source = r#"{
+  "packages": [{"name":"example/demo","version":"v1.0.0"}],
+  "packages-dev": null
+}"#;
+    let rows = location_report(
+        "composer.lock",
+        "packagist",
+        "example/demo",
+        "1.0.0",
+        source,
+    );
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"],
+        json!({"startLine":2,"startColumn":51,"endLine":2,"endColumn":56})
+    );
+}
+
+#[test]
+fn audit_sarif_yaml_unicode_before_version() {
+    let source = "# 📦 café\nlockfileVersion: '9.0'\npackages:\n  '@s/demo@1.0.0': {}\n";
+    let rows = location_report("pnpm-lock.yaml", "npm", "@s/demo", "1.0.0", source);
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"],
+        json!({"startLine":4,"startColumn":12,"endLine":4,"endColumn":17})
+    );
+}
