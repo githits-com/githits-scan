@@ -1,0 +1,49 @@
+{
+  "components": {
+    "summary": {"observations": 5, "findings": 0, "gaps": 0},
+    "rows": [
+      {"id": "web", "target": "pypi:Demo@1.0.0", "version": "1.0.0", "kind": null, "path": null, "findings": [], "incomplete_checks": []},
+      {"id": "worker", "target": "pypi:demo@1.1.1", "version": "1.1.1", "kind": null, "path": null, "findings": [], "incomplete_checks": []},
+      {"id": "runtime", "target": "github:example/runtime@v1.0.0", "repository_url": "https://github.com/example/runtime", "version": "v1.0.0", "kind": null, "path": null, "findings": [], "incomplete_checks": []},
+      {"id": "client", "target": "npm:runtime@1.0.0", "version": "1.0.0", "kind": null, "path": null, "findings": [], "incomplete_checks": []},
+      {"id": "jobs", "target": "pypi:demo@2.0.0", "version": "2.0.0", "kind": null, "path": null, "findings": [], "incomplete_checks": []}
+    ]
+  },
+  "upstream_support": [
+    {
+      "registry": "pypi", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
+      "line": "1", "status": "end_of_life", "ends_on": "2026-09-01", "stale": true,
+      "security_evidence": [
+        {"source": "https://example.org/demo/schedule", "authority": "publisher", "method": "integration",
+         "observed_at": "2026-09-15T12:00:00Z", "revision": null, "ends_on": "2026-09-01"}
+      ],
+      "gaps": [{"source": "https://example.org/demo/schedule", "reason": "line_absent"}],
+      "selected": [
+        {"version": "1.0.0", "paths": [], "component_ids": ["web"]},
+        {"version": "1.1.1", "paths": [], "component_ids": ["worker"]}
+      ],
+      "targets": []
+    },
+    {
+      "registry": "pypi", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
+      "line": "2", "status": "unknown", "ends_on": null, "stale": false,
+      "security_evidence": [],
+      "gaps": [{"source": "https://example.org/demo/schedule", "reason": "security_date_unknown"}],
+      "selected": [{"version": "2.0.0", "paths": [], "component_ids": ["jobs"]}],
+      "targets": []
+    },
+    {
+      "repository_url": "https://github.com/example/runtime", "product": "Runtime", "scope": "Upstream security fixes",
+      "line": "1", "status": "conflicting", "ends_on": null, "stale": false,
+      "security_evidence": [
+        {"source": "https://example.org/runtime/releases", "authority": "publisher", "method": "manual",
+         "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2026-09-01"},
+        {"source": "https://example.org/runtime/schedule", "authority": "publisher", "method": "integration",
+         "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2027-09-01"}
+      ],
+      "gaps": [],
+      "selected": [{"version": "v1.0.0", "paths": [], "component_ids": ["runtime"]}],
+      "targets": []
+    }
+  ]
+}

@@ -152,12 +152,20 @@ fn supplier_coordinate(usage: &crate::api::audit::components::Observation) -> St
     let Some(supplied) = &usage.version else {
         return usage.target.clone();
     };
+    let version = usage.assessed_version.as_ref().unwrap_or(supplied);
+    format!("{}@{version}", supplier_package(usage))
+}
+
+/// Canonical package subject shared by bundled attribution and support targets.
+pub(crate) fn supplier_package(usage: &crate::api::audit::components::Observation) -> String {
+    let Some(supplied) = &usage.version else {
+        return usage.target.clone();
+    };
     let target = usage
         .target
         .strip_suffix(&format!("@{supplied}"))
         .unwrap_or(&usage.target);
-    let version = usage.assessed_version.as_ref().unwrap_or(supplied);
-    let canonical = match target.split_once(':') {
+    match target.split_once(':') {
         Some(("pypi", name)) => {
             let name = name
                 .split(['.', '-', '_'])
@@ -168,8 +176,7 @@ fn supplier_coordinate(usage: &crate::api::audit::components::Observation) -> St
         }
         Some(("nuget", _)) => target.to_ascii_lowercase(),
         _ => target.to_owned(),
-    };
-    format!("{canonical}@{version}")
+    }
 }
 
 fn assess_bundled(

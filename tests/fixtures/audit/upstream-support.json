@@ -1,0 +1,24 @@
+[
+  {
+    "registry": "npm", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
+    "line": "1", "status": "end_of_life", "ends_on": "2026-09-01", "stale": false,
+    "security_evidence": [
+      {"source": "https://example.org/demo/schedule", "authority": "publisher", "method": "integration",
+       "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2026-09-01"}
+    ],
+    "gaps": [],
+    "selected": [{"version": "1.0.0", "paths": ["package-lock.json"], "component_ids": []}],
+    "targets": ["1.1.1"]
+  },
+  {
+    "registry": "npm", "name": "demo", "product": "Demo", "scope": "Upstream security fixes",
+    "line": "2", "status": "supported", "ends_on": "2027-09-01", "stale": false,
+    "security_evidence": [
+      {"source": "https://example.org/demo/schedule", "authority": "publisher", "method": "integration",
+       "observed_at": "2026-10-14T12:00:00Z", "revision": null, "ends_on": "2027-09-01"}
+    ],
+    "gaps": [],
+    "selected": [{"version": "2.0.0", "paths": ["web/package-lock.json"], "component_ids": []}],
+    "targets": ["2.0.0"]
+  }
+]

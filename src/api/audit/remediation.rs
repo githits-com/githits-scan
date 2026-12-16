@@ -7,7 +7,7 @@ use super::wire::{Additional, Coordinate, nullable, optional};
 
 /// Registry selection and advisory evidence for candidate additions.
 pub(crate) mod added;
-/// Compact decision evidence in producer versions 4 and 5.
+/// Compact decision evidence in producer versions 4 through 6.
 pub(crate) mod decisions;
 /// Evidence for whole-project replay of one exact action.
 pub(crate) mod project_verification;

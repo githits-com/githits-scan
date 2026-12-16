@@ -106,7 +106,7 @@ fn audit_sbom_formats_save_and_replay_findings() {
         let saved: Value =
             serde_json::from_slice(&fs::read(&file).expect("archive")).expect("json");
         assert_eq!(saved["schema_version"], 3);
-        assert_eq!(saved["producer_report"]["schema_version"], 5);
+        assert_eq!(saved["producer_report"]["schema_version"], 6);
         assert_eq!(saved["skipped_components"], facts["skipped_components"]);
         assert!(saved["skipped_components"].is_array());
         let focused = offline(&file, &["--explain", "npm:minimist@0.0.8", "--json"]);

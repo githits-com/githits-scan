@@ -264,8 +264,17 @@ Standalone SBOM audits have no repository paths. Their findings appear only
 in run notices. Do not upload them as a replacement for a repository scan.
 SARIF can contain private package names, file paths and ignore reasons.
 
-Audit requests report v5 automatically to show native lifecycle warnings and compact
-fix guidance from a single job. Reports can include potentially applicable advisories
+Audit requests report v6 in one job. Scan flags releases that no longer
+receive upstream security fixes, even when no advisories were found.
+A proposed fix can also be unsupported. Check its warning before upgrading.
+Use `--json` for all reported schedules. The absence of a warning does
+not guarantee support.
+
+End of life alone leaves the exit code unchanged. A verified registry warning
+such as a yanked release still causes exit 1. Version 6 can find these warnings
+in catalogue data that earlier reports missed.
+
+Reports can include potentially applicable advisories
 for code shipped in an exact package archive. Use `--details` to see the advisory IDs,
 archive digest, member files and associated lockfiles. Scan exits 1 for an unignored match
 so you can check which archive you installed. These conditional matches stay separate
@@ -306,8 +315,8 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 `actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
 Audit and explanation JSON use Scan schema 2. `--from-analysis` accepts Scan
-format-2 and format-3 archives with producer report 3, 4 or 5 and raw version
-4 or 5 job results. Scan uses archive format 3 for observed component evidence.
+format-2 and format-3 archives with producer report 3 through 6 and raw version
+4 through 6 job results. Scan uses archive format 3 for observed component evidence.
 Use the recorded Scan writer for older archive formats. Unsupported service
 report versions fail with exit 3 before output, and a completed job is never
 resubmitted automatically.

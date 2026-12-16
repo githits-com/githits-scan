@@ -53,7 +53,7 @@ fn audit_combined_live_keeps_lifecycle_and_compact_decisions_in_one_result() {
     let requests = mock.requests();
     assert_eq!(requests.len(), 3);
     let post = crate::support::head(&requests[0]);
-    assert!(post.contains("report_version=5&minimum_release_age_days=3 "));
+    assert!(post.contains("report_version=6&minimum_release_age_days=3 "));
     assert!(!post.contains("artifact_platforms"));
     for path in ["package-lock.json", "package.json"] {
         assert!(String::from_utf8_lossy(&requests[0]).contains(&format!("filename=\"{path}\"")));
@@ -167,7 +167,7 @@ fn audit_bundled_exact_ignores_survive_archive_and_keep_a_separate_gap() {
         let stored: Value =
             serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
         assert_eq!(stored["schema_version"], 2);
-        assert_eq!(stored["producer_report"]["schema_version"], 5);
+        assert_eq!(stored["producer_report"]["schema_version"], 6);
         assert_eq!(stored["producer_report"]["bundled"], report["bundled"]);
         let replay = document(&offline(&archive, &["--json"]), code);
         let presentation = document(&offline(&archive, &["--presentation-json"]), code);
@@ -355,7 +355,12 @@ fn audit_bundled_keeps_facts_when_a_count_or_binding_cannot_be_verified() {
 fn audit_bundled_raw_v5_and_old_envelopes_keep_archive_bindings() {
     let r = repo();
     let path = r.path().join("analysis.json");
-    let raw = bundle_only();
+    let mut raw = bundle_only();
+    raw["schema_version"] = 5.into();
+    raw["lifecycle"]
+        .as_object_mut()
+        .expect("lifecycle")
+        .remove("upstream_support");
     for version in [3, 4, 5] {
         let mut saved = match version {
             3 => clean(),

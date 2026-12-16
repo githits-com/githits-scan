@@ -14,7 +14,16 @@ pub(in crate::commands::audit) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     if let Some(native) = &view.lifecycle {
-        return write_native(native, details, out, palette);
+        write_native(native, details, out, palette)?;
+        let notes = super::support::notices(view, details);
+        if notes.is_empty() {
+            return Ok(());
+        }
+        writeln!(out, "\n{}", palette.bold("Upstream security support"))?;
+        for note in notes {
+            super::remediation::line(&note, "  ", out)?;
+        }
+        return Ok(());
     }
     let warnings = view.deprecated.as_deref().unwrap_or_default();
     if warnings.is_empty() {

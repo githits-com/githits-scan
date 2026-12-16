@@ -14,6 +14,7 @@ pub(super) mod composer_platform;
 pub(super) mod lifecycle;
 pub(super) mod native;
 pub(super) mod remediation;
+pub(super) mod support;
 
 pub(super) const REQUIRED_FILES_ACTION: &str = "check githits-scan detect and exclusions; add supported files to [lockfiles].manifests in githits-scan.toml";
 
@@ -106,7 +107,7 @@ pub(super) fn write(
     if details {
         maintenance(view, out, palette)?;
     } else if !view.outdated.is_empty() {
-        outdated_preview(&view.outdated, out)?;
+        outdated_preview(&view.outdated, out, palette)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
         let issues: Vec<_> = view
@@ -248,6 +249,8 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         "Audit needs attention for bundled advisories"
     } else if view.actionable_incomplete {
         "Incomplete audit checks need attention"
+    } else if let Some(headline) = support::headline(view) {
+        headline
     } else if has_ignored {
         "No unignored audit findings in available evidence"
     } else {
@@ -335,9 +338,9 @@ fn maintenance(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result
     Ok(())
 }
 
-fn outdated_preview(findings: &[Finding], out: &mut dyn Write) -> io::Result<()> {
+fn outdated_preview(findings: &[Finding], out: &mut dyn Write, palette: Palette) -> io::Result<()> {
     const LIMIT: usize = 3;
-    writeln!(out)?;
+    writeln!(out, "\n{}", palette.bold("Latest releases"))?;
     for finding in findings.iter().take(LIMIT) {
         write!(out, "  {}", safe(&finding.package))?;
         if let Some(latest) = &finding.latest {
@@ -354,6 +357,7 @@ fn outdated_preview(findings: &[Finding], out: &mut dyn Write) -> io::Result<()>
             )?,
         }
         writeln!(out)?;
+        support_lines(finding, out)?;
     }
     if findings.len() > LIMIT {
         writeln!(
@@ -372,6 +376,7 @@ fn outdated(findings: &[Finding], out: &mut dyn Write, palette: Palette) -> io::
     heading("Outdated versions", findings.len(), out, palette)?;
     for finding in findings {
         finding_line(finding, out)?;
+        support_lines(finding, out)?;
         if let Some(update) = &finding.routine_update {
             routine_update(update, out)?;
         }
@@ -410,13 +415,17 @@ fn vulnerability_rows(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let mut candidates = BTreeMap::<_, usize>::new();
+    let mut shown = BTreeSet::new();
     for finding in findings {
         if !details && view.tentative_composer_finding(&finding.files, finding.malicious) {
             *candidates
                 .entry((&finding.package, &finding.files))
                 .or_default() += 1;
-        } else {
-            vulnerability(finding, details, out)?;
+            continue;
+        }
+        vulnerability(finding, details, out)?;
+        for note in finding.support.iter().filter(|note| shown.insert(*note)) {
+            remediation::line(note, "    ", out)?;
         }
     }
     for ((package, files), count) in candidates {
@@ -427,6 +436,13 @@ fn vulnerability_rows(
             paths(files),
             crate::commands::plural(count, "finding")
         )?;
+    }
+    Ok(())
+}
+
+fn support_lines(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
+    for note in &f.support {
+        remediation::line(note, "    ", out)?;
     }
     Ok(())
 }

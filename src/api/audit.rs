@@ -47,8 +47,12 @@ pub(crate) mod trace;
 )]
 pub(crate) mod wire;
 
-/// Version requested by live audit jobs, combining lifecycle and remediation.
-pub(crate) const SCHEMA_VERSION: u64 = 5;
+#[expect(clippy::redundant_pub_crate, reason = "crate-only support evidence")]
+pub(crate) mod support;
+
+/// Live jobs include upstream security support alongside native events.
+pub(crate) const SCHEMA_VERSION: u64 = 6;
+pub(crate) const COMBINED_SCHEMA_VERSION: u64 = 5;
 const LIFECYCLE_SCHEMA_VERSION: u64 = 3;
 pub(crate) const COMPACT_SCHEMA_VERSION: u64 = 4;
 
@@ -134,6 +138,7 @@ impl Report {
             .map_err(|_| ApiError::protocol("invalid audit report version"))?;
         let (native, compact) = match envelope.schema_version {
             SCHEMA_VERSION => (true, true),
+            COMBINED_SCHEMA_VERSION if !live => (true, true),
             LIFECYCLE_SCHEMA_VERSION if !live => (true, false),
             COMPACT_SCHEMA_VERSION if !live => (false, true),
             version => {
@@ -158,7 +163,12 @@ impl Report {
         if native {
             data.coverage.deprecation = None;
         }
-        if !data.valid_layout(native, compact) {
+        if !data.valid_layout(native, compact)
+            || data
+                .lifecycle
+                .as_ref()
+                .is_some_and(|l| !l.support_layout(envelope.schema_version))
+        {
             return Err(ApiError::protocol(
                 "invalid audit report version layout or remediation evidence",
             ));

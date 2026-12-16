@@ -390,7 +390,7 @@ fn audit_native_fixture_decodes_current_contract() {
 
 #[test]
 fn audit_native_unsupported_and_malformed_versions_fail_closed() {
-    for version in [0, 1, 2, 6, u64::MAX] {
+    for version in [0, 1, 2, 7, u64::MAX] {
         let bytes = serde_json::to_vec(
             &serde_json::json!({"schema_version":version,"opaque":"must not escape"}),
         )
@@ -399,7 +399,7 @@ fn audit_native_unsupported_and_malformed_versions_fail_closed() {
         assert!(
             matches!(error, ApiError::UnsupportedAuditVersion { version: actual, .. } if actual == version)
         );
-        assert!(error.to_string().contains("requires version 5"));
+        assert!(error.to_string().contains("requires version 6"));
         assert!(!error.to_string().contains("must not escape"));
     }
     for bytes in [
