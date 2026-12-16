@@ -124,8 +124,16 @@ The component renderer explains generic GitHub and OSV coverage messages in
 plain language in text and SARIF. It keeps more specific service explanations
 intact. JSON and saved analyses preserve the original messages.
 Publisher fix nominations stay separate from versions checked against a
-specific advisory. The same exact-ID ignore policy applies. A finding or
-actionable gap can exit 1. Known service coverage limits such as uncollected
+specific advisory. Only the exact primary advisory ID selects an ignore.
+The service may report that a fix was never published, that it could not
+verify the fix or its version boundary, or that sources disagree about a
+publisher release. These diagnostics remain visible but informational when
+the diagnostic identifies exactly one finding in that usage and the policy
+ignores it. The link can use the primary ID or a retained evidence ID.
+Aliases and related IDs alone do not establish a link. Missing or ambiguous
+links, unfamiliar publisher checks and independent coverage failures still
+need attention. An unignored finding or actionable gap can exit 1.
+Known service coverage limits such as uncollected
 GitHub advisory evidence remain visible when they are the only gap and
 exit 0. Findings, gaps and usage counts remain separate from package totals.
 
@@ -290,9 +298,11 @@ explanations also mark ignored problems with the reason.
 When all vulnerabilities are ignored, all other finding categories are empty,
 and no actionable evidence gaps remain, exit is 0 and the headline is
 `No unignored audit findings in available evidence`. The human summary retains
-the total and ignored count. Ignored advisories with actionable incomplete evidence still
-produce `Audit results` and exit 1; other findings produce `Audit findings` and
-exit 1. Ignores never suppress coverage or accounting errors.
+the total and ignored count. When only actionable gaps require attention,
+Scan prints `Incomplete audit checks need attention` and exits 1.
+[Publisher fix limitations and release disagreements](#observed-component-manifests)
+uniquely linked to an ignored component finding remain informational.
+Independent coverage failures and accounting errors still trigger exit 1.
 
 There is no category-specific `--fail-on` or configuration equivalent. Audit is
 an attention gate across vulnerabilities, maintenance, input disagreements and
@@ -916,8 +926,9 @@ retain the findings with a focused consistency issue. Structural decoding alone
 cannot establish a clean scan. Parser completeness is open source applicability, not
 a universal `complete` token: package inventory and relationship detail are
 different facts. Scan consumes backend source coverage instead of duplicating
-parser-family rules. Human headlines lead with findings or neutral `Audit results`
-for actionable-gap-only reports. Actionable exclusions appear once under **Packages not checked**,
+parser-family rules. When only actionable gaps require attention,
+the headline reads `Incomplete audit checks need attention`.
+Actionable exclusions appear once under **Packages not checked**,
 with their reason and files, separately from **Incomplete checks**. A non-registry
 source is ineligible for registry matching, not a failed package lookup. The wire
 reason does not distinguish local workspace packages from every other non-registry
@@ -1198,7 +1209,7 @@ coverage remain separate product work; there is no universal production group.
 New output formats and CI integrations must consume the same curated result,
 escape untrusted text, preserve gaps and exit semantics, and avoid invented file
 line numbers. An HTML report should work without a server or remote assets.
-The attention gate covers all unignored findings and gaps. Advisory ignores
+The attention gate covers unignored findings and actionable gaps. Advisory ignores
 have exact-ID, repository-wide scope with mandatory reasons and no expiry;
 aliases and package/path constraints are not selectors. Any future category or
 severity policy must define missing severity, malicious evidence and incomplete

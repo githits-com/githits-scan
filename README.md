@@ -341,8 +341,11 @@ id = "RUSTSEC-2024-0436"
 reason = "Reviewed for this deployment"
 ```
 
-Use the exact reported ID, not an alias. Ignored findings stay visible with their
-reason and do not cause failure; maintenance and incomplete evidence still do.
+Use the exact reported advisory ID. Aliases do not select an ignore. Ignored
+findings stay visible with their reason. [Publisher fix limitations and release
+disagreements](docs/implementation/audit.md#observed-component-manifests) uniquely
+linked to an ignored component finding also remain visible without failing the
+audit. Maintenance findings and independent actionable gaps still fail.
 There is no category-specific failure switch. Automation can evaluate its own
 policy from complete JSON, preserving exits 2/3 as errors. Saved analysis retains
 its ignore policy for offline replay.

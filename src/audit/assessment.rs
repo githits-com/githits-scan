@@ -107,8 +107,7 @@ fn components(
         counts.0 += row.findings.len();
         counts.1 += row.incomplete_checks.len();
         actionable |= row.incomplete_checks.iter().any(|gap| {
-            crate::coverage::component_attention(&gap.check, &gap.reason)
-                == crate::coverage::Attention::Actionable
+            super::component_attention(row, gap, policy) == crate::coverage::Attention::Actionable
         });
         findings |= row
             .findings

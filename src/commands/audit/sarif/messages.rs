@@ -296,7 +296,7 @@ pub(super) fn inventory(
         }
         buffer.clear();
         render::components::write_usage(row, true, true, &mut buffer)?;
-        let actionable = !row.findings.is_empty()
+        let actionable = row.findings.iter().any(|finding| !finding.ignored)
             || row
                 .incomplete_checks
                 .iter()
@@ -313,7 +313,12 @@ pub(super) fn inventory(
             "This advisory match applies only if you install the identified archive."
         )?;
         render::bundled::match_line(group, true, true, &mut buffer)?;
-        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+        let level = if group.attribution_unverified || group.unignored != 0 {
+            "warning"
+        } else {
+            "note"
+        };
+        notes.push(notice(level, String::from_utf8_lossy(&buffer).trim()));
     }
     Ok(())
 }

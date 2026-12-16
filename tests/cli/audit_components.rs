@@ -661,3 +661,268 @@ fn component_audit_does_not_claim_osv_ranges_for_an_uncovered_repository() {
         assert!(!text.contains("no_retained_git_claims"));
     }
 }
+
+fn publisher_analysis(check: &str, reason: &str, id: &str) -> Value {
+    let mut report = components_only();
+    with_finding(&mut report);
+    with_gap(&mut report, check, reason);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:example/service@1.2.3".into();
+    let finding = &mut row["findings"][0];
+    finding["scope"] = "repository_release".into();
+    finding["verified_remedies"] = json!([]);
+    finding["fixed_in_versions"] = json!([]);
+    finding["evidence"] = json!([{
+        "advisory_id":"CVE-evidence","source":"osv","kind":"repository_release"
+    }]);
+    row["incomplete_checks"][0]["advisory_id"] = id.into();
+    row["incomplete_checks"][0]["message"] =
+        "No published release contains the proposed fix.".into();
+    json!({
+        "format":"githits-scan-analysis","schema_version":3,"writer_version":"0.8.0",
+        "producer_report":report,"selected_manifests":[PATH],
+        "audit_policy":{"ignore":[{"id":"GHSA-example","reason":"Reviewed for this deployment"}]}
+    })
+}
+
+fn replay_publisher(analysis: &Value, flags: &[&str]) -> Output {
+    let root = repository(&[]);
+    let path = root.path().join("analysis.json");
+    fs::write(&path, analysis.to_string()).expect("saved analysis");
+    offline(&path, flags)
+}
+
+#[test]
+fn publisher_fix_stays_visible_for_an_ignored_component_finding() {
+    let analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_not_published",
+        "CVE-evidence",
+    );
+    let result = json_output(&replay_publisher(&analysis, &["--json"]), 0);
+    assert_eq!(result["incomplete"], true);
+    assert_eq!(result["actionable_incomplete"], false);
+    let gap = &result["components"]["rows"][0]["incomplete_checks"][0];
+    assert_eq!(gap["actionable"], false);
+    assert_eq!(gap["reason"], "publisher_product_fix_not_published");
+    assert_eq!(gap["advisory_id"], "CVE-evidence");
+    assert_eq!(
+        gap["message"],
+        "No published release contains the proposed fix."
+    );
+    let presentation = json_output(&replay_publisher(&analysis, &["--presentation-json"]), 0);
+    assert_eq!(presentation["audit"]["components"], result["components"]);
+    for flags in [
+        &[][..],
+        &["--details"],
+        &["--explain", "github:example/service@1.2.3"],
+    ] {
+        let output = replay_publisher(&analysis, flags);
+        assert_eq!(output.status.code(), Some(0));
+        let text = stdout(&output);
+        assert!(text.contains("ignored: Reviewed for this deployment"));
+        assert!(text.contains("CVE-evidence — No published release contains the proposed fix."));
+        assert!(!text.contains("Incomplete audit checks need attention"));
+        assert!(!text.contains("publisher_product_fix"));
+    }
+    let focused = json_output(
+        &replay_publisher(
+            &analysis,
+            &["--explain", "github:example/service@1.2.3", "--json"],
+        ),
+        0,
+    );
+    assert_eq!(focused["audit_actionable_incomplete"], false);
+    assert_eq!(
+        &focused["audit_component_gaps"][0]["incomplete_checks"][0],
+        gap
+    );
+    let sarif = json_output(&replay_publisher(&analysis, &["--sarif"]), 0);
+    let run = &sarif["runs"][0];
+    assert_eq!(run["results"], json!([]));
+    let notes = &run["invocations"][0]["toolExecutionNotifications"];
+    assert!(
+        notes
+            .to_string()
+            .contains("No published release contains the proposed fix.")
+    );
+    assert!(
+        notes
+            .as_array()
+            .expect("notes")
+            .iter()
+            .all(|n| n["level"] == "note")
+    );
+}
+
+#[test]
+fn publisher_disagreement_alone_respects_only_the_primary_ignore() {
+    let mut analysis = publisher_analysis(
+        "publisher_release",
+        "publisher_release_disagreement",
+        "CVE-evidence",
+    );
+    analysis["producer_report"]["components"]["rows"][0]["incomplete_checks"][0]["message"] =
+        "The publisher and advisory disagree about this release.".into();
+    let output = replay_publisher(&analysis, &[]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains("The publisher and advisory disagree about this release."));
+    analysis["audit_policy"]["ignore"][0]["id"] = "CVE-evidence".into();
+    let result = json_output(&replay_publisher(&analysis, &["--json"]), 1);
+    let row = &result["components"]["rows"][0];
+    assert!(row["findings"][0].get("ignored").is_none());
+    assert_eq!(row["incomplete_checks"][0]["actionable"], true);
+}
+
+#[test]
+fn publisher_checks_require_an_exact_pair_and_unique_local_finding() {
+    for (check, reason, id, actionable) in [
+        (
+            "publisher_fix",
+            "publisher_product_fix_boundary_unproved",
+            "GHSA-example",
+            false,
+        ),
+        (
+            "publisher_fix",
+            "publisher_product_fix_unproved",
+            "CVE-evidence",
+            false,
+        ),
+        (
+            "publisher_fix",
+            "publisher_product_fix_future",
+            "GHSA-example",
+            true,
+        ),
+        (
+            "publisher_release",
+            "publisher_product_fix_unproved",
+            "GHSA-example",
+            true,
+        ),
+        (
+            "repository_ancestry",
+            "invalid_events",
+            "GHSA-example",
+            true,
+        ),
+        (
+            "publisher_fix",
+            "publisher_product_fix_unproved",
+            "CVE-2026-1234",
+            true,
+        ),
+        (
+            "publisher_fix",
+            "publisher_product_fix_unproved",
+            "missing",
+            true,
+        ),
+    ] {
+        let analysis = publisher_analysis(check, reason, id);
+        let result = json_output(
+            &replay_publisher(&analysis, &["--json"]),
+            i32::from(actionable),
+        );
+        assert_eq!(result["actionable_incomplete"], actionable);
+    }
+    let mut analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_unproved",
+        "CVE-evidence",
+    );
+    let components = &mut analysis["producer_report"]["components"];
+    let mut other = components["rows"][0].clone();
+    other["id"] = "other".into();
+    other["incomplete_checks"] = json!([]);
+    components["rows"].as_array_mut().expect("rows").push(other);
+    components["summary"]["observations"] = 2.into();
+    components["rows"][0]["findings"] = json!([]);
+    let result = json_output(&replay_publisher(&analysis, &["--json"]), 1);
+    assert_eq!(result["actionable_incomplete"], true);
+}
+
+#[test]
+fn publisher_checks_without_a_unique_link_remain_actionable() {
+    let mut analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_unproved",
+        "CVE-evidence",
+    );
+    let mut unlinked = analysis.clone();
+    unlinked["producer_report"]["components"]["rows"][0]["incomplete_checks"][0]
+        .as_object_mut()
+        .expect("gap")
+        .remove("advisory_id");
+    let components = &mut analysis["producer_report"]["components"];
+    components["summary"]["findings"] = 2.into();
+    let findings = components["rows"][0]["findings"]
+        .as_array_mut()
+        .expect("findings");
+    let mut other = findings[0].clone();
+    other["advisory_id"] = "GHSA-other".into();
+    findings.push(other);
+    analysis["audit_policy"]["ignore"]
+        .as_array_mut()
+        .expect("ignores")
+        .push(json!({"id":"GHSA-other","reason":"Reviewed separately"}));
+    for case in [unlinked, analysis] {
+        let result = json_output(&replay_publisher(&case, &["--json"]), 1);
+        assert_eq!(
+            result["components"]["rows"][0]["incomplete_checks"][0]["actionable"],
+            true
+        );
+    }
+}
+
+#[test]
+fn publisher_ignore_does_not_clear_an_independent_failure_on_the_same_usage() {
+    let mut analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_unproved",
+        "GHSA-example",
+    );
+    let components = &mut analysis["producer_report"]["components"];
+    components["summary"]["gaps"] = 2.into();
+    components["rows"][0]["incomplete_checks"]
+        .as_array_mut()
+        .expect("checks")
+        .push(json!({
+            "check":"repository_ancestry","reason":"invalid_events","advisory_id":"GHSA-example",
+            "message":"The affected commits could not be checked.","next_step":"","retry_at":null
+        }));
+    let result = json_output(&replay_publisher(&analysis, &["--json"]), 1);
+    let gaps = &result["components"]["rows"][0]["incomplete_checks"];
+    assert_eq!(gaps[0]["actionable"], false);
+    assert_eq!(gaps[1]["actionable"], true);
+    assert_eq!(result["actionable_incomplete"], true);
+}
+
+#[test]
+fn publisher_inventory_replay_uses_the_stored_ignore_for_sarif_severity() {
+    let mut analysis = publisher_analysis(
+        "publisher_fix",
+        "publisher_product_fix_not_published",
+        "CVE-evidence",
+    );
+    analysis["selected_manifests"] = json!([]);
+    analysis["skipped_components"] = json!([]);
+    for (code, level) in [(0, "note"), (1, "warning")] {
+        let sarif = json_output(&replay_publisher(&analysis, &["--sarif"]), code);
+        let notes = &sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"];
+        let usage = notes
+            .as_array()
+            .expect("notifications")
+            .iter()
+            .find(|note| {
+                note["message"]["text"]
+                    .as_str()
+                    .expect("notification text")
+                    .contains("No published release contains the proposed fix.")
+            })
+            .expect("publisher diagnostic");
+        assert_eq!(usage["level"], level);
+        analysis["audit_policy"]["ignore"] = json!([]);
+    }
+}
