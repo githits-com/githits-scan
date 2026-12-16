@@ -67,7 +67,8 @@ fn audit_upstream_unrequested_version_writes_no_analysis() {
     for report in [
         upstream_report(package_case(), None),
         upstream_report(failed_schedule_case(), Some("lookup_failed")),
-        upstream_report(component_case(), Some("schedule_unavailable")),
+        upstream_report(component_case(), None),
+        upstream_report((combined(clean()), json!([])), Some("schedule_unavailable")),
         upstream_report((combined(clean()), json!([])), Some("lookup_failed")),
     ] {
         let root = repo();

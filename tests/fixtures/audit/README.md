@@ -74,7 +74,7 @@ report-wide catalogue gap alongside the support lines. A failed read leaves
 catalogue-only packages without rows. A dedicated schedule can still identify
 a release line. `upstream-failed.json` pairs that line’s missing evidence with
 the report-wide failure to exercise the risk of duplicate explanations at
-adoption. A separate failure case has no rows. An unavailable initial
-catalogue can coexist with dated evidence from independent schedules.
-Successful reads omit the gap. These cases currently test only rejection
+adoption. Two cases with no rows distinguish a failed read from an initial
+catalogue that is not yet available. The package and component examples
+omit the report-wide gap. These cases currently test only rejection
 of an unrequested report version while Scan requests v5.
