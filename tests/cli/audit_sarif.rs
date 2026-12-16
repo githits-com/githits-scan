@@ -916,3 +916,41 @@ fn audit_sarif_pnpm_env() {
         );
     }
 }
+
+#[test]
+fn audit_sarif_concurrent_crate_versions() {
+    let mut report = fixture();
+    let mut first = report["findings"]["vulnerabilities"][0].clone();
+    first["coordinate"] = json!({"registry":"crates","name":"demo","version":"1.0.0"});
+    first["paths"] = json!(["Cargo.lock"]);
+    let mut second = first.clone();
+    second["coordinate"]["version"] = "2.0.0".into();
+    report["findings"]["vulnerabilities"] = json!([first, second]);
+    report["summary"]["vulnerabilities"] = 2.into();
+
+    let mut previous = None;
+    for versions in [["1.0.0", "2.0.0"], ["2.0.0", "1.0.0"]] {
+        let entries = versions.map(|v| format!(
+            "[[package]]\nname = 'demo'\nversion = '{v}'\nsource = 'registry+https://github.com/rust-lang/crates.io-index'\n"
+        ));
+        let source = format!("version = 4\n{}", entries.concat());
+        let root = repository(&[("Cargo.lock", &source)]);
+        let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+        let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+        let rows = doc["runs"][0]["results"].as_array().expect("results");
+        assert_eq!(rows.len(), 2);
+        let mut ids = json!({});
+        for row in rows {
+            let line = row["locations"][0]["physicalLocation"]["region"]["startLine"]
+                .as_u64()
+                .expect("line");
+            assert!(matches!(line, 4 | 8), "unexpected version line {line}");
+            let version = versions[usize::from(line == 8)];
+            assert!(row["partialFingerprints"].is_object());
+            ids[version] = row["partialFingerprints"].clone();
+        }
+        assert_eq!(ids.as_object().expect("identities").len(), 2);
+        assert_ne!(ids["1.0.0"], ids["2.0.0"]);
+        assert_eq!(previous.get_or_insert_with(|| ids.clone()), &ids);
+    }
+}
