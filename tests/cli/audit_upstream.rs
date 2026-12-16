@@ -625,3 +625,30 @@ fn audit_upstream_undated_support_is_silent_and_still_recorded() {
     let doc: Value = serde_json::from_str(&replay(&report, &["--json"], 0)).expect("facts");
     assert_eq!(doc["lifecycle"], report["lifecycle"]);
 }
+
+#[test]
+fn audit_upstream_alternatives_show_each_unsupported_fix_once() {
+    let mut report = upstream_report(package_case(), None);
+    let versions = json!(["1.1.1", "1.2.0", "1.3.0"]);
+    report["lifecycle"]["upstream_support"][0]["targets"] = versions.clone();
+    report["findings"]["vulnerabilities"][0]["verified_remedies"] = versions;
+    let records = report["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("recommendations");
+    let mut alternative = records[0].clone();
+    alternative["changes"][0]["target_version"] = "1.2.0".into();
+    records.push(alternative);
+    for flags in [&[][..], &["--details"]] {
+        let text = prose(&replay(&report, flags, 1));
+        assert_eq!(
+            text.matches("unsupported since 2026-09-01").count(),
+            2,
+            "{text}"
+        );
+        assert_eq!(text.matches("Fix npm:demo@").count(), 1, "{text}");
+        assert!(
+            text.contains("Fix npm:demo@1.3.0 — security fixes ended"),
+            "{text}"
+        );
+    }
+}

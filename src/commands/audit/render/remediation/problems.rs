@@ -61,11 +61,7 @@ pub(super) fn write(
         };
         let displayed = take_context(subject, &group.alternatives, &groups, &mut problems);
         let context = Context::new(displayed.iter().copied());
-        let support: BTreeSet<_> = group
-            .alternatives
-            .iter()
-            .flat_map(|a| &a.record.support)
-            .collect();
+        let support = data.support_by_subject.get(subject);
         if details {
             write_problem(subject, &displayed, out)?;
             write_support(support, out)?;
@@ -327,8 +323,8 @@ fn advisory_line(finding: &Finding, out: &mut dyn Write) -> io::Result<()> {
     Ok(())
 }
 
-fn write_support(notes: BTreeSet<&String>, out: &mut dyn Write) -> io::Result<()> {
-    for note in notes {
+fn write_support(notes: Option<&BTreeSet<String>>, out: &mut dyn Write) -> io::Result<()> {
+    for note in notes.into_iter().flatten() {
         super::line(note, "    ", out)?;
     }
     Ok(())

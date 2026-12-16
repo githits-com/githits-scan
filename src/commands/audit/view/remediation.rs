@@ -1,5 +1,5 @@
 //! Curated action records with finding identities and action-local change references.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -38,6 +38,7 @@ impl State {
         };
         let requesters = Requesters::new(&data.trace);
         Self::Present(Box::new(Remediation {
+            support_by_subject: BTreeMap::new(),
             problem_indices: data
                 .recommendations
                 .iter()
@@ -80,6 +81,8 @@ pub(in crate::commands::audit) struct Remediation {
     problem_indices: BTreeSet<usize>,
     pub status: String,
     pub recommendations: Vec<Record>,
+    #[serde(skip)]
+    pub support_by_subject: BTreeMap<String, BTreeSet<String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub path_explanations: Vec<PathExplanation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -181,8 +184,6 @@ impl ScopeCause {
 
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Record {
-    #[serde(skip)]
-    pub support: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurrence_scope: Option<crate::audit::explain::OccurrenceScope>,
     pub subject: String,
@@ -269,7 +270,6 @@ impl Record {
         requesters: &Requesters<'_>,
     ) -> Self {
         Self {
-            support: BTreeSet::new(),
             occurrence_scope: None,
             subject: coordinate(&r.subject),
             recorded_requests: requesters.joint(r),

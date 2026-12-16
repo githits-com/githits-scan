@@ -180,22 +180,21 @@ pub(super) fn attach(view: &mut View, data: &Data) {
     else {
         return;
     };
-    for (r, wire) in remediation
-        .recommendations
-        .iter_mut()
-        .zip(&raw.recommendations)
-    {
-        r.support = wire
+    for (r, wire) in remediation.recommendations.iter().zip(&raw.recommendations) {
+        let notes = wire
             .finding_refs
             .iter()
             .chain(&wire.addressed_finding_refs)
             .chain(&wire.remaining_finding_refs)
             .filter_map(|&i| view.vulnerabilities.get(i))
-            .flat_map(|f| &f.support)
-            .cloned()
-            .collect();
-        attach_changes(r, &index);
+            .flat_map(|f| &f.support);
+        remediation
+            .support_by_subject
+            .entry(r.subject.clone())
+            .or_default()
+            .extend(notes.cloned());
     }
+    attach_changes(remediation, &index);
 }
 
 fn selected_status(line: &SupportLine) -> String {
@@ -322,13 +321,23 @@ fn update_note(out: &mut super::Finding, line: &SupportLine, note: String) {
     }
 }
 
-fn attach_changes(r: &mut super::remediation::Record, index: &Index<'_>) {
-    for change in &mut r.changes {
-        let target = &change.data;
-        change.support = index.change(target);
-        // The change already carries this exact fix's support warning inline.
-        if let Some(note) = index.fix(&target.registry, &target.name, &target.target_version) {
-            r.support.remove(&note);
+// A subject is rendered once for all its alternatives. Remove inline fix
+// warnings only after every alternative has contributed its finding notes.
+fn attach_changes(data: &mut super::remediation::Remediation, index: &Index<'_>) {
+    for record in &mut data.recommendations {
+        let notes = data
+            .support_by_subject
+            .entry(record.subject.clone())
+            .or_default();
+        for change in &mut record.changes {
+            let target = &change.data;
+            change.support = index.change(target);
+        }
+        for note in record.changes.iter().filter_map(|change| {
+            let t = &change.data;
+            index.fix(&t.registry, &t.name, &t.target_version)
+        }) {
+            notes.remove(&note);
         }
     }
 }
