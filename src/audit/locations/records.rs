@@ -104,6 +104,8 @@ pub(super) fn go(input: &mut Input<'_>) -> Option<()> {
             (Some(name), Some(version), None, None) if block => (name, version),
             _ => continue,
         };
+        let name = unquote(name);
+        let version = unquote(version);
         input.record(
             ("go", name, version),
             input.source.substr_range(version)?.start,
@@ -113,16 +115,33 @@ pub(super) fn go(input: &mut Input<'_>) -> Option<()> {
     Some(())
 }
 
+fn unquote(value: &str) -> &str {
+    value
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(value)
+}
+
+fn selector_slot(selector: &str) -> String {
+    let mut parts: Vec<_> = selector
+        .split(", ")
+        .map(|part| part.trim_matches('"'))
+        .collect();
+    parts.sort_unstable();
+    parts.join(", ")
+}
+
 // A Yarn classic stanza identifies its package by the selector. Modern
 // workspaces and aliases can have different identities, so use the explicit
 // npm resolution from Yarn Berry instead.
 pub(super) fn yarn(input: &mut Input<'_>) -> Option<()> {
     let mut selector = "";
     let mut version = None;
+    let mut resolution = None;
     for line in input.source.lines() {
         if !line.starts_with(' ') {
+            berry(input, selector, version.take(), resolution.take())?;
             selector = line.strip_suffix(':').unwrap_or_default();
-            version = None;
             continue;
         }
         let Some(field) = line.strip_prefix("  ") else {
@@ -133,10 +152,10 @@ pub(super) fn yarn(input: &mut Input<'_>) -> Option<()> {
         } else if let Some(value) = field.strip_prefix("version: ") {
             version = Some(value.trim_matches('"'));
         } else if let Some(value) = field.strip_prefix("resolution: ") {
-            berry(input, selector, version, value)?;
+            resolution = Some(value);
         }
     }
-    Some(())
+    berry(input, selector, version, resolution)
 }
 
 fn classic(input: &mut Input<'_>, selector: &str, value: &str) -> Option<()> {
@@ -158,13 +177,18 @@ fn classic(input: &mut Input<'_>, selector: &str, value: &str) -> Option<()> {
     input.record(
         ("npm", name, version),
         input.source.substr_range(version)?.start,
-        selector,
+        &selector_slot(selector),
     );
     Some(())
 }
 
-fn berry(input: &mut Input<'_>, selector: &str, version: Option<&str>, value: &str) -> Option<()> {
-    if let Some((name, resolved)) = value.trim_matches('"').rsplit_once("@npm:")
+fn berry(
+    input: &mut Input<'_>,
+    selector: &str,
+    version: Option<&str>,
+    resolution: Option<&str>,
+) -> Option<()> {
+    if let Some((name, resolved)) = resolution.and_then(|v| unquote(v).rsplit_once("@npm:"))
         && let Some(version) = version
         && version == resolved
         && !selector.is_empty()
@@ -172,7 +196,7 @@ fn berry(input: &mut Input<'_>, selector: &str, version: Option<&str>, value: &s
         input.record(
             ("npm", name, version),
             input.source.substr_range(version)?.start,
-            selector,
+            &selector_slot(selector),
         );
     }
     Some(())
@@ -203,7 +227,9 @@ fn hex_entry(line: &str) -> Option<(&str, &str, &str)> {
         .strip_suffix(',')
         .unwrap_or(fields)
         .strip_suffix('}')?;
-    let registry = fields.rsplit(", ").nth(1)?;
+    // A public registry can be the last field or precede the outer checksum.
+    let (_, tail) = fields.rsplit_once("], ")?;
+    let registry = tail.split(", ").next()?;
     if registry != "\"hexpm\"" || app.contains('"') || name.contains(',') {
         return None;
     }

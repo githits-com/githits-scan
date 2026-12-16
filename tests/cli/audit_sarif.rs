@@ -718,3 +718,145 @@ fn audit_sarif_mix_uses_hex_package_not_application_or_nested_requirement() {
     assert_eq!(region["startColumn"], column);
     assert_eq!(region["endColumn"], column + 5);
 }
+
+fn location_report(path: &str, registry: &str, name: &str, version: &str, source: &str) -> Value {
+    let root = repository(&[(path, source)]);
+    let mut report = fixture();
+    let f = &mut report["findings"]["vulnerabilities"][0];
+    f["coordinate"] = json!({"registry":registry,"name":name,"version":version});
+    f["paths"] = json!([path]);
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1)["runs"][0]["results"].take()
+}
+
+#[test]
+fn audit_sarif_quoted_go() {
+    let rows = location_report(
+        "go.mod",
+        "go",
+        "example.org/demo",
+        "v1.0.0",
+        "module example.org/project\nrequire \"example.org/demo\" \"v1.0.0\"\n",
+    );
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"],
+        json!({"startLine":2,"endLine":2,"startColumn":29,"endColumn":35})
+    );
+}
+
+#[test]
+fn audit_sarif_older_hex() {
+    let rows = location_report(
+        "mix.lock",
+        "hex",
+        "demo",
+        "1.0.0",
+        "%{\n  \"app\": {:hex, :demo, \"1.0.0\", \"checksum\", [:mix], [], \"hexpm\"},\n}",
+    );
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+        2
+    );
+}
+
+#[test]
+fn audit_sarif_bare_cr() {
+    let rows = location_report(
+        "pnpm-lock.yaml",
+        "npm",
+        "demo",
+        "1.0.0",
+        "lockfileVersion: '9.0'\rpackages:\r  demo@1.0.0: {}\r",
+    );
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"],
+        json!({"startLine":3,"endLine":3,"startColumn":8,"endColumn":13})
+    );
+}
+
+#[test]
+fn audit_sarif_berry_field_order() {
+    let rows = location_report(
+        "yarn.lock",
+        "npm",
+        "demo",
+        "1.0.0",
+        "\"demo@npm:^1\":\n  resolution: \"demo@npm:1.0.0\"\n  version: 1.0.0\n",
+    );
+    assert_eq!(
+        rows[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+        3
+    );
+}
+
+fn yarn_source(berry: bool, selectors: &str) -> String {
+    if berry {
+        let key = selectors.replace("demo@", "demo@npm:");
+        format!(
+            "\"{key}\":\n  version: 1.0.0\n  resolution: \"demo@npm:1.0.0\"\n\"demo@npm:1\":\n  version: 1.0.0\n  resolution: \"demo@npm:1.0.0\"\n"
+        )
+    } else {
+        format!("{selectors}:\n  version \"1.0.0\"\n\ndemo@1:\n  version \"1.0.0\"\n")
+    }
+}
+
+#[test]
+fn audit_sarif_selector_order() {
+    for berry in [false, true] {
+        let mut identity = None;
+        for selectors in ["demo@^1, demo@~1", "demo@~1, demo@^1"] {
+            let source = yarn_source(berry, selectors);
+            let rows = location_report("yarn.lock", "npm", "demo", "1.0.0", &source);
+            assert_eq!(rows.as_array().expect("rows").len(), 2);
+            let fp = &rows[0]["partialFingerprints"];
+            assert_ne!(fp, &rows[1]["partialFingerprints"]);
+            assert_eq!(identity.get_or_insert_with(|| fp.clone()), fp);
+        }
+    }
+}
+
+#[test]
+fn audit_sarif_uv_indexes() {
+    let mut fingerprints = None;
+    for order in [["one", "two"], ["two", "one"]] {
+        let source=order.map(|index|format!("[[package]]\nname = 'demo'\nversion = '1.0.0'\nsource = {{ registry = 'https://{index}.example/simple' }}\n")).join("\n");
+        let rows = location_report("uv.lock", "pypi", "demo", "1.0.0", &source);
+        assert_eq!(rows.as_array().expect("rows").len(), 2);
+        let mapping = std::collections::BTreeMap::from([
+            (order[0], rows[0]["partialFingerprints"].clone()),
+            (order[1], rows[1]["partialFingerprints"].clone()),
+        ]);
+        assert_ne!(mapping["one"], mapping["two"]);
+        assert_eq!(
+            fingerprints.get_or_insert_with(|| mapping.clone()),
+            &mapping
+        );
+    }
+}
+
+#[test]
+fn audit_sarif_invalid_digest() {
+    let root = repository(&[(
+        "package-lock.json",
+        r#"{"packages":{"node_modules/demo":{"version":"1.0.0"}}}"#,
+    )]);
+    let path = root.path().join("audit.json");
+    let mock = server(REPORT);
+    document(
+        &run(
+            root.path(),
+            Some(&mock.origin()),
+            &["--sarif", "--save-analysis", path.to_str().expect("path")],
+        ),
+        1,
+    );
+    let doc: Value = serde_json::from_slice(&fs::read(&path).expect("read")).expect("archive");
+    for bad in [String::new(), "x".repeat(64), "A".repeat(64)] {
+        let mut edited = doc.clone();
+        edited["locations"]["package-lock.json"]["sha256"] = bad.into();
+        fs::write(&path, edited.to_string()).expect("write");
+        let result = offline(&path, &["--sarif"]);
+        assert_eq!(result.status.code(), Some(2));
+        assert_eq!(result.stdout, b"");
+    }
+}

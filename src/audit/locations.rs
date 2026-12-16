@@ -14,6 +14,7 @@ pub(crate) type Locations = BTreeMap<String, File>;
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct File {
+    #[serde(deserialize_with = "read_digest")]
     pub sha256: String,
     pub subjects: BTreeMap<String, Vec<Site>>,
 }
@@ -24,7 +25,16 @@ pub(crate) struct Site {
     pub column: NonZeroU32,
     pub width: NonZeroU32,
     // A native installation slot, hashed so no extra source text enters the archive.
+    #[serde(deserialize_with = "read_digest")]
     pub slot: String,
+}
+
+fn read_digest<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let value = String::deserialize(d)?;
+    if value.len() != 64 || !value.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f')) {
+        return Err(serde::de::Error::custom("invalid SHA-256 digest"));
+    }
+    Ok(value)
 }
 
 fn digest(bytes: &str) -> String {
@@ -152,6 +162,7 @@ impl Input<'_> {
         }
         Some(())
     }
+
     fn package(&mut self, entry: &toml_edit::Table, registry: &str) -> Option<()> {
         let name = entry.get("name")?.as_str()?;
         let item = entry.get("version")?;
@@ -176,14 +187,29 @@ impl Input<'_> {
         } else {
             name
         };
-        self.record((registry, name, version), item.span()?.start + 1, version);
+        // Universal locks may select this release from different indexes.
+        // Hash the index with the version and never persist its URL.
+        let slot = source
+            .and_then(|s| s.get("registry")?.as_str())
+            .map(|index| format!("{version}\0{index}"));
+        self.record(
+            (registry, name, version),
+            item.span()?.start + 1,
+            slot.as_deref().unwrap_or(version),
+        );
         Some(())
     }
 }
 
 fn advance(text: &str, mut line: u32, mut column: u32) -> Option<(u32, u32)> {
+    let mut previous_cr = false;
     for c in text.chars() {
-        if c == '\n' {
+        let crlf = previous_cr && c == '\n';
+        previous_cr = c == '\r';
+        if crlf {
+            continue;
+        }
+        if matches!(c, '\n' | '\r') {
             line += 1;
             column = 1;
         } else {
