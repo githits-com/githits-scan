@@ -177,3 +177,35 @@ fn berry(input: &mut Input<'_>, selector: &str, version: Option<&str>, value: &s
     }
     Some(())
 }
+
+// Generated Mix locks put each application on one line. The outer Hex
+// tuple names the actual package, which can differ from the application.
+// Nested tuples describe requirements and must never supply a location.
+pub(super) fn mix(input: &mut Input<'_>) -> Option<()> {
+    for line in input.source.lines() {
+        let Some((app, name, version)) = hex_entry(line.trim()) else {
+            continue;
+        };
+        input.record(
+            ("hex", name, version),
+            input.source.substr_range(version)?.start,
+            app,
+        );
+    }
+    Some(())
+}
+
+fn hex_entry(line: &str) -> Option<(&str, &str, &str)> {
+    let (app, tuple) = line.strip_prefix('"')?.split_once("\": {:hex, :")?;
+    let (name, rest) = tuple.split_once(", \"")?;
+    let (version, fields) = rest.split_once("\", ")?;
+    let fields = fields
+        .strip_suffix(',')
+        .unwrap_or(fields)
+        .strip_suffix('}')?;
+    let registry = fields.rsplit(", ").nth(1)?;
+    if registry != "\"hexpm\"" || app.contains('"') || name.contains(',') {
+        return None;
+    }
+    Some((app, name, version))
+}

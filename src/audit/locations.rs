@@ -121,6 +121,7 @@ impl Input<'_> {
         }
         match file.ecosystem {
             catalog::Ecosystem::Python => self.toml("pypi"),
+            catalog::Ecosystem::Elixir => records::mix(self),
             catalog::Ecosystem::Php => records::composer(self),
             catalog::Ecosystem::DotNet => records::nuget(self),
             _ => None,

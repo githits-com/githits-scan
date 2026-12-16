@@ -694,3 +694,27 @@ fn audit_sarif_columns_count_utf16_after_unicode_and_crlf() {
         &json!({"startLine":2,"startColumn":start,"endLine":2,"endColumn":start+5})
     );
 }
+
+#[test]
+fn audit_sarif_mix_uses_hex_package_not_application_or_nested_requirement() {
+    let source = r#"%{
+  "demo": {:hex, :other, "1.0.0", "checksum", [:mix], [{:demo, "1.0.0", [hex: :demo, repo: "hexpm"]}], "hexpm", "outer"},
+  "private": {:hex, :demo, "1.0.0", "checksum", [:mix], [], "custom", "outer"},
+  "alias": {:hex, :demo, "1.0.0", "checksum", [:mix], [], "hexpm", "outer"},
+}"#;
+    let mut report = fixture();
+    let finding = &mut report["findings"]["vulnerabilities"][0];
+    finding["coordinate"]["registry"] = "hex".into();
+    finding["paths"] = json!(["mix.lock"]);
+    let root = repository(&[("mix.lock", source)]);
+    let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+    let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+    let results = doc["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 1);
+    let region = &results[0]["locations"][0]["physicalLocation"]["region"];
+    assert_eq!(region["startLine"], 4);
+    let line = source.lines().nth(3).expect("hex record");
+    let column = line.find("1.0.0").expect("version") + 1;
+    assert_eq!(region["startColumn"], column);
+    assert_eq!(region["endColumn"], column + 5);
+}

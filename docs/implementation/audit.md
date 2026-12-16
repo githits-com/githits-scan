@@ -352,7 +352,8 @@ SARIF only projects recorded evidence. Supported records include
   Yarn Berry npm resolutions
 - crates.io Cargo entries and Python TOML package tables in uv, Poetry and
   PDM lockfiles, Go module requirements, Composer runtime and development
-  packages and NuGet framework resolutions
+  packages, NuGet framework resolutions and single-line Mix package tuples
+  from the public Hex registry
 - declared component targets or explicit versions matched by usage ID,
   target, kind and upstream subpath in the selected component manifest.
 
