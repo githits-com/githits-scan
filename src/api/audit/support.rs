@@ -27,7 +27,7 @@ pub(crate) struct SupportLine {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(untagged, deny_unknown_fields)]
+#[serde(untagged, try_from = "Identity")]
 pub(crate) enum Subject {
     Package { registry: String, name: String },
     Repository { repository_url: String },
@@ -82,10 +82,32 @@ pub(crate) struct Override {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Gap {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
     pub source: String,
     pub reason: String,
+}
+
+// Only identity fields are exclusive. Future facts on the enclosing line
+// must not discard the entire completed audit.
+#[derive(Deserialize)]
+struct Identity {
+    #[serde(default, deserialize_with = "optional")]
+    registry: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "optional")]
+    repository_url: Option<String>,
+}
+
+impl TryFrom<Identity> for Subject {
+    type Error = &'static str;
+    fn try_from(identity: Identity) -> Result<Self, Self::Error> {
+        match (identity.registry, identity.name, identity.repository_url) {
+            (Some(registry), Some(name), None) => Ok(Self::Package { registry, name }),
+            (None, None, Some(repository_url)) => Ok(Self::Repository { repository_url }),
+            _ => Err("expected one package or repository identity"),
+        }
+    }
 }

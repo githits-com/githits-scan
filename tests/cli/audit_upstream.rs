@@ -165,6 +165,7 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
         "2026-09-01",
         "out of date",
         "disagree",
+        "reports an end date of 2027-09-01",
         "no security end date",
     ] {
         assert!(text.contains(expected), "{expected}: {text}");
@@ -216,16 +217,13 @@ fn audit_upstream_catalogue_gap_is_reported_once_and_retained() {
 #[test]
 fn audit_upstream_rejects_malformed_evidence_and_mixed_identity() {
     let report = upstream_report(package_case(), None);
-    for gap in [
-        Value::Null,
-        json!({}),
-        json!({"source":"schedule","reason":"lookup_failed","extra":true}),
-    ] {
+    for gap in [Value::Null, json!({})] {
         let mut bad = report.clone();
         bad["lifecycle"]["upstream_support_gap"] = gap;
         assert_eq!(replay(&bad, &[], 2), "");
     }
     for (field, value) in [
+        ("repository_url", Value::Null),
         ("repository_url", json!("https://example.org/demo")),
         ("selected", Value::Null),
         ("status_evidence", json!([])),
@@ -499,5 +497,51 @@ fn audit_upstream_undated_target_preserves_conflict_and_eol() {
         }
         let text = prose(&replay(&report, &[], 1));
         assert!(text.contains(expected), "{text}");
+        if status == "conflicting" {
+            assert!(
+                text.contains("reports ongoing security fixes")
+                    && text.contains("reports that security fixes ended"),
+                "{text}"
+            );
+        }
     }
+}
+
+#[test]
+fn audit_upstream_additions_do_not_hide_results() {
+    let mut report = upstream_report(package_case(), Some("lookup_failed"));
+    let lifecycle = &mut report["lifecycle"];
+    lifecycle["upstream_support_gap"]["extra"] = true.into();
+    lifecycle["upstream_support"][0]["future_field"] = json!({"a":1});
+    lifecycle["upstream_support"][0]["gaps"] =
+        json!([{"source":"https://example.org/demo","reason":"line_absent","extra":1}]);
+    let text = prose(&replay(&report, &[], 1));
+    assert!(text.contains("target is unsupported"), "{text}");
+}
+#[test]
+fn audit_upstream_mixed_fresh_and_stale_end_dates() {
+    let mut report = upstream_report(component_case(), None);
+    let line = &mut report["lifecycle"]["upstream_support"][1];
+    line["status"] = "end_of_life".into();
+    line["ends_on"] = "2026-09-01".into();
+    let text = prose(&replay(&report, &[], 0));
+    assert!(
+        text.contains("Upstream security fixes have ended for selected releases")
+            && text.contains("schedule out of date"),
+        "{text}"
+    );
+}
+#[test]
+fn audit_upstream_known_schedule_gaps_explain_target_warnings() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support"][1]["gaps"] =
+        json!([{"source":"https://example.org/demo","reason":"line_absent"}]);
+    let doc: Value = serde_json::from_str(&replay(&report, &["--sarif"], 1)).expect("SARIF");
+    let notes = doc["runs"][0]["invocations"][0]["toolExecutionNotifications"].to_string();
+    assert!(notes.contains("Latest 2.0.0 — security fixes until 2027-09-01 (the schedule does not list this release line)"),"{notes}");
+}
+#[test]
+fn audit_upstream_outdated_preview_has_its_own_heading() {
+    let text = prose(&replay(&upstream_report(package_case(), None), &[], 1));
+    assert!(text.contains("Latest releases npm:demo@1.0.0"), "{text}");
 }

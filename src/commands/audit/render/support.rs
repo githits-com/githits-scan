@@ -62,7 +62,7 @@ fn notice(line: &SupportLine, details: bool) -> String {
             let _ = write!(text, " [{}]", list(paths));
         }
     }
-    if details || line.stale || line.ends_on.is_none() {
+    if line.status != "conflicting" && (details || line.stale || line.ends_on.is_none()) {
         let claims = line.security_evidence.iter().map(|e| &e.claim).chain(
             line.status_evidence
                 .iter()
@@ -92,7 +92,7 @@ pub(super) fn headline(view: &View) -> Option<&'static str> {
         .filter(|l| l.status == "end_of_life" && !l.selected.is_empty())
         .peekable();
     ended.peek()?;
-    if ended.any(|l| l.stale) {
+    if ended.all(|l| l.stale) {
         return Some("An out-of-date schedule reports that security fixes have ended");
     }
     Some("Upstream security fixes have ended for selected releases")

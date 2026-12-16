@@ -225,13 +225,26 @@ pub(in crate::commands::audit) fn status(line: &SupportLine) -> String {
         {
             "current security support is unconfirmed".into()
         }
-        ("unknown", _) => missing(line).into(),
+        ("unknown", _) if line.gaps.is_empty() => {
+            "the service did not explain why security support could not be determined".into()
+        }
+        ("unknown", _) => String::new(),
         _ => "the service returned an unfamiliar security support assessment".into(),
     };
+    let reasons: BTreeSet<_> = line.gaps.iter().map(|g| missing(&g.reason)).collect();
+    for reason in reasons {
+        if text.is_empty() {
+            text.push_str(reason);
+        } else {
+            let _ = write!(text, " ({reason})");
+        }
+    }
     if line.stale {
         text.push_str(" (schedule out of date)");
     }
-    if line.ends_on.is_none() {
+    if line.status == "conflicting" {
+        conflict(&mut text, line);
+    } else if line.ends_on.is_none() {
         for evidence in line.status_evidence.iter().flatten() {
             let _ = write!(
                 text,
@@ -244,13 +257,37 @@ pub(in crate::commands::audit) fn status(line: &SupportLine) -> String {
     text
 }
 
-fn missing(line: &SupportLine) -> &'static str {
-    match line.gaps.first().map(|g| g.reason.as_str()) {
-        Some("lookup_failed") => "the security schedule could not be read",
-        Some("schedule_unavailable") => "the security schedule is unavailable",
-        Some("line_absent") => "the schedule does not list this release line",
-        Some("security_date_unknown") => "the schedule gives no security end date",
-        None => "the service did not explain why security support could not be determined",
+fn conflict(text: &mut String, line: &SupportLine) {
+    for evidence in &line.security_evidence {
+        let _ = write!(
+            text,
+            " — {} reports an end date of {} (observed {})",
+            safe(&evidence.claim.source),
+            safe(&evidence.ends_on),
+            safe(&evidence.claim.observed_at)
+        );
+    }
+    for evidence in line.status_evidence.iter().flatten() {
+        let claim = match evidence.status.as_str() {
+            "supported" => "reports ongoing security fixes",
+            "end_of_life" => "reports that security fixes ended",
+            _ => "reports an unfamiliar support status",
+        };
+        let _ = write!(
+            text,
+            " — {} {claim} (observed {})",
+            safe(&evidence.claim.source),
+            safe(&evidence.claim.observed_at)
+        );
+    }
+}
+
+fn missing(reason: &str) -> &'static str {
+    match reason {
+        "lookup_failed" => "the security schedule could not be read",
+        "schedule_unavailable" => "the security schedule is unavailable",
+        "line_absent" => "the schedule does not list this release line",
+        "security_date_unknown" => "the schedule gives no security end date",
         _ => "the service gave an unfamiliar reason for missing security support",
     }
 }

@@ -107,7 +107,7 @@ pub(super) fn write(
     if details {
         maintenance(view, out, palette)?;
     } else if !view.outdated.is_empty() {
-        outdated_preview(&view.outdated, out)?;
+        outdated_preview(&view.outdated, out, palette)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
         let issues: Vec<_> = view
@@ -338,9 +338,9 @@ fn maintenance(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result
     Ok(())
 }
 
-fn outdated_preview(findings: &[Finding], out: &mut dyn Write) -> io::Result<()> {
+fn outdated_preview(findings: &[Finding], out: &mut dyn Write, palette: Palette) -> io::Result<()> {
     const LIMIT: usize = 3;
-    writeln!(out)?;
+    writeln!(out, "\n{}", palette.bold("Latest releases"))?;
     for finding in findings.iter().take(LIMIT) {
         write!(out, "  {}", safe(&finding.package))?;
         if let Some(latest) = &finding.latest {
