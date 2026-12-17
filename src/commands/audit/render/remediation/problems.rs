@@ -7,7 +7,7 @@ use crate::commands::audit::{
     presentation::{
         Plan,
         context::{Context, facts},
-        remediation::{Qualification, go_choices},
+        remediation::{Qualification, go_choices, terminal},
     },
     view::{
         View,
@@ -54,15 +54,23 @@ pub(super) fn write(
     if !details {
         order.sort_by_key(|subject| !groups.get(subject).is_some_and(|group| group.suggested));
     }
+    let shared_verification = !details && terminal::unchecked_proposals(data);
+    if shared_verification {
+        writeln!(
+            out,
+            "\nThe service did not check whether any proposed update works with the whole project."
+        )?;
+    }
     let mut previous = None;
     for subject in order {
         let Some(mut group) = groups.remove(subject) else {
             continue;
         };
         let displayed = take_context(subject, &group.alternatives, &groups, &mut problems);
-        let context = Context::new(displayed.iter().copied());
+
         let support = data.support_by_subject.get(subject);
         if details {
+            let context = Context::new(displayed.iter().copied());
             write_problem(subject, &displayed, out)?;
             write_support(support, out)?;
             super::lines(
@@ -81,7 +89,15 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        compact_group(view, subject, &group, data, &context, &displayed, out)?;
+        compact_group(
+            view,
+            subject,
+            &group,
+            data,
+            shared_verification,
+            &displayed,
+            out,
+        )?;
         write_support(support, out)?;
     }
     Ok(())
@@ -99,8 +115,8 @@ fn groups(data: &Remediation) -> (Groups<'_>, Vec<&str>) {
     let mut groups = Groups::new();
     let mut order = Vec::new();
     for record in &data.recommendations {
-        let group = groups.entry(&record.subject).or_insert_with(|| {
-            order.push(record.subject.as_str());
+        let group = groups.entry(record.guidance_subject()).or_insert_with(|| {
+            order.push(record.guidance_subject());
             Group::default()
         });
         let qualification = Qualification::new(record, &data.status);
@@ -166,7 +182,7 @@ fn compact_group(
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
-    context: &Context<'_>,
+    shared_verification: bool,
     findings: &[&Finding],
     out: &mut dyn Write,
 ) -> io::Result<()> {
@@ -191,11 +207,12 @@ fn compact_group(
     if leading_advisory.is_some() {
         compact_advisories(view, subject, findings, true, out)?;
     }
+    let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
     for a in &group.alternatives {
-        let (lines, limits) = a.plan(&data.status, context).terminal(
+        let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
-            a.qualification,
+            shared_verification,
             &data.limits.reasons,
             leading_advisory,
         );

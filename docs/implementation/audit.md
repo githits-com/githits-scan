@@ -355,7 +355,10 @@ workflow.
 with `--json`, `--presentation-json` and `--explain`. The same renderer consumes
 the assessed audit view online and with `--from-analysis`. Neither `--details`
 nor color settings change SARIF. Exit policy is unchanged. Omit the flag to
-return to text.
+return to text. Run notices include registry warnings, separate upgrade blockers and planning limits,
+collapse identical messages at the same level, and summarize unsupported
+archives while retaining actionable gaps. Candidate guidance attaches only
+to addressed findings whose file scope matches the alert.
 
 GitHub displays only the first location. Scan emits a separate alert for
 each proven occurrence of an unignored advisory in an input file. Concurrent
@@ -619,12 +622,19 @@ Optional native `remediation` is consumed as proposals about the existing findin
 not a change to installed dependencies. The service owns release/advisory/request
 checks and joint action reasoning; Scan never matches ranges or solves a graph.
 One record's changes stay together. JSON and archives preserve producer order.
-Human output groups records by exact subject coordinate. Detailed text keeps
+Human output groups records by exact subject coordinate. When a partial
+proposal addresses other packages but leaves its subject unaddressed, the first
+explicitly addressed package owns the group. All other addressed and remaining
+packages are named alongside the joint action. A proposal with no reported
+benefit stays with its original subject. The JSON subject and finding references
+retain the service’s meaning. Detailed text keeps
 first-appearance group order and producer order within each group. Records
 remain independent without inferred exclusivity or compatibility. Conflict
 and coordination warnings remain attached to their records and exact targets.
 
-Default text leads with suggested updates after the summary. A subject with a
+Default text puts uncovered findings, conditional archive matches and package
+warnings before suggested updates. When every proposed update has the same
+routine absence of whole-project verification, one caveat covers them all. A subject with a
 supported action appears in that section, with supported actions first and
 qualified alternatives below them. Other subjects with proposals appear under
 Needs a decision. Alternatives are unnumbered. Producer order is retained among
@@ -1435,8 +1445,19 @@ Older reports may omit these optional fields.
 
 Version 4 records decision causes on selected recommendations, candidate paths,
 and finding or report scopes. Scan uses the supplied scope and check witness to
-name the release, input or requirement and describe the observed result. A
-supplied next action stays attached to the check. Report-size omissions remain
+name the release, input or requirement and describe the observed result.
+Default text and SARIF group repeated blockers by cause, naming the packages
+whose upgrade searches encountered them. Each package list identifies the searches
+that encountered the obstacle. Individual
+recommendations keep their own project edits and an example of repeated
+conflicts. A failed advisory range check means the service could not evaluate
+which versions an advisory affects. It says nothing about the syntax of a
+project requirement.
+
+Specific actions, including retry and input guidance, stay with their checks.
+Generic prompts to review a requirement or consider another release appear only
+in the full explanations. `--details`, focused replay and presentation JSON keep
+the individual candidate paths, requirements and scoped checks. Report-size omissions remain
 visible even when the report retained the verified upgrade.
 
 ### Checked additions

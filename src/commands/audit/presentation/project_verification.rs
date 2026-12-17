@@ -9,7 +9,7 @@ use crate::commands::audit::view::remediation::{Record, reasons::Reason as Chang
 use serde::Serialize;
 
 /// Explanation of a selected action's report evidence.
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::commands::audit) struct Explanation {
     pub summary: &'static str,
     pub details: Vec<String>,
@@ -99,6 +99,21 @@ pub(super) fn has_details(verification: &Verification) -> bool {
                     .reason
                     .as_ref()
                     .is_some_and(|reason| !routine_reason(scope, reason))
+        })
+}
+
+/// A rejected candidate can stop before replay without an edit or a next action.
+pub(super) fn stopped_before_replay(verification: &Verification) -> bool {
+    matches!(verification.outcome, Outcome::NotChecked)
+        && verification.scopes.iter().all(|scope| {
+            matches!(scope.outcome, Outcome::NotChecked)
+                && scope.conditions.is_none()
+                && scope.contexts.is_none()
+                && scope.edits.is_none()
+                && scope.reason.as_ref().is_some_and(|reason| {
+                    reason.code == "project_replay_not_reached"
+                        && reason.next_action.as_deref() == Some("none_available")
+                })
         })
 }
 

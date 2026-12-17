@@ -363,12 +363,10 @@ impl Plan {
         sentences.extend(issue);
         self.compact_verification(r, &mut sentences);
         sentences.extend(search_notes);
-        sentences.extend(self.decision_causes.iter().map(|cause| {
-            std::iter::once(cause.summary.as_str())
-                .chain(cause.details.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-        }));
+        for cause in super::search::selected(r.causes.as_deref().unwrap_or_default()) {
+            sentences.push(cause.summary);
+            sentences.extend(cause.details);
+        }
         let summary = sentences
             .into_iter()
             .map(sentence)
@@ -535,7 +533,7 @@ fn sentence(mut text: String) -> String {
     text
 }
 
-fn capitalize(mut text: String) -> String {
+pub(super) fn capitalize(mut text: String) -> String {
     if let Some(initial) = text.get_mut(..1) {
         initial.make_ascii_uppercase();
     }
@@ -734,20 +732,26 @@ fn addressed_display(r: &Record, supported: bool, context: &Context<'_>) -> Addr
 
 fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
     let mut lines = Vec::new();
+    let subject = if r.guidance_subject() == r.subject {
+        r.subject.as_str()
+    } else {
+        ""
+    };
     if !r.addressed_findings.is_empty() {
+        // Outside the original subject, qualify both sides even in focused explanations.
+        let addressed = || finding_names(&r.addressed_findings, &r.remaining_findings, subject);
         match display {
-            AddressedDisplay::Compact { supported: true } => lines.push(format!(
-                "Addresses {}",
-                finding_names(&r.addressed_findings, &r.remaining_findings, &r.subject)
-            )),
-            AddressedDisplay::Named => lines.push(format!(
-                "would address: {}",
-                finding_names(&r.addressed_findings, &r.remaining_findings, &r.subject)
-            )),
+            AddressedDisplay::Compact { supported: true } => {
+                lines.push(format!("Addresses {}", addressed()));
+            }
+            AddressedDisplay::Named => lines.push(format!("would address: {}", addressed())),
             AddressedDisplay::Listed if r.addressed_findings.len() == 1 => {
                 lines.push("would address the listed advisory".into());
             }
             AddressedDisplay::Listed => lines.push("would address all listed advisories".into()),
+            AddressedDisplay::Compact { supported: false } if r.outcome == "partial" => {
+                lines.push(format!("Would address: {}", addressed()));
+            }
             AddressedDisplay::Omitted | AddressedDisplay::Compact { supported: false } => {}
         }
     }
@@ -764,7 +768,7 @@ fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
         _ => {}
     }
     if !r.remaining_findings.is_empty() {
-        let remaining = finding_names(&r.remaining_findings, &r.addressed_findings, &r.subject);
+        let remaining = finding_names(&r.remaining_findings, &r.addressed_findings, subject);
         lines.push(format!(
             "{}{remaining}",
             if matches!(display, AddressedDisplay::Compact { .. }) {
@@ -1068,6 +1072,14 @@ const OMITTED_DECISIONS: &str =
     "Some candidate or search explanations were omitted because the report reached its size limit.";
 
 pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
+    report_limits(data, &BTreeSet::new())
+}
+
+pub(in crate::commands::audit) fn notice_limits(data: &Remediation) -> Vec<String> {
+    report_limits(data, &super::search::repeated(data))
+}
+
+fn report_limits(data: &Remediation, grouped: &BTreeSet<&str>) -> Vec<String> {
     let mut lines = Vec::new();
     if data.limits.omitted_recommendations != 0 {
         lines.push(format!(
@@ -1086,6 +1098,7 @@ pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
         data.limits
             .reasons
             .iter()
+            .filter(|r| !grouped.contains(r.as_str()))
             .map(|r| format!("planning limit: {}", explanation(r)))
             .filter(|message| seen.insert(message.clone())),
     );
@@ -1262,7 +1275,9 @@ fn check_text(value: &str) -> String {
 }
 
 fn explanation(value: &str) -> String {
-    if let Some(cause) = super::search::request_cause(value) {
+    if let Some(cause) =
+        super::search::request_cause(value).or_else(|| super::search::planning_cause(value))
+    {
         return cause.into();
     }
     match value {

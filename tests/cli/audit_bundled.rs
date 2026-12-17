@@ -415,3 +415,133 @@ fn audit_combined_bad_references_do_not_hide_lifecycle_or_bundle_facts() {
     assert_eq!(facts["lifecycle"], report["lifecycle"]);
     assert!(facts.get("remediation").is_none());
 }
+
+#[test]
+fn audit_groups_blockers_without_losing_requirements_or_conditional_warnings() {
+    let mut report = combined_decisions();
+    report["bundled"] = bundled();
+    let data = &mut report["remediation"];
+    data["path_explanations"][0]["project_verification"] = json!({
+        "outcome":"incomplete","scopes":[{"paths":["package-lock.json"],"change_refs":[0],
+        "outcome":"incomplete","reason":{"code":"fixture","message":"The project could not be resolved.","next_action":"none_available"}}]
+    });
+    let mut another = data["path_explanations"][0].clone();
+
+    another["causes"][0]["witness"]["owner"]["name"] = "another-parent".into();
+    data["path_explanations"]
+        .as_array_mut()
+        .expect("paths")
+        .push(another);
+    data["limits"]["reasons"] = json!([
+        "invalid_range",
+        "lookup_limit",
+        "cargo_feature_request_unrecorded",
+        "cargo_transitive_features_not_applied",
+        "closure_request_limit",
+        "added_requirement_limit",
+        "cargo_virtual_workspace_policy_missing",
+        "not_expanded"
+    ]);
+    let text = prose(&stdout(&show(&report, &["--quiet"])));
+    assert!(
+        text.find("Potentially applicable").expect("conditional")
+            < text.find("Suggested updates").expect("fixes")
+    );
+    let sarif = document(&show(&report, &["--sarif"]), 1);
+    let notices = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("notes");
+    let messages: Vec<_> = notices
+        .iter()
+        .map(|n| n["message"]["text"].as_str().expect("text"))
+        .collect();
+    let notes = prose(&messages.join(" "));
+    for summary in [text, notes] {
+        assert_eq!(
+            summary
+                .matches("The project could not be resolved.")
+                .count(),
+            1,
+            "{summary}"
+        );
+        assert_eq!(
+            summary.matches("use the maintained package").count(),
+            1,
+            "{summary}"
+        );
+        assert_eq!(
+            summary
+                .matches("Dependency requirements excluded candidate versions")
+                .count(),
+            1,
+            "{summary}"
+        );
+        assert!(
+            summary.contains("advisory") && summary.contains("affected versions"),
+            "{summary}"
+        );
+        for absent in [
+            "another-parent",
+            "example-parent",
+            "Review the recorded requirement",
+            "invalid_range",
+            "unfamiliar reason",
+        ] {
+            assert!(!summary.contains(absent), "{summary}");
+        }
+    }
+    let full = prose(&stdout(&show(&report, &["--details"])));
+    assert!(
+        full.contains("another-parent@1.0.0 requires demo <2"),
+        "{full}"
+    );
+    assert!(full.contains("example-parent@1.0.0 requires demo <2"));
+}
+
+#[test]
+fn audit_partial_proposal_follows_addressed_finding_in_text_and_sarif() {
+    let mut report = combined_decisions();
+    let mut other = report["findings"]["vulnerabilities"][0].clone();
+    other["coordinate"]["name"] = "unresolved".into();
+    other["advisory_id"] = "GHSA-open".into();
+    report["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings")
+        .push(other);
+    report["summary"]["vulnerabilities"] = 2.into();
+    let r = &mut report["remediation"]["recommendations"][0];
+    r["subject"]["name"] = "unresolved".into();
+    r["finding_refs"] = json!([0, 1]);
+    r["outcome"] = "partial".into();
+    r["remaining_finding_refs"] = json!([1]);
+    r["checks"]["requirements"] = "blocked".into();
+    let text = stdout(&show(&report, &["--quiet", "--no-color"]));
+    assert!(
+        text.contains("  npm:demo@1.0.0\n    Candidate (partial)"),
+        "{text}"
+    );
+    assert!(
+        prose(&text).contains("Still unresolved: npm:unresolved@1.0.0 — GHSA-open"),
+        "{text}"
+    );
+    let doc = document(&show(&report, &["--sarif"]), 1);
+    let alerts = doc["runs"][0]["results"].as_array().expect("alerts");
+    assert_eq!(alerts.len(), 2);
+    for alert in alerts {
+        let message = alert["message"]["text"].as_str().expect("alert");
+        if message.starts_with("npm:demo@") {
+            assert!(
+                message.contains("Candidate for npm:demo@1.0.0")
+                    && message.contains("Still open: npm:unresolved@1.0.0 — GHSA-open"),
+                "{message}"
+            );
+        } else {
+            assert!(!message.contains("Candidate for"), "{message}");
+        }
+    }
+    let facts = document(&show(&report, &["--json"]), 1);
+    assert_eq!(
+        facts["remediation"]["recommendations"][0]["subject"],
+        "npm:unresolved@1.0.0"
+    );
+}

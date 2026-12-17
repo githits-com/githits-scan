@@ -18,8 +18,10 @@ use std::collections::BTreeSet;
 
 mod decision;
 pub(super) use decision::explain as decision;
-pub(super) use decision::request_witness;
-pub(in crate::commands::audit) use decision::{Decision, Section, sections};
+pub(in crate::commands::audit) use decision::{
+    Decision, Section, compact_sections, repeated, sections,
+};
+pub(super) use decision::{request_witness, selected};
 
 pub(super) const UNBOUND_REQUEST: &str =
     "a recorded requirement could not be linked to a locked copy";
@@ -330,6 +332,8 @@ fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String
 
 fn stage_label(stage: &str) -> Option<&'static str> {
     Some(match stage {
+        "inventory" => "Checking dependency metadata",
+        "candidate_search" => "Checking upgrade candidates",
         "leaf_evaluation" => "Checking candidate versions",
         "domain_construction" => "Collecting upgrade versions",
         "domain_sampling" => "Selecting upgrade versions",
@@ -442,7 +446,35 @@ pub(super) fn request_cause(value: &str) -> Option<&'static str> {
     }
 }
 
+/// Limitations shared by upgrade planning, individual checks and added dependencies.
+pub(super) fn planning_cause(value: &str) -> Option<&'static str> {
+    Some(match value {
+        "invalid_range" => {
+            "the service could not evaluate an advisory’s range of affected versions"
+        }
+        "lookup_limit" => "metadata lookup limit reached",
+        "not_expanded" => "transitive dependencies were not included",
+        "cargo_virtual_workspace_policy_missing" => {
+            "the required Cargo virtual workspace settings were unavailable"
+        }
+        "added_requirement_limit" => "the limit for selecting added dependencies was reached",
+        "closure_request_limit" => {
+            "the transitive request was pending when the request limit was reached"
+        }
+        "cargo_transitive_features_not_applied" => {
+            "the transitive Cargo feature settings were not applied to this branch"
+        }
+        "cargo_feature_request_unrecorded" => {
+            "the lockfile did not record which Cargo features the incoming request enables"
+        }
+        _ => return None,
+    })
+}
+
 pub(super) fn known_cause(value: &str) -> Option<&'static str> {
+    if let Some(reason) = planning_cause(value) {
+        return Some(reason);
+    }
     if let Some(reason) = crate::commands::evidence::reason(value) {
         return Some(reason);
     }
@@ -471,10 +503,10 @@ pub(super) fn known_cause(value: &str) -> Option<&'static str> {
         }
         "chunk_task_timeout" => "lookup timed out",
         "phase_deadline" | "planning_deadline" => "time limit reached",
-        "lookup_limit" | "parent_exact_lookup_limit" => "metadata lookup limit reached",
+        "parent_exact_lookup_limit" => "metadata lookup limit reached",
         "parent_candidate_limit" => "dependency upgrade check limit reached",
         "assignment_limit" => "upgrade combination check limit reached",
-        "candidate_check_limit" => "upgrade candidate check limit reached",
+        "candidate_limit" | "candidate_check_limit" => "upgrade candidate check limit reached",
         "membership_limit" => "dependency requirement check limit reached",
         "output_limit" => "report size limit reached",
         "unsupported_selector" => "the requirement uses a selector this check cannot evaluate",

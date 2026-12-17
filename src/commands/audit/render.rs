@@ -71,11 +71,6 @@ pub(super) fn write(
         file_list("Manifests", &view.manifests, "", out)?;
     }
     composer_advisory::write(view, out)?;
-    let lead_with_guidance = !details
-        && matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty());
-    if lead_with_guidance {
-        remediation::write(view, details, out, palette)?;
-    }
     vulnerability_section(view, details, out, palette)?;
     let ignored: Vec<_> = view
         .vulnerabilities
@@ -90,7 +85,7 @@ pub(super) fn write(
             "  Ignored advisories do not cause failure. Any mitigation guidance retains producer evidence, including ignored advisories."
         )?;
     }
-    if !lead_with_guidance {
+    if details {
         remediation::write(view, details, out, palette)?;
     }
     if let Some(bundled) = &view.bundled {
@@ -106,7 +101,10 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
-    } else if !view.outdated.is_empty() {
+    } else {
+        remediation::write(view, details, out, palette)?;
+    }
+    if !details && !view.outdated.is_empty() {
         outdated_preview(&view.outdated, out, palette)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {

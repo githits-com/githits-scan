@@ -252,6 +252,21 @@ pub(in crate::commands::audit) struct Change {
 }
 
 impl Record {
+    /// A partial proposal can leave its original subject entirely unresolved.
+    /// Keep a joint action together under the first package it would address.
+    pub(in crate::commands::audit) fn guidance_subject(&self) -> &str {
+        if self.outcome == "partial"
+            && !self
+                .addressed_findings
+                .iter()
+                .any(|f| f.package == self.subject)
+            && let Some(first) = self.addressed_findings.first()
+        {
+            return &first.package;
+        }
+        &self.subject
+    }
+
     /// The legacy requirements blockers available to the human renderer.
     pub(in crate::commands::audit) fn blockers(&self) -> &[wire::Blocker] {
         self.blockers.as_deref().unwrap_or_default()

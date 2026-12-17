@@ -190,7 +190,7 @@ pub(super) fn attach(view: &mut View, data: &Data) {
             .flat_map(|f| &f.support);
         remediation
             .support_by_subject
-            .entry(r.subject.clone())
+            .entry(r.guidance_subject().to_owned())
             .or_default()
             .extend(notes.cloned());
     }
@@ -327,7 +327,7 @@ fn attach_changes(data: &mut super::remediation::Remediation, index: &Index<'_>)
     for record in &mut data.recommendations {
         let notes = data
             .support_by_subject
-            .entry(record.subject.clone())
+            .entry(record.guidance_subject().to_owned())
             .or_default();
         for change in &mut record.changes {
             let target = &change.data;

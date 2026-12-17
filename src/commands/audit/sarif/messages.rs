@@ -177,7 +177,10 @@ pub(super) fn guidance<'a>(view: &'a View, notes: &mut Vec<Value>) -> Guidance<'
         );
         let (summary, _) = plan.compact(r, &data.limits.reasons);
         if r.addressed_indices.is_empty() {
-            notes.push(notice("note", &format!("{} — {summary}", safe(&r.subject))));
+            notes.push(notice(
+                "note",
+                &format!("{} — {summary}", safe(r.guidance_subject())),
+            ));
             continue;
         }
         let candidate = Rc::new(Candidate {
@@ -188,7 +191,7 @@ pub(super) fn guidance<'a>(view: &'a View, notes: &mut Vec<Value>) -> Guidance<'
                 .flat_map(|c| &c.data.paths)
                 .map(String::as_str)
                 .collect(),
-            text: format!(" Candidate for {} — {summary}", safe(&r.subject)),
+            text: format!(" Candidate for {} — {summary}", safe(r.guidance_subject())),
         });
         // Change paths can refer to an editable manifest distinct from the
         // evidence file. Keep the plan even when no active alert can carry it.
@@ -221,6 +224,11 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         }
     }
     let mut buffer = Vec::new();
+    render::lifecycle::warnings(view, false, &mut buffer, Palette::PLAIN)?;
+    if !buffer.is_empty() {
+        notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
+        buffer.clear();
+    }
     render::native::mismatches(view, &mut buffer, Palette::PLAIN)?;
     if !buffer.is_empty() {
         notes.push(notice("warning", String::from_utf8_lossy(&buffer).trim()));
@@ -262,7 +270,7 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
     if let Some(bundle) = &view.bundled
         && bundle.coverage_incomplete
     {
-        render::bundled::coverage(bundle, true, &mut buffer, Palette::PLAIN)?;
+        render::bundled::coverage(bundle, false, &mut buffer, Palette::PLAIN)?;
     }
     render::composer_advisory::write(view, &mut buffer)?;
     render::composer_platform::write(&view.composer_platform, false, &mut buffer)?;
@@ -274,10 +282,13 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         for choice in presentation::remediation::go_choices(data.recommendations.iter()) {
             notes.push(notice("note", &choice));
         }
-        render::remediation::decisions(data, &mut buffer)?;
-        render::remediation::shared_limits(data, &mut buffer)?;
-        if !buffer.is_empty() {
+        for section in presentation::compact_sections(data) {
+            render::remediation::decision(section, &mut buffer)?;
             notes.push(notice("note", String::from_utf8_lossy(&buffer).trim()));
+            buffer.clear();
+        }
+        for limit in presentation::remediation::notice_limits(data) {
+            notes.push(notice("note", &limit));
         }
     }
     for note in &view.limitations {

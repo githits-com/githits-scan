@@ -12,7 +12,7 @@ mod project_verification;
 pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
-pub(super) use search::sections as decision_sections;
+pub(super) use search::{Section, compact_sections, sections as decision_sections};
 
 /// Separate presentation contract; facts retain their existing schema and meaning.
 #[derive(Serialize)]

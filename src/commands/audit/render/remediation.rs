@@ -39,11 +39,11 @@ pub(super) fn write(
             writeln!(out, "  {message}")?;
         }
         problems::write(view, data, details, out, palette)?;
-        decisions(data, out)?;
+        write_decisions(data, details, out)?;
         return shared_limits(data, out);
     }
     problems::write(view, data, details, out, palette)?;
-    decisions(data, out)?;
+    write_decisions(data, details, out)?;
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
@@ -124,18 +124,41 @@ pub(in crate::commands::audit) fn decisions(
     data: &Remediation,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    for section in presentation::decision_sections(data) {
-        writeln!(out)?;
-        line(&section.summary, "  ", out)?;
-        lines(&section.changes, "    ", out)?;
-        if let Some(verification) = section.project_verification {
-            line(verification.summary, "    ", out)?;
-            lines(&verification.details, "      ", out)?;
-        }
-        for check in section.checks {
-            line(&check.summary, "    ", out)?;
-            lines(&check.details, "      ", out)?;
-        }
+    write_decisions(data, true, out)
+}
+
+fn write_decisions(data: &Remediation, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let sections = if details {
+        presentation::decision_sections(data)
+    } else {
+        presentation::compact_sections(data)
+    };
+    if !details && !data.path_explanations.is_empty() {
+        writeln!(
+            out,
+            "\nWhat limited the upgrade search (see --details for individual attempts)"
+        )?;
+    }
+    for section in sections {
+        decision(section, out)?;
+    }
+    Ok(())
+}
+
+pub(in crate::commands::audit) fn decision(
+    section: presentation::Section,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    writeln!(out)?;
+    line(&section.summary, "  ", out)?;
+    lines(&section.changes, "    ", out)?;
+    if let Some(verification) = section.project_verification {
+        line(verification.summary, "    ", out)?;
+        lines(&verification.details, "      ", out)?;
+    }
+    for check in section.checks {
+        line(&check.summary, "    ", out)?;
+        lines(&check.details, "      ", out)?;
     }
     Ok(())
 }
