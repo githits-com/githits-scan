@@ -21,7 +21,7 @@ pub(crate) enum Outcome {
 }
 
 /// Shared verdict and scope evidence for a recommendation or rejected action.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Verification {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -44,7 +44,7 @@ impl Verification {
 }
 
 /// Project inputs and observed replay facts for some changes in an action.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Scope {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -103,7 +103,7 @@ impl Scope {
 }
 
 /// The exact value change made to a project requirement or setting.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Edit {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -127,7 +127,7 @@ pub(crate) struct Edit {
 }
 
 /// A producer-authored qualification of what the replay covered.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Condition {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -138,7 +138,7 @@ pub(crate) struct Condition {
 }
 
 /// Observed reason for an unresolved scope.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Reason {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,

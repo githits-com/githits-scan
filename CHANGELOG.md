@@ -21,6 +21,8 @@ that section describe 0.2.0 only; use the README for current commands and the
 
 ### Changed
 
+- **Audit component visibility** - The default report now lists up to five components with no findings or gaps reported in direct checks. It distinguishes supplied components when the report does not identify what was assessed. Use `--details` to see every component.
+- **Audit triage** - Conditional advisories and registry warnings appear before upgrade guidance. Text and SARIF group repeated blockers, identify which findings a partial update would address and flag advisories that list an affected version as a fix. Use `--details` for individual attempts and requirements.
 - **Installation examples** - The Cargo and GitHub Actions examples now pin the verified 0.8.0 release from crates.io.
 
 ### Fixed

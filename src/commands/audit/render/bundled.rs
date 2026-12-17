@@ -33,7 +33,7 @@ pub(in crate::commands::audit) fn write(
             writeln!(out, "  Look up an advisory with `githits vulns <ID>`.")?;
         }
     }
-    coverage(bundled, details, out, palette)
+    coverage(bundled, details, details, out, palette)
 }
 
 pub(in crate::commands::audit) fn match_line(
@@ -109,6 +109,7 @@ fn match_details(group: &BundledMatch, sbom: bool, out: &mut dyn Write) -> io::R
 pub(in crate::commands::audit) fn coverage(
     bundle: &Bundled,
     details: bool,
+    archive_identity: bool,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
@@ -188,7 +189,7 @@ pub(in crate::commands::audit) fn coverage(
             archive_name(&artifact.artifact_path)
         );
         line(&row, "  ", out)?;
-        if details {
+        if archive_identity {
             writeln!(out, "    Archive: {}", safe(&artifact.artifact_path))?;
             writeln!(
                 out,
@@ -198,7 +199,7 @@ pub(in crate::commands::audit) fn coverage(
         }
     }
     for gaps in coverage.gaps.chunk_by(same_gap) {
-        gap_line(gaps, details, out)?;
+        gap_line(gaps, archive_identity, out)?;
     }
     Ok(())
 }

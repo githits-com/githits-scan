@@ -64,7 +64,12 @@ impl<'a> Index<'a> {
     }
 
     fn finding(&self, c: &Coordinate, paths: &[String], fixes: &[String]) -> Vec<String> {
-        let selected = self.selected(c, paths);
+        let selected = self.selected(c, paths).or_else(|| {
+            fixes
+                .contains(&c.version)
+                .then(|| self.target(&c.registry, &c.name, &c.version))
+                .flatten()
+        });
         let mut notes = Vec::new();
         if let Some(line) = selected.filter(|l| material(l)) {
             notes.push(format!(
@@ -76,6 +81,7 @@ impl<'a> Index<'a> {
         notes.extend(
             fixes
                 .iter()
+                .filter(|fix| *fix != &c.version)
                 .filter_map(|fix| self.fix(&c.registry, &c.name, fix)),
         );
         notes
@@ -190,7 +196,7 @@ pub(super) fn attach(view: &mut View, data: &Data) {
             .flat_map(|f| &f.support);
         remediation
             .support_by_subject
-            .entry(r.subject.clone())
+            .entry(r.guidance_subject().to_owned())
             .or_default()
             .extend(notes.cloned());
     }
@@ -276,6 +282,14 @@ fn target_status(line: &SupportLine) -> Option<String> {
     Some(format!("{label} — {}", status(line)))
 }
 
+fn component_target_label(version: Option<&str>, target: &str) -> &'static str {
+    if version == Some(target) {
+        "Observed version"
+    } else {
+        "Fix"
+    }
+}
+
 fn attach_usage(row: &mut super::components::Row, index: &Index<'_>) {
     let selected = index.usages.get(row.observation.id.as_str());
     row.support = selected
@@ -297,7 +311,8 @@ fn attach_usage(row: &mut super::components::Row, index: &Index<'_>) {
                     .targets
                     .get(&(subject, fix.as_str()))
                     .filter(|l| material(l))?;
-                Some(format!("Fix {} — {}", safe(fix), status(target)))
+                let label = component_target_label(row.observation.version.as_deref(), fix);
+                Some(format!("{label} {} — {}", safe(fix), status(target)))
             }));
     }
 }
@@ -327,7 +342,7 @@ fn attach_changes(data: &mut super::remediation::Remediation, index: &Index<'_>)
     for record in &mut data.recommendations {
         let notes = data
             .support_by_subject
-            .entry(record.subject.clone())
+            .entry(record.guidance_subject().to_owned())
             .or_default();
         for change in &mut record.changes {
             let target = &change.data;

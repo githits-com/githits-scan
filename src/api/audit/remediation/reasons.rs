@@ -8,7 +8,7 @@ use super::{Owner, optional};
 use crate::api::audit::wire::{Additional, Coordinate, nullable};
 
 /// A checked explanation attached to a recommended change.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reason {
     /// An advisory is addressed by the change.
     Advisory(Advisory),
@@ -131,7 +131,7 @@ impl Serialize for Reason {
 }
 
 /// Exact minimum Go version required by a release in the checked module graph.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct GoDirective {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -148,7 +148,7 @@ pub(crate) struct GoDirective {
 }
 
 /// Advisory references consumed from an advisory remediation reason.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Advisory {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
@@ -158,7 +158,7 @@ pub(crate) struct Advisory {
 }
 
 /// A dependency target enabled for recorded requests.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Enables {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
@@ -174,7 +174,7 @@ pub(crate) struct Enables {
 }
 
 /// A dependency route removed for recorded requests.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Removes {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]

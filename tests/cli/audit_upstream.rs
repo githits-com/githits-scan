@@ -103,6 +103,25 @@ fn replay(report: &Value, flags: &[&str], code: i32) -> String {
 }
 
 #[test]
+fn audit_upstream_details_hint_keeps_source_evidence_discoverable() {
+    let (_, lines) = package_case();
+    let mut report = clean();
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("lifecycle facets")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(2, 2, 0, 0, 0, "npm");
+    }
+    let report = upstream_report((combined(report), lines), None);
+    let compact = replay(&report, &[], 0);
+    let details = replay(&report, &["--details"], 0);
+    assert!(compact.contains("Use --details"), "{compact}");
+    assert!(!compact.contains("observed 2026"), "{compact}");
+    assert!(details.contains("observed 2026"), "{details}");
+}
+
+#[test]
 fn audit_upstream_target_and_selected_support_survive_saved_analysis() {
     let report = upstream_report(package_case(), None);
     let root = repo();
@@ -158,6 +177,13 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     let text = prose(&replay(&report, &[], 0));
     assert_eq!(text.matches("pypi:demo 1 —").count(), 1, "{text}");
     assert!(text.contains("out-of-date schedule"), "{text}");
+    assert!(text.contains("client (npm:runtime@1.0.0)"), "{text}");
+    assert!(text.contains("web (pypi:Demo@1.0.0)"), "{text}");
+    assert_eq!(
+        text.matches("security fixes ended 2026-09-01").count(),
+        1,
+        "{text}"
+    );
     for expected in [
         "1.0.0",
         "1.1.1",
@@ -175,7 +201,7 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     );
     for absent in [
         "observed 2026",
-        "npm:runtime",
+        "client (npm:runtime@1.0.0) —",
         "security_date_unknown",
         "line_absent",
         "component_ids",
@@ -648,6 +674,25 @@ fn audit_upstream_alternatives_show_each_unsupported_fix_once() {
         assert_eq!(text.matches("Fix npm:demo@").count(), 1, "{text}");
         assert!(
             text.contains("Fix npm:demo@1.3.0 — security fixes ended"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn audit_triage_affected_target_support_keeps_warning_without_fix_label() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support"][0]["targets"] = json!(["1.0.0"]);
+    report["findings"]["vulnerabilities"][0]["verified_remedies"] = json!(["1.0.0"]);
+    for flags in [["--details"], ["--sarif"]] {
+        let text = prose(&replay(&report, &flags, 1));
+        assert!(
+            text.contains("also lists the affected version 1.0.0 as a verified fix"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Fix npm:demo@1.0.0")
+                && text.contains("no longer receives security fixes"),
             "{text}"
         );
     }

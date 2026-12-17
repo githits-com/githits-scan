@@ -13,17 +13,29 @@ pub(in crate::commands::audit) fn write(
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
-    if let Some(native) = &view.lifecycle {
-        write_native(native, details, out, palette)?;
-        let notes = super::support::notices(view, details);
-        if notes.is_empty() {
-            return Ok(());
-        }
-        writeln!(out, "\n{}", palette.bold("Upstream security support"))?;
-        for note in notes {
-            super::remediation::line(&note, "  ", out)?;
-        }
+    warnings(view, details, out, palette)?;
+    if view.lifecycle.is_none() {
         return Ok(());
+    }
+    let notes = super::support::notices(view, details);
+    if !notes.is_empty() {
+        writeln!(out, "\n{}", palette.bold("Upstream security support"))?;
+    }
+    for note in notes {
+        super::remediation::line(&note, "  ", out)?;
+    }
+    Ok(())
+}
+
+/// Registry warnings alone. SARIF emits upstream support separately.
+pub(in crate::commands::audit) fn warnings(
+    view: &View,
+    details: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    if let Some(native) = &view.lifecycle {
+        return write_native(native, details, out, palette);
     }
     let warnings = view.deprecated.as_deref().unwrap_or_default();
     if warnings.is_empty() {

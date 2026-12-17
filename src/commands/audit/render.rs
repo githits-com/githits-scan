@@ -20,7 +20,7 @@ pub(super) const REQUIRED_FILES_ACTION: &str = "check githits-scan detect and ex
 
 pub(super) use crate::commands::safe;
 
-pub(super) use super::presentation::{list, requirement_status};
+pub(super) use super::presentation::{FixHints, list, requirement_status};
 
 fn paths(files: &BTreeSet<String>) -> String {
     if files.is_empty() {
@@ -58,24 +58,21 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     header(view, out, palette)?;
-    if let Some(components) = &view.components {
+    let component_details = if let Some(components) = &view.components {
         components::write(
             components,
             view.skipped_components.as_deref(),
             details,
             out,
             palette,
-        )?;
-    }
+        )?
+    } else {
+        false
+    };
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
     }
     composer_advisory::write(view, out)?;
-    let lead_with_guidance = !details
-        && matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty());
-    if lead_with_guidance {
-        remediation::write(view, details, out, palette)?;
-    }
     vulnerability_section(view, details, out, palette)?;
     let ignored: Vec<_> = view
         .vulnerabilities
@@ -90,7 +87,7 @@ pub(super) fn write(
             "  Ignored advisories do not cause failure. Any mitigation guidance retains producer evidence, including ignored advisories."
         )?;
     }
-    if !lead_with_guidance {
+    if details {
         remediation::write(view, details, out, palette)?;
     }
     if let Some(bundled) = &view.bundled {
@@ -106,7 +103,10 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
-    } else if !view.outdated.is_empty() {
+    } else {
+        remediation::write(view, details, out, palette)?;
+    }
+    if !details && !view.outdated.is_empty() {
         outdated_preview(&view.outdated, out, palette)?;
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
@@ -144,7 +144,7 @@ pub(super) fn write(
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
         }
-    } else if has_details(view) {
+    } else if component_details || has_details(view) {
         writeln!(out, "\nUse --details for the full audit report.")?;
     }
     Ok(())
@@ -160,13 +160,12 @@ fn has_package_warnings(view: &View) -> bool {
 }
 
 fn has_details(view: &View) -> bool {
-    view.components.is_some()
-        || !view.manifests.is_empty()
-        || !view.vulnerabilities.is_empty()
-        || view
-            .bundled
-            .as_ref()
-            .is_some_and(|bundle| !bundle.groups.is_empty() || bundle.coverage_incomplete)
+    view.manifests.iter().any(|path| {
+        view.components.is_none()
+            || !crate::catalog::is_component_manifest(std::path::Path::new(path))
+    }) || !view.vulnerabilities.is_empty()
+        || view.bundled.is_some()
+        || !view.composer_platform.is_empty()
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || has_package_warnings(view)
@@ -175,6 +174,7 @@ fn has_details(view: &View) -> bool {
             .iter()
             .any(|issue| issue.summarize_coverage || issue.details_only)
         || !view.limitations.is_empty()
+        || support::notices(view, false) != support::notices(view, true)
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
 pub(super) fn coverage_notes<'a>(
@@ -243,21 +243,29 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
                 .iter()
                 .any(|g| !g.ignored_advisories.is_empty())
         });
-    let headline = if has_findings {
-        "Audit findings"
-    } else if has_bundled_matches {
-        "Audit needs attention for bundled advisories"
-    } else if view.actionable_incomplete {
-        "Incomplete audit checks need attention"
-    } else if let Some(headline) = support::headline(view) {
-        headline
-    } else if has_ignored {
-        "No unignored audit findings in available evidence"
-    } else {
-        "No audit findings in available evidence"
-    };
-    writeln!(out, "{}", palette.bold(headline))?;
     let show_dependencies = view.summary.dependencies != 0 || view.components.is_none();
+    let headline = if has_findings {
+        Some("Audit findings")
+    } else if has_bundled_matches {
+        Some("Audit needs attention for bundled advisories")
+    } else if view.actionable_incomplete {
+        Some("Incomplete audit checks need attention")
+    } else if let Some(headline) = support::headline(view) {
+        Some(headline)
+    } else if has_ignored {
+        Some("No unignored audit findings in available evidence")
+    } else if show_dependencies
+        || view.components.as_ref().is_some_and(|c| {
+            c.rows.is_empty() || c.rows.iter().any(|row| !row.incomplete_checks.is_empty())
+        })
+    {
+        Some("No audit findings in available evidence")
+    } else {
+        None
+    };
+    if let Some(headline) = headline {
+        writeln!(out, "{}", palette.bold(headline))?;
+    }
     if show_dependencies {
         dependency_summary(&view.summary, out)?;
     }
@@ -273,6 +281,9 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
             "No vulnerabilities were reported in the available evidence."
         };
         writeln!(out, "{message}")?;
+    }
+    if view.components.is_some() && (headline.is_some() || view.analysis.is_some()) {
+        writeln!(out)?;
     }
     Ok(())
 }
@@ -452,15 +463,37 @@ fn vulnerability(f: &Finding, details: bool, out: &mut dyn Write) -> io::Result<
         return finding(f, out);
     }
     finding_line(f, out)?;
-    if !f.proposed_fixes.is_empty() {
-        remediation::line(
-            &format!(
-                "Advisory-reported fix versions: {}",
-                list(&f.proposed_fixes)
-            ),
-            "    ",
-            out,
-        )?;
+    fix_hints(
+        &FixHints::new(
+            Some(&f.version),
+            &f.proposed_fixes,
+            &f.verified_advisory_fixes,
+        ),
+        "    ",
+        false,
+        out,
+    )
+}
+
+fn fix_hints(hints: &FixHints, indent: &str, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    if let Some(message) = &hints.conflict {
+        remediation::line(message, indent, out)?;
+    }
+    if !hints.reported.is_empty() {
+        let label = if details {
+            "advisory-reported fix versions"
+        } else {
+            "Advisory-reported fix versions"
+        };
+        remediation::line(&format!("{label}: {}", hints.reported), indent, out)?;
+    }
+    if (details || hints.conflict.is_some()) && !hints.verified.is_empty() {
+        let label = if details {
+            "verified advisory fixes"
+        } else {
+            "Verified advisory fixes"
+        };
+        remediation::line(&format!("{label}: {}", hints.verified), indent, out)?;
     }
     Ok(())
 }
@@ -512,16 +545,19 @@ fn finding(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
     if let Some(title) = f.title.as_ref().filter(|s| !s.is_empty()) {
         writeln!(out, "    {}", safe(title))?;
     }
-    for (label, values) in [
-        ("aliases", &f.aliases),
-        ("advisory-reported fix versions", &f.proposed_fixes),
-        ("verified advisory fixes", &f.verified_advisory_fixes),
-    ] {
-        if !values.is_empty() {
-            writeln!(out, "    {label}: {}", list(values))?;
-        }
+    if !f.aliases.is_empty() {
+        writeln!(out, "    aliases: {}", list(&f.aliases))?;
     }
-    Ok(())
+    fix_hints(
+        &FixHints::new(
+            Some(&f.version),
+            &f.proposed_fixes,
+            &f.verified_advisory_fixes,
+        ),
+        "    ",
+        true,
+        out,
+    )
 }
 
 fn finding_line(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
@@ -698,7 +734,7 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
         writeln!(out, "    {count} packages ({})", list(&i.registries))?;
     }
     if !i.human_packages().is_empty() {
-        writeln!(out, "    {}", list(i.human_packages()))?;
+        remediation::line(&list(i.human_packages()), "    ", out)?;
     }
     if !i.advisories.is_empty() {
         writeln!(out, "    advisories: {}", list(&i.advisories))?;
