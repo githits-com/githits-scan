@@ -46,7 +46,7 @@ pub(super) fn package(f: &Finding, id: &str) -> String {
     };
     let mut text = format!("{} is {kind} ({}).", safe(&f.package), safe(id));
     if let Some(severity) = f.human_severity() {
-        let _ = write!(text, " {}.", safe(&severity));
+        let _ = write!(text, " {}.", safe(&presentation::capitalize(severity)));
     }
     if let Some(title) = &f.title {
         let _ = write!(text, " {}", safe(title.trim()));

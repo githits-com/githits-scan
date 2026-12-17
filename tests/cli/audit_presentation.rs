@@ -32,13 +32,13 @@ const CASES: &[Case] = &[
     (
         Some(6.0),
         Some("SEVERITY_LABEL"),
-        Some("severity 6"),
+        Some("estimated severity 6"),
         Some("SEVERITY_LABEL 6"),
     ),
     (
         Some(0.0),
         Some("SEVERITY_LABEL"),
-        Some("severity 0"),
+        Some("estimated severity 0"),
         Some("SEVERITY_LABEL 0"),
     ),
     (Some(4.0), None, Some("severity 4"), Some("score 4")),
