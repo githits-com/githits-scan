@@ -158,9 +158,9 @@ jobs:
           archive="cargo-nextest-${NEXTEST_VERSION}-${NEXTEST_TARGET}.tar.gz"
           curl -fsSLO "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/${archive}"
           "$REPORT_PYTHON" -c 'import hashlib, os, pathlib, sys; actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit(0 if actual == os.environ["NEXTEST_SHA256"] else "nextest archive checksum mismatch")' "$archive"
-          mkdir -p "$RUNNER_TEMP/nextest-bin"
-          tar -xzC "$RUNNER_TEMP/nextest-bin" -f "$archive"
-          echo "$RUNNER_TEMP/nextest-bin" >> "$GITHUB_PATH"
+          mkdir -p .nextest-bin
+          tar -xzC .nextest-bin -f "$archive"
+          echo "$GITHUB_WORKSPACE/.nextest-bin" >> "$GITHUB_PATH"
           rm "$archive"
       - name: Run tests
         run: cargo nextest run --profile ci --locked --workspace --all-targets --all-features
