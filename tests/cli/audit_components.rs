@@ -218,6 +218,7 @@ fn component_preview_repository_and_saved_analysis_keep_the_supplied_spelling() 
     for output in [online, offline(&archive, &[])] {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         let text = stdout(&output);
+        assert!(!text.contains("Use --details"), "{text}");
         assert!(text.contains("No findings or gaps reported in direct checks (1)\n  service (npm:example@v1.2.3), assessed as 1.2.3"), "{text}");
     }
 }
@@ -525,7 +526,13 @@ fn component_audit_uses_existing_attention_and_finding_policy() {
         result["components"]["rows"][0]["incomplete_checks"][0]["actionable"],
         false
     );
-    let text = stdout(&online(&["--quiet"]));
+    let output = online(&["--quiet"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("No audit findings in available evidence"),
+        "{text}"
+    );
     assert!(text.contains("could not check this advisory source"));
     assert!(!text.contains("github_advisories_unavailable"));
     with_gap(&mut report, "package_version", "exact_version_required");

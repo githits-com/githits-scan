@@ -103,6 +103,25 @@ fn replay(report: &Value, flags: &[&str], code: i32) -> String {
 }
 
 #[test]
+fn audit_upstream_details_hint_keeps_source_evidence_discoverable() {
+    let (_, lines) = package_case();
+    let mut report = clean();
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("lifecycle facets")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(2, 2, 0, 0, 0, "npm");
+    }
+    let report = upstream_report((combined(report), lines), None);
+    let compact = replay(&report, &[], 0);
+    let details = replay(&report, &["--details"], 0);
+    assert!(compact.contains("Use --details"), "{compact}");
+    assert!(!compact.contains("observed 2026"), "{compact}");
+    assert!(details.contains("observed 2026"), "{details}");
+}
+
+#[test]
 fn audit_upstream_target_and_selected_support_survive_saved_analysis() {
     let report = upstream_report(package_case(), None);
     let root = repo();

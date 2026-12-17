@@ -162,8 +162,10 @@ fn has_package_warnings(view: &View) -> bool {
 }
 
 fn has_details(view: &View) -> bool {
-    !view.manifests.is_empty()
-        || !view.vulnerabilities.is_empty()
+    view.manifests.iter().any(|path| {
+        view.components.is_none()
+            || !crate::catalog::is_component_manifest(std::path::Path::new(path))
+    }) || !view.vulnerabilities.is_empty()
         || view.bundled.is_some()
         || !view.composer_platform.is_empty()
         || !view.outdated.is_empty()
@@ -174,8 +176,7 @@ fn has_details(view: &View) -> bool {
             .iter()
             .any(|issue| issue.summarize_coverage || issue.details_only)
         || !view.limitations.is_empty()
-        || (view.components.is_some()
-            && support::notices(view, false) != support::notices(view, true))
+        || support::notices(view, false) != support::notices(view, true)
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
 pub(super) fn coverage_notes<'a>(
@@ -255,7 +256,11 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
         Some(headline)
     } else if has_ignored {
         Some("No unignored audit findings in available evidence")
-    } else if show_dependencies || view.components.as_ref().is_some_and(|c| c.rows.is_empty()) {
+    } else if show_dependencies
+        || view.components.as_ref().is_some_and(|c| {
+            c.rows.is_empty() || c.rows.iter().any(|row| !row.incomplete_checks.is_empty())
+        })
+    {
         Some("No audit findings in available evidence")
     } else {
         None
