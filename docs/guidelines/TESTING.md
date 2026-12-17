@@ -195,9 +195,9 @@ cargo deny check
 cargo package --locked -p githits-scan --allow-dirty
 ```
 
-CI runs them on Linux, plus `cargo test` on macOS and Windows, cargo-deny, gitleaks, actionlint, and zizmor. Every third-party action is SHA-pinned; keep it that way.
+CI runs them on Linux, plus nextest on macOS and Windows, cargo-deny, gitleaks, actionlint, and zizmor. Every third-party action is SHA-pinned; keep it that way.
 
-Quality selects nextest's `ci` profile to produce JUnit. See
+Rust test jobs select nextest's `ci` profile to produce JUnit. See
 [CI test reports](../implementation/ci-test-reports.md) for collection scope,
 artifact retention, and exact-attempt comparisons.
 

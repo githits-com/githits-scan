@@ -1,3 +1,4 @@
 self-hosted-runner:
   labels:
     - avrea-ubuntu-24.04-2-vcpu
+    - avrea-windows-2025-2-vcpu

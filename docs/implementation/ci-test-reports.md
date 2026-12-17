@@ -4,13 +4,22 @@ The CI workflow owns report production and retention. Nextest's `ci` profile
 owns Rust JUnit settings; local runs keep the default profile. No application
 code, credentials, test filters, retries, or failure policies are changed.
 
-Quality runs on Avrea's Ubuntu 24.04 runner and writes
-`target/nextest/ci/junit-nextest.xml`. The report includes intentionally ignored
-live tests as skipped entries, without running them. Workflow policy runs the
-same Python unittest discovery through `unittest-xml-reporting` 4.0.0, installed
-in a temporary virtual environment, and writes `junit-unittest.xml`.
+Quality and platform tests use the same pinned nextest runner and write
+`target/nextest/ci/junit-nextest.xml` in their separate workspaces. Quality uses
+Avrea Ubuntu 24.04; Windows uses Avrea Windows 2025. The macOS 15 gate stays on
+GitHub's macOS 15 runner. The report includes intentionally ignored live tests
+as skipped entries, without running them. Workflow policy uses Avrea Ubuntu
+24.04 and runs the same Python unittest cases through pytest 9.2.0, installed
+in a temporary virtual environment, and writes `junit-pytest.xml`. It keeps the
+`test_*.py` filename selection and uses pytest's supported xunit2 reporter with
+suite name `pytest`; generic unittest XML is not recognized by Avrea.
 
-Both reports use Avrea's built-in report names. They remain in the workspace
+All reports use Avrea's built-in report names. Rust jobs move their report to
+`junit-nextest.xml` at the workspace root after the other gates, avoiding a
+second discoverable copy and keeping the report out of source packaging.
+Native reports under `target/` were not discovered in the pilot. Jobs print
+the workspace entry count to distinguish that failure from the scan limit.
+Reports remain in the workspace
 for collection and are retained with the existing pinned GitHub artifact action,
 including after test failure. Artifact names include the job and run attempt so
 comparisons cannot silently mix attempts. Missing reports fail artifact upload;
@@ -30,12 +39,14 @@ no service credentials.
 
 The separate Cargo doctest command remains a gate. Nextest does not report
 doctests, and stable Rust 1.99.1's libtest JUnit output requires nightly-only
-options. The macOS 15 and Windows 2025 Cargo test gates remain unchanged and
-are outside these reports. Avrea's published runner catalog has no macOS 15
-image, so replacing that required platform with a different OS is a separate
-coverage decision. Do not treat Linux collection as proof of platform collection.
+options. Platform tests therefore reuse nextest with the same workspace,
+all-targets and all-features selection, rather than enabling unstable compiler
+options. Avrea's published runner catalog has no macOS 15 image, so that job
+retains JUnit as a GitHub artifact but has no direct Avrea collection. Replacing
+that required platform with a different OS is a separate coverage decision.
+Do not treat collection from another OS as proof of macOS collection.
 
 Avrea scans at most 100,000 workspace entries, including Rust build directories.
-If discovery is incomplete, count entries and move the native report to the
-workspace root before collection; do not retain a second discoverable copy.
+If discovery is incomplete, compare the entry count, report paths, freshness,
+and capture drop counters before changing the workflow.
 See [Avrea report setup](https://docs.avrea.com/test-intelligence/setup/).
