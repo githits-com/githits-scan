@@ -158,6 +158,8 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     let text = prose(&replay(&report, &[], 0));
     assert_eq!(text.matches("pypi:demo 1 —").count(), 1, "{text}");
     assert!(text.contains("out-of-date schedule"), "{text}");
+    assert!(text.contains("client (npm:runtime@1.0.0)"), "{text}");
+    assert!(text.contains("web (pypi:Demo@1.0.0) —"), "{text}");
     for expected in [
         "1.0.0",
         "1.1.1",
@@ -175,7 +177,7 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     );
     for absent in [
         "observed 2026",
-        "npm:runtime",
+        "client (npm:runtime@1.0.0) —",
         "security_date_unknown",
         "line_absent",
         "component_ids",

@@ -904,3 +904,26 @@ fn audit_sbom_sarif_only_downgrades_verified_fully_ignored_bundle_matches() {
         assert_eq!(notice["level"], level);
     }
 }
+
+#[test]
+fn component_preview_sbom_matches_saved_replay() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("analysis");
+    let mut report = result(false, false);
+    report["components"]["rows"][0]["assessed_version"] = "0.0.8".into();
+    let online = fresh(
+        CDX,
+        &report,
+        &["--save-analysis", file.to_str().expect("path")],
+    );
+    for output in [online, offline(&file, &[]), offline(&file, &["--details"])] {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(
+            text.contains("No findings or gaps reported (1)\n  npm:minimist@0.0.8"),
+            "{text}"
+        );
+        assert_eq!(text.matches("npm:minimist@0.0.8").count(), 1);
+        assert!(!text.contains("item-1") && !text.contains("assessed as"));
+    }
+}

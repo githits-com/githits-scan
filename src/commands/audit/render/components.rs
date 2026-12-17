@@ -19,9 +19,43 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     super::heading("Components audited", results.rows.len(), out, palette)?;
+    let sbom = skipped.is_some();
+    let has_findings_or_gaps =
+        |row: &Row| !row.findings.is_empty() || !row.incomplete_checks.is_empty();
     for row in &results.rows {
-        if details || !row.findings.is_empty() || !row.incomplete_checks.is_empty() {
-            write_usage(row, skipped.is_some(), details, out)?;
+        if has_findings_or_gaps(row) {
+            write_usage(row, sbom, details, out)?;
+        } else if row.support.is_some() {
+            write_observation(row, sbom, out)?;
+        }
+    }
+    let remaining = results
+        .rows
+        .iter()
+        .filter(|row| !has_findings_or_gaps(row) && row.support.is_none());
+    for (identified, heading) in [
+        (false, MISSING_ASSESSMENT),
+        (true, "No findings or gaps reported"),
+    ] {
+        let rows = remaining
+            .clone()
+            .filter(|row| has_assessment(row) == identified);
+        let count = rows.clone().count();
+        if count == 0 {
+            continue;
+        }
+        let limit = if details { count } else { PREVIEW };
+        if count > limit {
+            writeln!(
+                out,
+                "\n{} ({count}, showing first {limit})",
+                palette.bold(heading)
+            )?;
+        } else {
+            super::heading(heading, count, out, palette)?;
+        }
+        for row in rows.take(limit) {
+            write_observation(row, sbom, out)?;
         }
     }
     if let Some(entries) = skipped {
@@ -29,6 +63,41 @@ pub(super) fn write(
     }
     Ok(())
 }
+
+const PREVIEW: usize = 5;
+const MISSING_ASSESSMENT: &str = "The report does not say which version or commit was assessed";
+
+const fn has_assessment(row: &Row) -> bool {
+    let usage = &row.observation;
+    usage.assessed_version.is_some()
+        || usage.commit_sha.is_some()
+        || usage.version_commit_sha.is_some()
+}
+
+fn write_observation(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
+    label(row, sbom, out)?;
+    let usage = &row.observation;
+    if let Some(version) = &usage.assessed_version
+        && Some(version) != usage.version.as_ref()
+    {
+        write!(out, ", assessed as {}", safe(version))?;
+    }
+    if let Some(commit) = &usage.commit_sha {
+        write!(out, ", commit {:.12}", safe(commit))?;
+    }
+    if let Some(commit) = &usage.version_commit_sha
+        && Some(commit) != usage.commit_sha.as_ref()
+    {
+        write!(out, ", release commit {:.12}", safe(commit))?;
+    }
+    writeln!(out)?;
+    // Support warnings appear before the groups, so they need their own explanation.
+    if row.support.is_some() && !has_assessment(row) {
+        writeln!(out, "    {MISSING_ASSESSMENT}.")?;
+    }
+    Ok(())
+}
+
 pub(in crate::commands::audit) fn write_skipped(
     entries: &[Skipped],
     details: bool,
@@ -122,6 +191,11 @@ pub(in crate::commands::audit) fn usage_label(
     sbom: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    label(row, sbom, out)?;
+    writeln!(out)
+}
+
+fn label(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
     let usage = &row.observation;
     if sbom {
         write!(out, "  {}", safe(&usage.coordinate()))?;
@@ -139,7 +213,6 @@ pub(in crate::commands::audit) fn usage_label(
     if let Some(path) = &usage.path {
         write!(out, " [{}]", safe(path))?;
     }
-    writeln!(out)?;
     Ok(())
 }
 
