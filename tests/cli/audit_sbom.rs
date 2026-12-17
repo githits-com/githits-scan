@@ -533,6 +533,17 @@ fn audit_sbom_bundle_identity_and_details() {
     );
     r["bundled"]["groups"][1]["coordinate"] =
         json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    r["components"]["rows"][0]["assessed_version"] = "0.0.8".into();
+    let default = fresh(CDX, &r, &[]);
+    let text = stdout(&default);
+    assert_eq!(default.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("No findings or gaps reported in direct checks (1)")
+            && text.contains("Audit needs attention for bundled advisories")
+            && text.contains("bundled components")
+            && !text.contains("Components audited"),
+        "{text}"
+    );
     let details = fresh(CDX, &r, &["--details"]);
     let text = stdout(&details);
     assert!(
@@ -902,5 +913,36 @@ fn audit_sbom_sarif_only_downgrades_verified_fully_ignored_bundle_matches() {
             })
             .expect("bundle notice");
         assert_eq!(notice["level"], level);
+    }
+}
+
+#[test]
+fn component_preview_sbom_matches_saved_replay() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("analysis");
+    let mut report = result(false, false);
+    report["components"]["rows"][0]["assessed_version"] = "0.0.8".into();
+    let online = fresh(
+        CDX,
+        &report,
+        &["--save-analysis", file.to_str().expect("path")],
+    );
+    for (output, details) in [
+        (online, false),
+        (offline(&file, &[]), false),
+        (offline(&file, &["--details"]), true),
+    ] {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(
+            text.contains(
+                "No findings or gaps reported in direct checks (1)\n  npm:minimist@0.0.8"
+            ),
+            "{text}"
+        );
+        assert_eq!(text.matches("npm:minimist@0.0.8").count(), 1);
+        assert!(!text.contains("item-1") && !text.contains("assessed as"));
+        assert_eq!(text.contains("Use --details"), !details, "{text}");
+        assert_eq!(text.contains("Inventory scope"), details, "{text}");
     }
 }

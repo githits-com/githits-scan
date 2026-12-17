@@ -306,6 +306,12 @@ manifest per job and can run with that file alone. Use exact deployed
 versions or repository refs to get the most complete result. Check the
 component findings and coverage notes before treating the audit as complete.
 
+For manifests and SBOMs, audit also lists up to five components with no
+findings or gaps reported in direct checks. Bundled advisories and upstream
+support warnings appear separately. Use `--details` to see every returned
+row, including when replaying a saved analysis. An empty result for a
+component does not establish that it is safe.
+
 Findings, retained lifecycle warnings and actionable incomplete checks exit 1.
 An outdated version or an actionable evidence gap can trigger exit 1 even when the
 report lists no vulnerabilities.

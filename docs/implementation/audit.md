@@ -175,6 +175,28 @@ Known service coverage limits such as uncollected
 GitHub advisory evidence remain visible when they are the only gap and
 exit 0. Findings, gaps and usage counts remain separate from package totals.
 
+Human audit output shows component findings (including ignored ones) and gaps
+first. For the remaining rows it previews the first five in report
+order per group, with the full count. Component-only output lets the groups
+summarize the returned rows when there are no findings or gaps that need a
+heading. `--details` expands each group in place. The report points to it when
+it adds rows or audit evidence. The component manifest path alone does not
+trigger the hint.
+Repository inputs keep their usage names and targets. SBOMs use coordinates
+instead of generated IDs. A differing assessed version follows the supplied
+spelling. Commits for a ref and for a release are distinct evidence and use
+12-character prefixes. When both point to the same commit, one prefix identifies
+both roles. Blank fields supply no assessment evidence. The preview describes
+direct checks only. Bundled advisories and upstream support notices remain in
+their own sections, including for rows beyond the preview.
+
+A supplied version alone does not establish which version was assessed.
+Missing or inexact package versions and unproved repository commits normally
+produce gaps. A report can omit both the assessed version and commit evidence
+without supplying a gap. Scan labels those rows as supplied identities and
+explains that the report does not identify what was assessed. These groups
+describe returned rows only and have no effect on exit status, JSON or SARIF.
+
 Saved Scan analyses with component evidence use archive format 3, which
 requires a component-aware reader. Dependency-only archives continue to
 use format 2. Use a component-aware Scan for direct v4, v5 or v6 result replay

@@ -103,6 +103,25 @@ fn replay(report: &Value, flags: &[&str], code: i32) -> String {
 }
 
 #[test]
+fn audit_upstream_details_hint_keeps_source_evidence_discoverable() {
+    let (_, lines) = package_case();
+    let mut report = clean();
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("lifecycle facets")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(2, 2, 0, 0, 0, "npm");
+    }
+    let report = upstream_report((combined(report), lines), None);
+    let compact = replay(&report, &[], 0);
+    let details = replay(&report, &["--details"], 0);
+    assert!(compact.contains("Use --details"), "{compact}");
+    assert!(!compact.contains("observed 2026"), "{compact}");
+    assert!(details.contains("observed 2026"), "{details}");
+}
+
+#[test]
 fn audit_upstream_target_and_selected_support_survive_saved_analysis() {
     let report = upstream_report(package_case(), None);
     let root = repo();
@@ -158,6 +177,13 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     let text = prose(&replay(&report, &[], 0));
     assert_eq!(text.matches("pypi:demo 1 —").count(), 1, "{text}");
     assert!(text.contains("out-of-date schedule"), "{text}");
+    assert!(text.contains("client (npm:runtime@1.0.0)"), "{text}");
+    assert!(text.contains("web (pypi:Demo@1.0.0)"), "{text}");
+    assert_eq!(
+        text.matches("security fixes ended 2026-09-01").count(),
+        1,
+        "{text}"
+    );
     for expected in [
         "1.0.0",
         "1.1.1",
@@ -175,7 +201,7 @@ fn audit_upstream_without_advisories_groups_usage_and_keeps_gaps_informational()
     );
     for absent in [
         "observed 2026",
-        "npm:runtime",
+        "client (npm:runtime@1.0.0) —",
         "security_date_unknown",
         "line_absent",
         "component_ids",

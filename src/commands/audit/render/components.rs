@@ -17,18 +17,138 @@ pub(super) fn write(
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
-) -> io::Result<()> {
-    super::heading("Components audited", results.rows.len(), out, palette)?;
-    for row in &results.rows {
-        if details || !row.findings.is_empty() || !row.incomplete_checks.is_empty() {
-            write_usage(row, skipped.is_some(), details, out)?;
+) -> io::Result<bool> {
+    let sbom = skipped.is_some();
+    let has_findings_or_gaps =
+        |row: &Row| !row.findings.is_empty() || !row.incomplete_checks.is_empty();
+    let mut attention = results
+        .rows
+        .iter()
+        .filter(|row| has_findings_or_gaps(row))
+        .peekable();
+    let mut after_section = attention.peek().is_some() || results.rows.is_empty();
+    if after_section {
+        writeln!(
+            out,
+            "{} ({})",
+            palette.bold("Components audited"),
+            results.rows.len()
+        )?;
+    }
+    for row in attention {
+        write_usage(row, sbom, details, out)?;
+    }
+    let mut has_details = false;
+    let remaining = results.rows.iter().filter(|row| !has_findings_or_gaps(row));
+    for (identified, heading) in [
+        (false, "Supplied component identities"),
+        (true, "No findings or gaps reported in direct checks"),
+    ] {
+        let rows = remaining
+            .clone()
+            .filter(|row| has_assessment(row) == identified);
+        let count = rows.clone().count();
+        if count == 0 {
+            continue;
+        }
+        let limit = if details { count } else { PREVIEW };
+        if after_section {
+            writeln!(out)?;
+        }
+        after_section = true;
+        preview_heading(heading, count, limit, out, palette)?;
+        has_details |= count > limit;
+        if !identified {
+            writeln!(out, "  The report does not identify what was assessed.")?;
+        }
+        for row in rows.take(limit) {
+            write_observation(row, sbom, out)?;
         }
     }
     if let Some(entries) = skipped {
         write_skipped(entries, details, out)?;
+        has_details |= entries
+            .iter()
+            .any(|entry| !entry.reason.actionable() || grouped_package_type(entry).is_some());
     }
-    Ok(())
+    Ok(has_details
+        || results.findings().any(|finding| {
+            finding.facts.evidence.iter().any(|evidence| {
+                evidence.advisory_url.is_some()
+                    || evidence
+                        .fixed_commits
+                        .as_ref()
+                        .is_some_and(|commits| !commits.is_empty())
+            })
+        }))
 }
+
+const PREVIEW: usize = 5;
+
+fn preview_heading(
+    heading: &str,
+    count: usize,
+    limit: usize,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    let heading = palette.bold(heading);
+    if count > limit {
+        writeln!(out, "{heading} ({count}, showing first {limit})")
+    } else {
+        writeln!(out, "{heading} ({count})")
+    }
+}
+
+fn grouped_package_type(entry: &Skipped) -> Option<&str> {
+    if matches!(entry.reason, Reason::Unsupported) {
+        return entry.package_type.as_deref();
+    }
+    None
+}
+
+fn nonblank(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.trim().is_empty())
+}
+
+fn has_assessment(row: &Row) -> bool {
+    let usage = &row.observation;
+    [
+        &usage.assessed_version,
+        &usage.commit_sha,
+        &usage.version_commit_sha,
+    ]
+    .into_iter()
+    .any(|value| nonblank(value.as_deref()).is_some())
+}
+
+fn write_observation(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
+    // The lifecycle section reports support once per subject and release line.
+    label(row, sbom, None, out)?;
+    let usage = &row.observation;
+    if let Some(version) = nonblank(usage.assessed_version.as_deref())
+        && Some(version) != usage.version.as_deref()
+    {
+        write!(out, ", assessed as {}", safe(version))?;
+    }
+    let observed = nonblank(usage.commit_sha.as_deref());
+    let release = nonblank(usage.version_commit_sha.as_deref());
+    if let Some(commit) = observed {
+        let role = if observed == release {
+            "ref and release commit"
+        } else {
+            "commit"
+        };
+        write!(out, ", {role} {:.12}", safe(commit))?;
+    }
+    if let Some(commit) = release
+        && release != observed
+    {
+        write!(out, ", release commit {:.12}", safe(commit))?;
+    }
+    writeln!(out)
+}
+
 pub(in crate::commands::audit) fn write_skipped(
     entries: &[Skipped],
     details: bool,
@@ -44,10 +164,7 @@ pub(in crate::commands::audit) fn write_skipped(
     writeln!(out, "\nIncomplete SBOM coverage")?;
     let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
     for entry in entries {
-        if !details
-            && matches!(entry.reason, Reason::Unsupported)
-            && let Some(kind) = &entry.package_type
-        {
+        if !details && let Some(kind) = grouped_package_type(entry) {
             groups.entry(kind).or_default().push(entry.name.as_str());
             continue;
         }
@@ -122,6 +239,11 @@ pub(in crate::commands::audit) fn usage_label(
     sbom: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    label(row, sbom, row.support.as_deref(), out)?;
+    writeln!(out)
+}
+
+fn label(row: &Row, sbom: bool, support: Option<&str>, out: &mut dyn Write) -> io::Result<()> {
     let usage = &row.observation;
     if sbom {
         write!(out, "  {}", safe(&usage.coordinate()))?;
@@ -133,13 +255,12 @@ pub(in crate::commands::audit) fn usage_label(
             write!(out, " at {}", safe(version))?;
         }
     }
-    if let Some(note) = &row.support {
+    if let Some(note) = support {
         write!(out, " — {note}")?;
     }
     if let Some(path) = &usage.path {
         write!(out, " [{}]", safe(path))?;
     }
-    writeln!(out)?;
     Ok(())
 }
 
