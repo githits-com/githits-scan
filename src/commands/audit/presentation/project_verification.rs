@@ -98,23 +98,18 @@ pub(super) fn has_details(verification: &Verification) -> bool {
                 || scope
                     .reason
                     .as_ref()
-                    .is_some_and(|reason| !routine_reason(scope, reason))
+                    .is_none_or(|reason| !routine_reason(scope, reason))
         })
 }
 
-/// A rejected candidate can stop before replay without an edit or a next action.
-pub(super) fn stopped_before_replay(verification: &Verification) -> bool {
-    matches!(verification.outcome, Outcome::NotChecked)
-        && verification.scopes.iter().all(|scope| {
-            matches!(scope.outcome, Outcome::NotChecked)
-                && scope.conditions.is_none()
-                && scope.contexts.is_none()
-                && scope.edits.is_none()
-                && scope.reason.as_ref().is_some_and(|reason| {
-                    reason.code == "project_replay_not_reached"
-                        && reason.next_action.as_deref() == Some("none_available")
-                })
-        })
+fn scope_reason(reason: &Reason) -> String {
+    let message = match (reason.code.as_str(), reason.message.as_str()) {
+        ("cargo_virtual_workspace_policy_missing", "Cargo virtual workspace policy missing") => {
+            "The service could not check the proposed changes because the Cargo virtual workspace settings were unavailable."
+        }
+        (_, message) => message,
+    };
+    safe(message)
 }
 
 fn routine_reason(scope: &Scope, reason: &Reason) -> bool {
@@ -232,7 +227,7 @@ fn scope_lines(
     );
     if let Some(reason) = &scope.reason {
         if !reason.message.is_empty() && !routine_reason(scope, reason) {
-            lines.push(safe(&reason.message));
+            lines.push(scope_reason(reason));
         }
         lines.extend(
             reason

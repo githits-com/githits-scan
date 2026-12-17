@@ -197,7 +197,7 @@ pub fn run(
     let (mut view, outcome) = project(&report, manifests, &policy, skipped);
     view.locations = locations;
     write_result(
-        &view,
+        view,
         request.format,
         request.details,
         &request.output,
@@ -323,13 +323,17 @@ fn project(
 }
 
 fn write_result(
-    view: &view::View,
+    mut result: view::View,
     format: Format,
     details: bool,
     output: &sbom::Output,
     stdout: &mut dyn Write,
     palette: Palette,
 ) -> Result<(), Error> {
+    if format == Format::Sarif || (format == Format::Text && !details) {
+        presentation::remediation::group_actions(&mut result.remediation);
+    }
+    let view = &result;
     let write = |out: &mut dyn Write, palette| -> std::io::Result<()> {
         match format {
             Format::Text => render::write(view, details, out, palette)?,

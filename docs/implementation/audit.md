@@ -627,7 +627,14 @@ proposal addresses other packages but leaves its subject unaddressed, the first
 explicitly addressed package owns the group. All other addressed and remaining
 packages are named alongside the joint action. A proposal with no reported
 benefit stays with its original subject. The JSON subject and finding references
-retain the service’s meaning. Detailed text keeps
+retain the service’s meaning. Compact text and SARIF share a single action
+across searches only when the addressed findings, edit, checks, qualification
+and material constraints agree. They combine the outstanding findings and
+keep conflicting alternatives separate. When an advisory lists the affected
+version as a fix, explain the contradiction and exclude that version from
+upgrade hints. JSON keeps the supplied fix lists intact.
+
+Detailed text keeps
 first-appearance group order and producer order within each group. Records
 remain independent without inferred exclusivity or compatibility. Conflict
 and coordination warnings remain attached to their records and exact targets.
@@ -1448,7 +1455,9 @@ and finding or report scopes. Scan uses the supplied scope and check witness to
 name the release, input or requirement and describe the observed result.
 Default text and SARIF group repeated blockers by cause, naming the packages
 whose upgrade searches encountered them. Each package list identifies the searches
-that encountered the obstacle. Individual
+that encountered the obstacle. Keep report-wide limits separate from package
+limits, and retain distinct releases and advisory IDs for advisory blockers.
+Individual
 recommendations keep their own project edits and an example of repeated
 conflicts. A failed advisory range check means the service could not evaluate
 which versions an advisory affects. It says nothing about the syntax of a

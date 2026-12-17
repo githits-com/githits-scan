@@ -282,7 +282,7 @@ fn obstacle(cause: &Cause) -> Option<&'static str> {
 
 /// A one-off check retains its exact witness. Only repeated, understood causes
 /// with no specific next step can stand for several attempts.
-pub(in crate::commands::audit) fn repeated(data: &Remediation) -> BTreeSet<&str> {
+fn repeated(data: &Remediation) -> BTreeSet<&str> {
     let paths = data.path_explanations.iter().flat_map(|p| &p.causes);
     let scoped = data
         .scope_causes
@@ -298,7 +298,7 @@ pub(in crate::commands::audit) fn repeated(data: &Remediation) -> BTreeSet<&str>
         .collect()
 }
 
-type Groups<'a> = BTreeMap<&'static str, BTreeSet<&'a str>>;
+type Groups<'a> = BTreeMap<(&'static str, Option<String>), BTreeSet<&'a str>>;
 
 fn collect<'a>(
     groups: &mut Groups<'a>,
@@ -309,8 +309,16 @@ fn collect<'a>(
     let Some(reason) = obstacle(cause).filter(|_| repeated.contains(cause.reason.as_str())) else {
         return false;
     };
+    let advisory = if cause.operation == "advisories" && cause.kind == "blocker" {
+        let Some(message) = advisory_blocker(cause) else {
+            return false;
+        };
+        Some(message)
+    } else {
+        None
+    };
     groups
-        .entry(reason)
+        .entry((reason, advisory))
         .or_default()
         .extend(findings.iter().map(|f| f.package.as_str()));
     true
@@ -339,12 +347,7 @@ fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
         let Some(verification) = &path.project_verification else {
             continue;
         };
-        if project_verification::stopped_before_replay(verification) {
-            grouped
-                .entry("Project verification stopped before the changes could be tested")
-                .or_default()
-                .extend(path.findings.iter().map(|f| f.package.as_str()));
-        } else if project_verification::has_details(verification) {
+        if project_verification::has_details(verification) {
             // Distinct attempts can leave identical project evidence after grouping.
             verified.insert(candidate(path, checks));
         }
@@ -380,12 +383,27 @@ fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
             .checks
             .push(explain_check(&scoped.cause, concise));
     }
-    sections.extend(grouped.into_iter().map(|(reason, packages)| Section {
-        summary: format!("{} — {}.", super::super::remediation::capitalize(reason.into()),
-            packages.into_iter().map(safe).collect::<Vec<_>>().join(", ")),
-        changes: Vec::new(),
-        checks: Vec::new(),
-        project_verification: None,
+    sections.extend(grouped.into_iter().map(|((reason, advisory), packages)| {
+        Section {
+            summary: format!(
+                "{} — {}.",
+                super::super::remediation::capitalize(reason.into()),
+                packages
+                    .into_iter()
+                    .map(safe)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            changes: Vec::new(),
+            checks: advisory
+                .into_iter()
+                .map(|summary| Decision {
+                    summary,
+                    details: Vec::new(),
+                })
+                .collect(),
+            project_verification: None,
+        }
     }));
     sections
 }

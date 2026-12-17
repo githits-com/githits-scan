@@ -2,7 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
-use super::super::{file_list, list, paths, safe};
+use super::super::{FixHints, file_list, fix_hints, paths, safe};
 use crate::commands::audit::{
     presentation::{
         Plan,
@@ -209,7 +209,12 @@ fn compact_group(
     }
     let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
+    let mut suggested = group.suggested;
     for a in &group.alternatives {
+        if suggested && !a.qualification.suggested() {
+            writeln!(out, "\n    Alternatives with unresolved checks")?;
+            suggested = false;
+        }
         let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
             shared_verification,
@@ -329,15 +334,16 @@ fn advisory_line(finding: &Finding, out: &mut dyn Write) -> io::Result<()> {
         write!(out, ": {}", safe(title))?;
     }
     writeln!(out)?;
-    for (label, values) in [
-        ("advisory-reported fix versions", &finding.proposed_fixes),
-        ("verified advisory fixes", &finding.verified_advisory_fixes),
-    ] {
-        if !values.is_empty() {
-            writeln!(out, "      {label}: {}", list(values))?;
-        }
-    }
-    Ok(())
+    fix_hints(
+        &FixHints::new(
+            &finding.version,
+            &finding.proposed_fixes,
+            &finding.verified_advisory_fixes,
+        ),
+        "      ",
+        true,
+        out,
+    )
 }
 
 fn write_support(notes: Option<&BTreeSet<String>>, out: &mut dyn Write) -> io::Result<()> {

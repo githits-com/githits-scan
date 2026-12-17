@@ -545,3 +545,223 @@ fn audit_partial_proposal_follows_addressed_finding_in_text_and_sarif() {
         "npm:unresolved@1.0.0"
     );
 }
+
+fn triage_outputs(report: &Value) -> [String; 2] {
+    let text = show(report, &["--quiet", "--no-color"]);
+    assert_eq!(text.status.code(), Some(1), "{}", stderr(&text));
+    let sarif = document(&show(report, &["--sarif"]), 1);
+    let run = &sarif["runs"][0];
+    let messages = run["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .chain(
+            run["invocations"][0]["toolExecutionNotifications"]
+                .as_array()
+                .expect("notes"),
+        )
+        .map(|v| v["message"]["text"].as_str().expect("message"))
+        .collect::<Vec<_>>();
+    [prose(&stdout(&text)), prose(&messages.join(" "))]
+}
+
+#[test]
+fn audit_triage_keeps_project_reason_and_report_scope_when_grouping() {
+    let mut report = combined_decisions();
+    let data = &mut report["remediation"];
+    data["limits"]["reasons"] = json!(["lookup_limit", "output_limit"]);
+    data["limits"]["omitted_recommendations"] = 1.into();
+    for path in data["path_explanations"].as_array_mut().expect("paths") {
+        path["causes"] = json!([{"kind":"stopped","operation":"inventory","reason":"lookup_limit",
+            "next_action":"none_available","witness":{}}]);
+        path["project_verification"] = json!({"outcome":"not_checked","scopes":[{
+            "paths":["package-lock.json"],"change_refs":[0],"outcome":"not_checked",
+            "reason":{"code":"project_replay_not_reached","message":"The dependency catalog was unavailable.","next_action":"none_available"}}]});
+    }
+    for text in triage_outputs(&report) {
+        assert!(
+            text.contains("The dependency catalog was unavailable."),
+            "{text}"
+        );
+        assert!(
+            text.contains("Metadata lookup limit reached — npm:demo@1.0.0"),
+            "{text}"
+        );
+        assert_eq!(
+            text.to_lowercase()
+                .matches("metadata lookup limit reached")
+                .count(),
+            2,
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "Some fix guidance was omitted because the report reached its size limit."
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("omitted recommendations:"));
+    }
+}
+
+#[test]
+fn audit_triage_retains_distinct_advisory_witnesses() {
+    let mut report = combined_decisions();
+    for (i, path) in report["remediation"]["path_explanations"]
+        .as_array_mut()
+        .expect("paths")
+        .iter_mut()
+        .enumerate()
+    {
+        path["causes"] = json!([{"kind":"blocker","operation":"advisories","reason":"added_coordinate_affected",
+            "next_action":"consider_another_release","witness":{"issue":{"coordinate":{"registry":"npm","name":"dep","version":format!("1.0.{i}")},"advisory_ids":[format!("GHSA-{i}")]}}}]);
+    }
+    for text in triage_outputs(&report) {
+        for i in 0..2 {
+            assert!(
+                text.contains(&format!("npm:dep@1.0.{i} found GHSA-{i}")),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_triage_unexplained_scope_is_not_routine() {
+    let mut report = combined_decisions();
+    let data = &mut report["remediation"];
+    let mut a = data["recommendations"][0].clone();
+    a["project_verification"] = json!({"outcome":"not_checked","scopes":[{
+        "paths":["package.json"],"change_refs":[0],"outcome":"not_checked"}]});
+    let mut b = a.clone();
+    b["changes"][0]["target_version"] = "1.1.2".into();
+    data["recommendations"] = json!([a, b]);
+    let text = prose(&stdout(&show(&report, &["--quiet"])));
+    assert!(
+        text.contains("The service supplied no explanation for this scope."),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_triage_sarif_retains_archive_gap_identity() {
+    let mut report = bundle_only();
+    add_gap(&mut report);
+    let gap = &mut report["bundled"]["coverage"]["gaps"][0];
+    gap["artifact_path"] = "nested/build-fixture-linux-x64-2.0.0.tgz".into();
+    let doc = document(&show(&report, &["--sarif"]), 1);
+    let notes = doc["runs"][0]["invocations"].to_string();
+    assert!(
+        notes.contains("nested/build-fixture-linux-x64-2.0.0.tgz")
+            && notes.contains("sha512:synthetic-linux"),
+        "{notes}"
+    );
+}
+
+#[test]
+fn audit_triage_conflicting_fix_is_never_an_upgrade_hint() {
+    let mut report = combined_decisions();
+    report["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!(["1.0.0", "1.1.0"]);
+    let facts = document(&show(&report, &["--json"]), 1);
+    assert_eq!(
+        facts["vulnerabilities"][0]["proposed_fixes"],
+        json!(["1.0.0", "1.1.0"])
+    );
+    for args in [&["--details"][..], &["--sarif"][..]] {
+        let text = prose(&stdout(&show(&report, args)));
+        assert!(
+            text.contains("also lists the affected version 1.0.0 as a fix"),
+            "{text}"
+        );
+        assert!(!text.contains("fix versions: 1.0.0") && text.contains("fix versions: 1.1.0"));
+        assert!(text.contains("1.1.1"));
+    }
+    report["remediation"]["recommendations"] = json!([]);
+    for text in triage_outputs(&report) {
+        assert!(
+            text.contains("also lists the affected version 1.0.0 as a fix"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn audit_triage_shares_only_the_same_checked_action() {
+    let mut report = combined_decisions();
+    let original = report["remediation"]["recommendations"][0].clone();
+    let mut rows = vec![];
+    for id in ["one", "two"] {
+        let mut f = report["findings"]["vulnerabilities"][0].clone();
+        f["coordinate"]["name"] = id.into();
+        f["advisory_id"] = format!("GHSA-{id}").into();
+        report["findings"]["vulnerabilities"]
+            .as_array_mut()
+            .expect("items")
+            .push(f.clone());
+        let index = rows.len() + 1;
+        let mut r = original.clone();
+        r["subject"] = f["coordinate"].clone();
+        r["outcome"] = "partial".into();
+        r["remaining_finding_refs"] = json!([index]);
+        r["finding_refs"] = json!([0, index]);
+        rows.push(r);
+    }
+    report["summary"]["vulnerabilities"] = 3.into();
+    let mut distinct = original.clone();
+    distinct["checks"]["requirements"] = "blocked".into();
+    distinct["causes"] = report["remediation"]["path_explanations"][0]["causes"].clone();
+    rows.extend([original, distinct]);
+    report["remediation"]["recommendations"] = json!(rows);
+    for text in triage_outputs(&report) {
+        assert_eq!(text.matches("npm:demo 1.0.0 -> 1.1.1").count(), 2, "{text}");
+        assert!(
+            text.contains("npm:one@1.0.0 — GHSA-one") && text.contains("npm:two@1.0.0 — GHSA-two"),
+            "{text}"
+        );
+        assert!(text.contains("example-parent"));
+    }
+    let text = prose(&stdout(&show(&report, &["--details"])));
+    assert!(text.contains("Alternative 4"), "{text}");
+}
+
+#[test]
+fn audit_triage_names_missing_workspace_settings_and_unchecked_search() {
+    let mut report = combined_decisions();
+    let data = &mut report["remediation"];
+    data["path_explanations"][0]["project_verification"] = json!({"outcome":"incomplete","scopes":[{
+        "paths":["Cargo.toml"],"change_refs":[0],"outcome":"incomplete",
+        "reason":{"code":"cargo_virtual_workspace_policy_missing","message":"Cargo virtual workspace policy missing","next_action":"none_available"}}]});
+    let r = &mut data["recommendations"][0];
+    r["changes"] = json!([]);
+    r["addressed_finding_refs"] = json!([]);
+    r["remaining_finding_refs"] = json!([0]);
+    r["outcome"] = "indeterminate".into();
+    r["limitations"] = json!(["added_dependencies_not_verified"]);
+    for text in triage_outputs(&report) {
+        assert!(
+            text.contains("Cargo virtual workspace settings were unavailable"),
+            "{text}"
+        );
+        assert!(
+            text.contains("a new dependency during the upgrade search"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn audit_triage_wraps_incomplete_packages() {
+    let mut report = combined_decisions();
+    let mut issue = report["unknowns"]["vulnerabilities"][0].clone();
+    report["unknowns"]["vulnerabilities"] = (0..12)
+        .map(|i| {
+            issue["coordinate"]["name"] = format!("example-package-{i}").into();
+            issue.clone()
+        })
+        .collect::<Value>();
+    let text = stdout(&show(&report, &["--quiet", "--no-color"]));
+    assert!(text.contains("example-package-11"), "{text}");
+    for line in text.lines().filter(|l| l.contains("example-package-")) {
+        assert!(line.len() <= 100, "{line}");
+    }
+}

@@ -115,7 +115,7 @@ pub(crate) struct Recommendation {
 
 // These selected facts have identical meanings in the command's compact JSON.
 // Explicit fields and skipped Additional prevent raw producer data escaping.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Change {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,
@@ -209,7 +209,7 @@ pub(crate) struct Owner {
     pub version: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Checks {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,

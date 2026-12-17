@@ -225,6 +225,8 @@ pub(in crate::commands::audit) struct Record {
 #[derive(PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub(in crate::commands::audit) struct Finding {
     pub package: String,
+    #[serde(skip)]
+    pub version: String,
     pub advisory: String,
     pub files: BTreeSet<String>,
     // Problem context is human-only; compact JSON keeps its established identity.
@@ -365,6 +367,7 @@ fn resolve(refs: &[usize], findings: &[Vulnerability]) -> Vec<Finding> {
         .filter_map(|&index| findings.get(index))
         .map(|f| Finding {
             package: coordinate(&f.coordinate),
+            version: f.coordinate.version.clone(),
             advisory: f.advisory_id.clone(),
             files: f.paths.iter().cloned().collect(),
             title: f.summary.clone().filter(|s| !s.is_empty()),

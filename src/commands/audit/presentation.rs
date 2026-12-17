@@ -146,6 +146,37 @@ pub(super) fn messages(view: &View) -> Vec<String> {
     messages
 }
 
+/// Keep the service's lists in facts, but never offer the affected release as a remedy.
+pub(super) struct FixHints {
+    pub conflict: Option<String>,
+    pub reported: String,
+    pub verified: String,
+}
+
+impl FixHints {
+    pub(super) fn new(version: &str, reported: &[String], verified: &[String]) -> Self {
+        let other = |values: &[String]| list(values.iter().filter(|v| *v != version));
+        let conflict = if reported.iter().any(|v| v == version) {
+            Some(format!(
+                "The advisory also lists the affected version {} as a fix. Do not rely on that version as a remedy.",
+                safe(version)
+            ))
+        } else if verified.iter().any(|v| v == version) {
+            Some(format!(
+                "The service also lists the affected version {} as a verified fix. Do not rely on that version as a remedy.",
+                safe(version)
+            ))
+        } else {
+            None
+        };
+        Self {
+            conflict,
+            reported: other(reported),
+            verified: other(verified),
+        }
+    }
+}
+
 pub(super) fn list<'a>(values: impl IntoIterator<Item = &'a String>) -> String {
     values
         .into_iter()

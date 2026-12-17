@@ -135,6 +135,8 @@ pub(super) struct Finding {
     #[serde(skip)]
     pub package_name: String,
     #[serde(skip)]
+    pub version: String,
+    #[serde(skip)]
     pub support: Vec<String>,
     #[serde(skip)]
     pub update_warnings: Vec<String>,

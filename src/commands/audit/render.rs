@@ -20,7 +20,7 @@ pub(super) const REQUIRED_FILES_ACTION: &str = "check githits-scan detect and ex
 
 pub(super) use crate::commands::safe;
 
-pub(super) use super::presentation::{list, requirement_status};
+pub(super) use super::presentation::{FixHints, list, requirement_status};
 
 fn paths(files: &BTreeSet<String>) -> String {
     if files.is_empty() {
@@ -450,13 +450,30 @@ fn vulnerability(f: &Finding, details: bool, out: &mut dyn Write) -> io::Result<
         return finding(f, out);
     }
     finding_line(f, out)?;
-    if !f.proposed_fixes.is_empty() {
+    fix_hints(
+        &FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes),
+        "    ",
+        false,
+        out,
+    )
+}
+
+fn fix_hints(hints: &FixHints, indent: &str, details: bool, out: &mut dyn Write) -> io::Result<()> {
+    if let Some(message) = &hints.conflict {
+        remediation::line(message, indent, out)?;
+    }
+    if !hints.reported.is_empty() {
+        let label = if details {
+            "advisory-reported fix versions"
+        } else {
+            "Advisory-reported fix versions"
+        };
+        remediation::line(&format!("{label}: {}", hints.reported), indent, out)?;
+    }
+    if (details || hints.conflict.is_some()) && !hints.verified.is_empty() {
         remediation::line(
-            &format!(
-                "Advisory-reported fix versions: {}",
-                list(&f.proposed_fixes)
-            ),
-            "    ",
+            &format!("verified advisory fixes: {}", hints.verified),
+            indent,
             out,
         )?;
     }
@@ -510,16 +527,15 @@ fn finding(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
     if let Some(title) = f.title.as_ref().filter(|s| !s.is_empty()) {
         writeln!(out, "    {}", safe(title))?;
     }
-    for (label, values) in [
-        ("aliases", &f.aliases),
-        ("advisory-reported fix versions", &f.proposed_fixes),
-        ("verified advisory fixes", &f.verified_advisory_fixes),
-    ] {
-        if !values.is_empty() {
-            writeln!(out, "    {label}: {}", list(values))?;
-        }
+    if !f.aliases.is_empty() {
+        writeln!(out, "    aliases: {}", list(&f.aliases))?;
     }
-    Ok(())
+    fix_hints(
+        &FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes),
+        "    ",
+        true,
+        out,
+    )
 }
 
 fn finding_line(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
@@ -696,7 +712,7 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
         writeln!(out, "    {count} packages ({})", list(&i.registries))?;
     }
     if !i.human_packages().is_empty() {
-        writeln!(out, "    {}", list(i.human_packages()))?;
+        remediation::line(&list(i.human_packages()), "    ", out)?;
     }
     if !i.advisories.is_empty() {
         writeln!(out, "    advisories: {}", list(&i.advisories))?;

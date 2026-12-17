@@ -727,7 +727,9 @@ fn audit_remediation_trace_omission_keeps_inline_facts_and_counts() {
     );
     assert_eq!(after["remediation"]["limits"]["omitted_recommendations"], 1);
     let text = human_report(&input);
-    assert!(text.contains("omitted recommendations: 1"));
+    assert!(
+        text.contains("Some fix guidance was omitted because the report reached its size limit.")
+    );
     assert!(!text.contains("omitted: 1 recommendations, 3 occurrences, 2 relations"));
     assert!(!text.contains("detail: not retained"));
     assert_eq!(after["remediation"]["limits"]["omitted_occurrences"], 3);

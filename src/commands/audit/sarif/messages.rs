@@ -57,24 +57,25 @@ pub(super) fn package(f: &Finding, id: &str) -> String {
     if !f.aliases.is_empty() {
         let _ = write!(text, " Aliases: {}.", list(&f.aliases));
     }
-    if !f.proposed_fixes.is_empty() {
-        let _ = write!(
-            text,
-            " Advisory-reported fix versions: {}.",
-            list(&f.proposed_fixes)
-        );
+    let hints =
+        presentation::FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes);
+    if let Some(conflict) = &hints.conflict {
+        let _ = write!(text, " {conflict}");
     }
-    if !f.verified_advisory_fixes.is_empty() {
+    if !hints.reported.is_empty() {
+        let _ = write!(text, " Advisory-reported fix versions: {}.", hints.reported);
+    }
+    if !hints.verified.is_empty() {
         let _ = write!(
             text,
             " Versions checked against the package’s known advisories: {}.",
-            list(&f.verified_advisory_fixes)
+            hints.verified
         );
     }
     for note in &f.support {
         let _ = write!(text, " {note}.");
     }
-    if !f.verified_advisory_fixes.is_empty() || !f.proposed_fixes.is_empty() {
+    if !hints.verified.is_empty() || !hints.reported.is_empty() {
         text.push_str(" Verify project compatibility before upgrading.");
     }
     text
@@ -270,7 +271,7 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
     if let Some(bundle) = &view.bundled
         && bundle.coverage_incomplete
     {
-        render::bundled::coverage(bundle, false, &mut buffer, Palette::PLAIN)?;
+        render::bundled::coverage(bundle, false, true, &mut buffer, Palette::PLAIN)?;
     }
     render::composer_advisory::write(view, &mut buffer)?;
     render::composer_platform::write(&view.composer_platform, false, &mut buffer)?;
@@ -287,7 +288,7 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
             notes.push(notice("note", String::from_utf8_lossy(&buffer).trim()));
             buffer.clear();
         }
-        for limit in presentation::remediation::notice_limits(data) {
+        for limit in presentation::remediation::limits(data) {
             notes.push(notice("note", &limit));
         }
     }

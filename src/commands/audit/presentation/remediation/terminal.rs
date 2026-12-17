@@ -12,12 +12,10 @@ use std::collections::BTreeSet;
 pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<String> {
     let mut seen = BTreeSet::new();
     let reasons = &data.limits.reasons;
-    let grouped = search::repeated(data);
     let omitted = data.limits.omitted_recommendations != 0
         || reasons.iter().any(|reason| reason == "output_limit");
     let mut lines: Vec<_> = reasons
         .iter()
-        .filter(|reason| !grouped.contains(reason.as_str()))
         .filter(|reason| reason.as_str() != "output_limit" && !search_only_limit(reason))
         .map(|reason| sentence(capitalize(super::explanation(reason))))
         .filter(|message| seen.insert(message.clone()))
@@ -26,11 +24,9 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
         lines.push(super::OMITTED_DECISIONS.into());
     }
     if omitted {
-        lines.push(
-            "Some fix guidance was omitted because the report reached its size limit.".into(),
-        );
+        lines.push(super::OMITTED_GUIDANCE.into());
     }
-    if lines.is_empty() && (grouped.is_empty() || data.status != "limited") {
+    if lines.is_empty() {
         return None;
     }
     if data.status == "limited" {
