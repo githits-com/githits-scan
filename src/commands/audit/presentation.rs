@@ -154,9 +154,9 @@ pub(super) struct FixHints {
 }
 
 impl FixHints {
-    pub(super) fn new(version: &str, reported: &[String], verified: &[String]) -> Self {
-        let other = |values: &[String]| list(values.iter().filter(|v| *v != version));
-        let conflict = if reported.iter().any(|v| v == version) {
+    pub(super) fn new(version: Option<&str>, reported: &[String], verified: &[String]) -> Self {
+        let other = |values: &[String]| list(values.iter().filter(|v| Some(v.as_str()) != version));
+        let conflict = version.and_then(|version| if reported.iter().any(|v| v == version) {
             Some(format!(
                 "The advisory also lists the affected version {} as a fix. Do not rely on that version as a remedy.",
                 safe(version)
@@ -168,7 +168,7 @@ impl FixHints {
             ))
         } else {
             None
-        };
+        });
         Self {
             conflict,
             reported: other(reported),

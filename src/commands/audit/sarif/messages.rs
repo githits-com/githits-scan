@@ -57,8 +57,11 @@ pub(super) fn package(f: &Finding, id: &str) -> String {
     if !f.aliases.is_empty() {
         let _ = write!(text, " Aliases: {}.", list(&f.aliases));
     }
-    let hints =
-        presentation::FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes);
+    let hints = presentation::FixHints::new(
+        Some(&f.version),
+        &f.proposed_fixes,
+        &f.verified_advisory_fixes,
+    );
     if let Some(conflict) = &hints.conflict {
         let _ = write!(text, " {conflict}");
     }

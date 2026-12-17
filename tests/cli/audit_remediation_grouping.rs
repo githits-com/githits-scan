@@ -110,7 +110,7 @@ fn audit_remediation_grouping_compact_prioritizes_supported_alternatives() {
         .expect(&compact);
     let unresolved = compact.find("Needs a decision").expect(&compact);
     assert!(
-        compact[supported..blocked].contains("Alternatives with unresolved checks"),
+        compact[supported..blocked].contains("Blocked or unverified alternatives"),
         "{compact}"
     );
     assert!(supported < blocked && blocked < unresolved, "{compact}");

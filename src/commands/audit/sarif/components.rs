@@ -57,7 +57,7 @@ fn usage(run: &mut Run<'_>, usage: &str, rows: &[&Row], file: Option<&str>) -> i
             groups
                 .entry((facts.advisory_id.as_str(), facts.scope.as_str()))
                 .or_default()
-                .push((i, finding));
+                .push((i, finding, render::hints(row, finding)));
         }
     }
     for (key, group) in groups {
@@ -71,15 +71,15 @@ fn component_result(
     usage: &str,
     file: Option<&str>,
     (id, scope): (&str, &str),
-    group: &[(usize, &Finding)],
+    group: &[(usize, &Finding, super::super::presentation::FixHints)],
     contexts: &[Context<'_>],
 ) -> io::Result<()> {
     let mut messages = BTreeSet::new();
     let mut max_severity = None;
-    for &(i, finding) in group {
+    for &(i, finding, ref hints) in group {
         let (label, gaps) = &contexts[i];
         let mut text = Vec::new();
-        render::write_finding(finding, &finding.support, true, &mut text)?;
+        render::write_finding(finding, hints, &finding.support, true, &mut text)?;
         for key in [None, Some(id)] {
             text.extend(gaps.get(&key).into_iter().flatten());
         }
@@ -88,13 +88,7 @@ fn component_result(
             run.notes.push(notice("note", &message));
             continue;
         }
-        if !finding.facts.verified_remedies.is_empty()
-            || finding
-                .facts
-                .fixed_in_versions
-                .as_ref()
-                .is_some_and(|versions| !versions.is_empty())
-        {
+        if !hints.verified.is_empty() || !hints.reported.is_empty() {
             message.push_str(" Verify project compatibility before upgrading.");
         }
         max_severity = max_severity

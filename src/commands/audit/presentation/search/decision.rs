@@ -56,9 +56,7 @@ fn explain_check(cause: &Cause, concise: bool) -> Decision {
 }
 
 fn message(cause: &Cause, witness: &SearchWitness) -> (String, Vec<String>) {
-    if cause.operation == "advisories"
-        && let Some(message) = advisory_blocker(cause)
-    {
+    if let Some(message) = advisory_blocker(cause) {
         return (
             message,
             context(witness, subject(witness, Some("advisories"))),
@@ -149,7 +147,9 @@ fn advisory_blocker(cause: &Cause) -> Option<String> {
         .unwrap_or(&cause.witness);
     let mut release: Coordinate =
         serde_json::from_value(evidence.get("coordinate")?.clone()).ok()?;
-    if let Some(version) = cause.witness.get("target_version").and_then(Value::as_str) {
+    if cause.reason == "introduced_affected_release"
+        && let Some(version) = cause.witness.get("target_version").and_then(Value::as_str)
+    {
         release.version = version.into();
     }
     let ids = evidence
@@ -309,7 +309,10 @@ fn collect<'a>(
     let Some(reason) = obstacle(cause).filter(|_| repeated.contains(cause.reason.as_str())) else {
         return false;
     };
-    let advisory = if cause.operation == "advisories" && cause.kind == "blocker" {
+    let advisory = if matches!(
+        cause.reason.as_str(),
+        "introduced_affected_release" | "added_coordinate_affected"
+    ) {
         let Some(message) = advisory_blocker(cause) else {
             return false;
         };
@@ -383,28 +386,35 @@ fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
             .checks
             .push(explain_check(&scoped.cause, concise));
     }
-    sections.extend(grouped.into_iter().map(|((reason, advisory), packages)| {
-        Section {
-            summary: format!(
-                "{} — {}.",
-                super::super::remediation::capitalize(reason.into()),
-                packages
-                    .into_iter()
-                    .map(safe)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            changes: Vec::new(),
-            checks: advisory
-                .into_iter()
-                .map(|summary| Decision {
-                    summary,
-                    details: Vec::new(),
-                })
-                .collect(),
-            project_verification: None,
+    // Several releases can block the same set of searches. Give that set one heading.
+    let mut blockers = BTreeMap::<_, Vec<Decision>>::new();
+    for ((reason, advisory), packages) in grouped {
+        let checks = blockers.entry((reason, packages)).or_default();
+        if let Some(summary) = advisory {
+            checks.push(Decision {
+                summary,
+                details: Vec::new(),
+            });
         }
-    }));
+    }
+    sections.extend(
+        blockers
+            .into_iter()
+            .map(|((reason, packages), checks)| Section {
+                summary: format!(
+                    "{} — {}.",
+                    super::super::remediation::capitalize(reason.into()),
+                    packages
+                        .into_iter()
+                        .map(safe)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                changes: Vec::new(),
+                checks,
+                project_verification: None,
+            }),
+    );
     sections
 }
 

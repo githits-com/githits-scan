@@ -606,22 +606,26 @@ fn audit_triage_keeps_project_reason_and_report_scope_when_grouping() {
 
 #[test]
 fn audit_triage_retains_distinct_advisory_witnesses() {
-    let mut report = combined_decisions();
-    for (i, path) in report["remediation"]["path_explanations"]
-        .as_array_mut()
-        .expect("paths")
-        .iter_mut()
-        .enumerate()
-    {
-        path["causes"] = json!([{"kind":"blocker","operation":"advisories","reason":"added_coordinate_affected",
-            "next_action":"consider_another_release","witness":{"issue":{"coordinate":{"registry":"npm","name":"dep","version":format!("1.0.{i}")},"advisory_ids":[format!("GHSA-{i}")]}}}]);
-    }
-    for text in triage_outputs(&report) {
-        for i in 0..2 {
-            assert!(
-                text.contains(&format!("npm:dep@1.0.{i} found GHSA-{i}")),
+    for operation in ["closure", "advisories"] {
+        let mut report = combined_decisions();
+        for (i, path) in report["remediation"]["path_explanations"]
+            .as_array_mut()
+            .expect("paths")
+            .iter_mut()
+            .enumerate()
+        {
+            path["causes"] = json!([{"kind":"blocker","operation":operation,"reason":"added_coordinate_affected",
+            "next_action":"consider_another_release","witness":{"target_version":"4.0.0","issue":{"coordinate":{"registry":"npm","name":"dep","version":format!("1.0.{i}")},"advisory_ids":[format!("GHSA-{i}")]}}}]);
+        }
+        for text in triage_outputs(&report) {
+            assert_eq!(
+                text.matches("Advisories affected dependencies added by candidates")
+                    .count(),
+                1,
                 "{text}"
             );
+            assert!(text.contains("npm:dep@1.0.0 found GHSA-0"), "{text}");
+            assert!(text.contains("npm:dep@1.0.1 found GHSA-1"), "{text}");
         }
     }
 }
@@ -676,6 +680,10 @@ fn audit_triage_conflicting_fix_is_never_an_upgrade_hint() {
         assert!(!text.contains("fix versions: 1.0.0") && text.contains("fix versions: 1.1.0"));
         assert!(text.contains("1.1.1"));
     }
+    assert!(
+        prose(&stdout(&show(&report, &["--quiet"])))
+            .contains("also lists the affected version 1.0.0 as a fix")
+    );
     report["remediation"]["recommendations"] = json!([]);
     for text in triage_outputs(&report) {
         assert!(

@@ -1031,3 +1031,27 @@ fn audit_sarif_action_uses_exact_local_declaration() {
         json!({"startLine":8,"startColumn":14,"endLine":8,"endColumn":34})
     );
 }
+
+#[test]
+fn audit_triage_component_does_not_offer_affected_release() {
+    let root = repository(&[(PATH, MANIFEST)]);
+    let mut report = components_only();
+    with_finding(&mut report);
+    let f = &mut report["components"]["rows"][0]["findings"][0];
+    f["fixed_in_versions"] = json!(["1.2.3"]);
+    f["verified_remedies"] = json!([]);
+    for flags in [&[][..], &["--sarif"][..]] {
+        let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+        let output = run(root.path(), Some(&mock.origin()), flags);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(
+            text.contains("also lists the affected version 1.2.3 as a fix"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Publisher-reported fixes: 1.2.3")
+                && !text.contains("Verify project compatibility")
+        );
+    }
+}

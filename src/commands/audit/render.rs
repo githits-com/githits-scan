@@ -451,7 +451,11 @@ fn vulnerability(f: &Finding, details: bool, out: &mut dyn Write) -> io::Result<
     }
     finding_line(f, out)?;
     fix_hints(
-        &FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes),
+        &FixHints::new(
+            Some(&f.version),
+            &f.proposed_fixes,
+            &f.verified_advisory_fixes,
+        ),
         "    ",
         false,
         out,
@@ -531,7 +535,11 @@ fn finding(f: &Finding, out: &mut dyn Write) -> io::Result<()> {
         writeln!(out, "    aliases: {}", list(&f.aliases))?;
     }
     fix_hints(
-        &FixHints::new(&f.version, &f.proposed_fixes, &f.verified_advisory_fixes),
+        &FixHints::new(
+            Some(&f.version),
+            &f.proposed_fixes,
+            &f.verified_advisory_fixes,
+        ),
         "    ",
         true,
         out,

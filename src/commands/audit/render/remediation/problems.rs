@@ -212,7 +212,7 @@ fn compact_group(
     let mut suggested = group.suggested;
     for a in &group.alternatives {
         if suggested && !a.qualification.suggested() {
-            writeln!(out, "\n    Alternatives with unresolved checks")?;
+            writeln!(out, "\n    Blocked or unverified alternatives")?;
             suggested = false;
         }
         let (lines, limits) = a.plan(&data.status, &context).terminal(
@@ -263,18 +263,26 @@ fn compact_advisories(
             )?;
             continue;
         }
-        let advisories = advisories
+        let labels = advisories
             .iter()
             .map(|finding| compact_advisory(finding, include_title))
             .collect::<Vec<_>>()
             .join(", ");
         super::line(
-            &format!("Advisories{package}{source}: {advisories}"),
+            &format!("Advisories{package}{source}: {labels}"),
             "    ",
             out,
         )?;
+        for message in advisories.into_iter().filter_map(conflict_note) {
+            super::line(&message, "      ", out)?;
+        }
     }
     Ok(())
+}
+
+fn conflict_note(finding: &Finding) -> Option<String> {
+    let message = hints(finding).conflict?;
+    Some(format!("{}: {message}", safe(&finding.advisory)))
 }
 
 fn compact_advisory(finding: &Finding, include_title: bool) -> String {
@@ -334,15 +342,14 @@ fn advisory_line(finding: &Finding, out: &mut dyn Write) -> io::Result<()> {
         write!(out, ": {}", safe(title))?;
     }
     writeln!(out)?;
-    fix_hints(
-        &FixHints::new(
-            &finding.version,
-            &finding.proposed_fixes,
-            &finding.verified_advisory_fixes,
-        ),
-        "      ",
-        true,
-        out,
+    fix_hints(&hints(finding), "      ", true, out)
+}
+
+fn hints(finding: &Finding) -> FixHints {
+    FixHints::new(
+        Some(&finding.version),
+        &finding.proposed_fixes,
+        &finding.verified_advisory_fixes,
     )
 }
 

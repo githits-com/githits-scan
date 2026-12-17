@@ -652,3 +652,22 @@ fn audit_upstream_alternatives_show_each_unsupported_fix_once() {
         );
     }
 }
+
+#[test]
+fn audit_triage_affected_target_support_keeps_warning_without_fix_label() {
+    let mut report = upstream_report(package_case(), None);
+    report["lifecycle"]["upstream_support"][0]["targets"] = json!(["1.0.0"]);
+    report["findings"]["vulnerabilities"][0]["verified_remedies"] = json!(["1.0.0"]);
+    for flags in [["--details"], ["--sarif"]] {
+        let text = prose(&replay(&report, &flags, 1));
+        assert!(
+            text.contains("also lists the affected version 1.0.0 as a verified fix"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Fix npm:demo@1.0.0")
+                && text.contains("no longer receives security fixes"),
+            "{text}"
+        );
+    }
+}
