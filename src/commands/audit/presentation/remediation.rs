@@ -6,7 +6,7 @@ use crate::api::audit::remediation::{Blocker, Checks};
 use crate::api::audit::remediation::{project_verification::Outcome, search::Detail};
 use crate::catalog::{self, Role};
 use crate::commands::audit::view::remediation::{
-    Change as ChangeView, Finding, Record, Remediation, reasons::Reason,
+    Change as ChangeView, Finding, Record, Remediation, State, reasons::Reason,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +22,7 @@ const UNFAMILIAR_REASON: &str =
     "the service supplied an unfamiliar reason; see JSON for the supplied value";
 
 /// Shared evidence for qualifying an alternative before choosing its display order.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::commands::audit) struct Qualification {
     checked_upgrade: bool,
     target_supported: bool,
@@ -61,6 +61,69 @@ impl Qualification {
     pub(in crate::commands::audit) const fn suggested(self) -> bool {
         self.suggested
     }
+}
+
+/// The same checked edit can be returned for several overlapping searches.
+/// Only the compact display copy combines their outstanding findings.
+pub(in crate::commands::audit) fn group_actions(state: &mut State) {
+    let State::Present(data) = state else {
+        return;
+    };
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    let mut actions: Vec<Record> = Vec::new();
+    for record in std::mem::take(&mut data.recommendations) {
+        let Some(&first) = record.addressed_indices.first() else {
+            actions.push(record);
+            continue;
+        };
+        let positions = groups.entry(first).or_default();
+        let same = positions
+            .iter()
+            .find(|&&i| same_action(&actions[i], &record, &data.status));
+        let Some(&index) = same else {
+            positions.push(actions.len());
+            actions.push(record);
+            continue;
+        };
+        let action = &mut actions[index];
+        if record.outcome == "partial" {
+            action.outcome = record.outcome;
+        }
+        for (target, source) in [
+            (&mut action.findings, record.findings),
+            (&mut action.remaining_findings, record.remaining_findings),
+        ] {
+            target.extend(source);
+            target.sort();
+            target.dedup();
+        }
+    }
+    data.recommendations = actions;
+}
+
+fn same_action(a: &Record, b: &Record, status: &str) -> bool {
+    // Older reports have separate search details and blockers, not compact causes.
+    a.causes.is_some()
+        && a.causes == b.causes
+        && matches!(a.outcome.as_str(), "partial" | "proposed")
+        && matches!(b.outcome.as_str(), "partial" | "proposed")
+        && (a.outcome == "partial" || b.outcome == "partial")
+        && a.guidance_subject() == b.guidance_subject()
+        && a.addressed_indices == b.addressed_indices
+        && a.changes.len() == 1
+        && b.changes.len() == 1
+        && a.changes[0].data == b.changes[0].data
+        && a.checks == b.checks
+        && a.request_checks == b.request_checks
+        && a.project_verification == b.project_verification
+        && a.recorded_requests == b.recorded_requests
+        && a.requester == b.requester
+        && a.detail_status == b.detail_status
+        && a.limitations
+            .iter()
+            .filter(|l| !search_only_limit(l))
+            .eq(b.limitations.iter().filter(|l| !search_only_limit(l)))
+        && Qualification::new(a, status) == Qualification::new(b, status)
 }
 
 fn added_branches(change: &ChangeView) -> &[crate::api::audit::remediation::added::Branch] {
@@ -363,12 +426,10 @@ impl Plan {
         sentences.extend(issue);
         self.compact_verification(r, &mut sentences);
         sentences.extend(search_notes);
-        sentences.extend(self.decision_causes.iter().map(|cause| {
-            std::iter::once(cause.summary.as_str())
-                .chain(cause.details.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-        }));
+        for cause in super::search::selected(r.causes.as_deref().unwrap_or_default()) {
+            sentences.push(cause.summary);
+            sentences.extend(cause.details);
+        }
         let summary = sentences
             .into_iter()
             .map(sentence)
@@ -535,7 +596,7 @@ fn sentence(mut text: String) -> String {
     text
 }
 
-fn capitalize(mut text: String) -> String {
+pub(super) fn capitalize(mut text: String) -> String {
     if let Some(initial) = text.get_mut(..1) {
         initial.make_ascii_uppercase();
     }
@@ -734,20 +795,26 @@ fn addressed_display(r: &Record, supported: bool, context: &Context<'_>) -> Addr
 
 fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
     let mut lines = Vec::new();
+    let subject = if r.guidance_subject() == r.subject {
+        r.subject.as_str()
+    } else {
+        ""
+    };
     if !r.addressed_findings.is_empty() {
+        // Outside the original subject, qualify both sides even in focused explanations.
+        let addressed = || finding_names(&r.addressed_findings, &r.remaining_findings, subject);
         match display {
-            AddressedDisplay::Compact { supported: true } => lines.push(format!(
-                "Addresses {}",
-                finding_names(&r.addressed_findings, &r.remaining_findings, &r.subject)
-            )),
-            AddressedDisplay::Named => lines.push(format!(
-                "would address: {}",
-                finding_names(&r.addressed_findings, &r.remaining_findings, &r.subject)
-            )),
+            AddressedDisplay::Compact { supported: true } => {
+                lines.push(format!("Addresses {}", addressed()));
+            }
+            AddressedDisplay::Named => lines.push(format!("would address: {}", addressed())),
             AddressedDisplay::Listed if r.addressed_findings.len() == 1 => {
                 lines.push("would address the listed advisory".into());
             }
             AddressedDisplay::Listed => lines.push("would address all listed advisories".into()),
+            AddressedDisplay::Compact { supported: false } if r.outcome == "partial" => {
+                lines.push(format!("Would address: {}", addressed()));
+            }
             AddressedDisplay::Omitted | AddressedDisplay::Compact { supported: false } => {}
         }
     }
@@ -764,7 +831,7 @@ fn impact(r: &Record, display: AddressedDisplay) -> Vec<String> {
         _ => {}
     }
     if !r.remaining_findings.is_empty() {
-        let remaining = finding_names(&r.remaining_findings, &r.addressed_findings, &r.subject);
+        let remaining = finding_names(&r.remaining_findings, &r.addressed_findings, subject);
         lines.push(format!(
             "{}{remaining}",
             if matches!(display, AddressedDisplay::Compact { .. }) {
@@ -881,7 +948,18 @@ fn limitations<'a>(
     r.limitations
         .iter()
         .filter(|l| l.as_str() != "withdrawal_not_observed")
-        .map(|l| (l.as_str(), explanation(l)))
+        .map(|l| {
+            let message = if r.changes.is_empty()
+                && matches!(
+                    l.as_str(),
+                    "new_dependency_not_checked" | "added_dependencies_not_verified"
+                ) {
+                "the service could not verify a new dependency during the upgrade search".into()
+            } else {
+                explanation(l)
+            };
+            (l.as_str(), message)
+        })
         .filter(move |(_, message)| {
             !constraints.iter().any(|c| c.summary == *message) && seen.insert(message.clone())
         })
@@ -1067,13 +1145,14 @@ fn action_target_warnings(r: &Record) -> impl Iterator<Item = &'static str> {
 const OMITTED_DECISIONS: &str =
     "Some candidate or search explanations were omitted because the report reached its size limit.";
 
+const OMITTED_GUIDANCE: &str =
+    "Some fix guidance was omitted because the report reached its size limit.";
+
 pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
     let mut lines = Vec::new();
-    if data.limits.omitted_recommendations != 0 {
-        lines.push(format!(
-            "omitted recommendations: {}",
-            data.limits.omitted_recommendations
-        ));
+    let omitted = data.limits.omitted_recommendations != 0;
+    if omitted {
+        lines.push(OMITTED_GUIDANCE.into());
     }
     if data.limits.omitted_search_details.is_some_and(|n| n != 0) {
         lines.push("Search explanations were omitted from this report; the report does not identify which recommendations or alternatives they belonged to.".into());
@@ -1086,6 +1165,7 @@ pub(in crate::commands::audit) fn limits(data: &Remediation) -> Vec<String> {
         data.limits
             .reasons
             .iter()
+            .filter(|r| !omitted || r.as_str() != "output_limit")
             .map(|r| format!("planning limit: {}", explanation(r)))
             .filter(|message| seen.insert(message.clone())),
     );
@@ -1262,7 +1342,9 @@ fn check_text(value: &str) -> String {
 }
 
 fn explanation(value: &str) -> String {
-    if let Some(cause) = super::search::request_cause(value) {
+    if let Some(cause) =
+        super::search::request_cause(value).or_else(|| super::search::planning_cause(value))
+    {
         return cause.into();
     }
     match value {

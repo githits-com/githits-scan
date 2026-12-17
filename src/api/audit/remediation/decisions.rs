@@ -7,7 +7,7 @@ use super::project_verification::{PathChange, Verification};
 use crate::api::audit::wire::{Additional, optional};
 
 /// One decisive answer, unavailable input, or observed stop.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Cause {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,

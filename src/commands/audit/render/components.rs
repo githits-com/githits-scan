@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 
-use super::{list, safe};
+use super::{FixHints, list, safe};
 use crate::audit::inventory::{Reason, Skipped};
 use crate::commands::audit::view::{
     components::{Components, Finding, Gap, Row},
@@ -109,7 +109,7 @@ pub(in crate::commands::audit) fn write_usage(
     let mut shown = BTreeSet::new();
     for finding in &row.findings {
         let notes = finding.support.iter().filter(|note| shown.insert(*note));
-        write_finding(finding, notes, details, out)?;
+        write_finding(finding, &hints(row, finding), notes, details, out)?;
     }
     for gap in &row.incomplete_checks {
         write_gap(gap, out)?;
@@ -143,8 +143,21 @@ pub(in crate::commands::audit) fn usage_label(
     Ok(())
 }
 
+pub(in crate::commands::audit) fn hints(row: &Row, finding: &Finding) -> FixHints {
+    FixHints::new(
+        row.observation.version.as_deref(),
+        finding
+            .facts
+            .fixed_in_versions
+            .as_deref()
+            .unwrap_or_default(),
+        &finding.facts.verified_remedies,
+    )
+}
+
 pub(in crate::commands::audit) fn write_finding<'a>(
     finding: &Finding,
+    hints: &FixHints,
     notes: impl IntoIterator<Item = &'a String>,
     details: bool,
     out: &mut dyn Write,
@@ -167,19 +180,18 @@ pub(in crate::commands::audit) fn write_finding<'a>(
             "      The advisory applies to the observed source commit."
         )?;
     }
-    if !facts.verified_remedies.is_empty() {
+    if let Some(conflict) = &hints.conflict {
+        writeln!(out, "      {conflict}")?;
+    }
+    if !hints.verified.is_empty() {
         writeln!(
             out,
             "      Versions verified against this advisory: {}",
-            list(&facts.verified_remedies)
+            hints.verified
         )?;
     }
-    if let Some(fixes) = facts
-        .fixed_in_versions
-        .as_ref()
-        .filter(|fixes| !fixes.is_empty())
-    {
-        writeln!(out, "      Publisher-reported fixes: {}", list(fixes))?;
+    if !hints.reported.is_empty() {
+        writeln!(out, "      Publisher-reported fixes: {}", hints.reported)?;
     }
     for note in notes {
         writeln!(out, "      {note}")?;

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional, present_nullable};
 
 /// The authored request and exact coordinates considered under registry or project resolution.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Branch {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -34,7 +34,7 @@ pub(crate) struct Branch {
 }
 
 /// An exact added coordinate with the advisory result for that version.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct CheckedCoordinate {
     /// Registry coordinate assessed by the service.
     #[serde(flatten)]
@@ -46,7 +46,7 @@ pub(crate) struct CheckedCoordinate {
 }
 
 /// An operation and its supplied failure or conflict evidence.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Issue {
     #[serde(flatten, skip_serializing)]
     _additional: Additional,
@@ -216,7 +216,7 @@ pub(crate) struct Issue {
 }
 
 /// A project replay issue can identify a name, an exact release, or a member path.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub(crate) enum ProjectPackage {
     /// Exact release involved in the replay stop.

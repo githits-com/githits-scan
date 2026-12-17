@@ -225,6 +225,8 @@ pub(in crate::commands::audit) struct Record {
 #[derive(PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub(in crate::commands::audit) struct Finding {
     pub package: String,
+    #[serde(skip)]
+    pub version: String,
     pub advisory: String,
     pub files: BTreeSet<String>,
     // Problem context is human-only; compact JSON keeps its established identity.
@@ -252,6 +254,21 @@ pub(in crate::commands::audit) struct Change {
 }
 
 impl Record {
+    /// A partial proposal can leave its original subject entirely unresolved.
+    /// Keep a joint action together under the first package it would address.
+    pub(in crate::commands::audit) fn guidance_subject(&self) -> &str {
+        if self.outcome == "partial"
+            && !self
+                .addressed_findings
+                .iter()
+                .any(|f| f.package == self.subject)
+            && let Some(first) = self.addressed_findings.first()
+        {
+            return &first.package;
+        }
+        &self.subject
+    }
+
     /// The legacy requirements blockers available to the human renderer.
     pub(in crate::commands::audit) fn blockers(&self) -> &[wire::Blocker] {
         self.blockers.as_deref().unwrap_or_default()
@@ -350,6 +367,7 @@ fn resolve(refs: &[usize], findings: &[Vulnerability]) -> Vec<Finding> {
         .filter_map(|&index| findings.get(index))
         .map(|f| Finding {
             package: coordinate(&f.coordinate),
+            version: f.coordinate.version.clone(),
             advisory: f.advisory_id.clone(),
             files: f.paths.iter().cloned().collect(),
             title: f.summary.clone().filter(|s| !s.is_empty()),

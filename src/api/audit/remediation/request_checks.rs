@@ -24,7 +24,7 @@ pub(crate) fn decode<'de, D: Deserializer<'de>>(
 }
 
 /// A requirement check for one recorded package request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct RequestCheck {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
@@ -45,7 +45,7 @@ pub(crate) struct RequestCheck {
 }
 
 /// A clause and its membership and participation results.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Clause {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
@@ -73,7 +73,7 @@ pub(crate) struct Clause {
 }
 
 /// Membership evidence for a request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct EffectiveMembership {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]
@@ -97,7 +97,7 @@ pub(crate) struct EffectiveMembership {
 }
 
 /// Participation evidence for a request.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Participation {
     /// Fields outside Scan's consumed subset.
     #[serde(flatten, skip_serializing)]

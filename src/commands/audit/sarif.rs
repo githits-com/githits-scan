@@ -408,8 +408,13 @@ impl Run<'_> {
         }});
         serde_json::to_writer(&mut *self.out, &tool).map_err(io::Error::other)?;
         self.out.write_all(br#","invocations":"#)?;
-        let invocations =
-            json!([{"executionSuccessful":true,"toolExecutionNotifications":self.notes}]);
+        let mut seen = BTreeSet::new();
+        let notes: Vec<_> = self
+            .notes
+            .iter()
+            .filter(|note| seen.insert((note["level"].as_str(), note["message"]["text"].as_str())))
+            .collect();
+        let invocations = json!([{"executionSuccessful":true,"toolExecutionNotifications":notes}]);
         serde_json::to_writer(&mut *self.out, &invocations).map_err(io::Error::other)?;
         self.out.write_all(br#","properties":"#)?;
         let properties = json!({"incomplete":view.incomplete,"actionableIncomplete":view.actionable_incomplete,"summary":view.summary});

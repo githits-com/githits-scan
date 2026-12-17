@@ -2,12 +2,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
-use super::super::{file_list, list, paths, safe};
+use super::super::{FixHints, file_list, fix_hints, paths, safe};
 use crate::commands::audit::{
     presentation::{
         Plan,
         context::{Context, facts},
-        remediation::{Qualification, go_choices},
+        remediation::{Qualification, go_choices, terminal},
     },
     view::{
         View,
@@ -54,15 +54,23 @@ pub(super) fn write(
     if !details {
         order.sort_by_key(|subject| !groups.get(subject).is_some_and(|group| group.suggested));
     }
+    let shared_verification = !details && terminal::unchecked_proposals(data);
+    if shared_verification {
+        writeln!(
+            out,
+            "\nThe service did not check whether any proposed update works with the whole project."
+        )?;
+    }
     let mut previous = None;
     for subject in order {
         let Some(mut group) = groups.remove(subject) else {
             continue;
         };
         let displayed = take_context(subject, &group.alternatives, &groups, &mut problems);
-        let context = Context::new(displayed.iter().copied());
+
         let support = data.support_by_subject.get(subject);
         if details {
+            let context = Context::new(displayed.iter().copied());
             write_problem(subject, &displayed, out)?;
             write_support(support, out)?;
             super::lines(
@@ -81,7 +89,15 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        compact_group(view, subject, &group, data, &context, &displayed, out)?;
+        compact_group(
+            view,
+            subject,
+            &group,
+            data,
+            shared_verification,
+            &displayed,
+            out,
+        )?;
         write_support(support, out)?;
     }
     Ok(())
@@ -99,8 +115,8 @@ fn groups(data: &Remediation) -> (Groups<'_>, Vec<&str>) {
     let mut groups = Groups::new();
     let mut order = Vec::new();
     for record in &data.recommendations {
-        let group = groups.entry(&record.subject).or_insert_with(|| {
-            order.push(record.subject.as_str());
+        let group = groups.entry(record.guidance_subject()).or_insert_with(|| {
+            order.push(record.guidance_subject());
             Group::default()
         });
         let qualification = Qualification::new(record, &data.status);
@@ -166,7 +182,7 @@ fn compact_group(
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
-    context: &Context<'_>,
+    shared_verification: bool,
     findings: &[&Finding],
     out: &mut dyn Write,
 ) -> io::Result<()> {
@@ -191,11 +207,17 @@ fn compact_group(
     if leading_advisory.is_some() {
         compact_advisories(view, subject, findings, true, out)?;
     }
+    let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
+    let mut suggested = group.suggested;
     for a in &group.alternatives {
-        let (lines, limits) = a.plan(&data.status, context).terminal(
+        if suggested && !a.qualification.suggested() {
+            writeln!(out, "\n    Blocked or unverified alternatives")?;
+            suggested = false;
+        }
+        let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
-            a.qualification,
+            shared_verification,
             &data.limits.reasons,
             leading_advisory,
         );
@@ -241,18 +263,26 @@ fn compact_advisories(
             )?;
             continue;
         }
-        let advisories = advisories
+        let labels = advisories
             .iter()
             .map(|finding| compact_advisory(finding, include_title))
             .collect::<Vec<_>>()
             .join(", ");
         super::line(
-            &format!("Advisories{package}{source}: {advisories}"),
+            &format!("Advisories{package}{source}: {labels}"),
             "    ",
             out,
         )?;
+        for message in advisories.into_iter().filter_map(conflict_note) {
+            super::line(&message, "      ", out)?;
+        }
     }
     Ok(())
+}
+
+fn conflict_note(finding: &Finding) -> Option<String> {
+    let message = hints(finding).conflict?;
+    Some(format!("{}: {message}", safe(&finding.advisory)))
 }
 
 fn compact_advisory(finding: &Finding, include_title: bool) -> String {
@@ -312,15 +342,15 @@ fn advisory_line(finding: &Finding, out: &mut dyn Write) -> io::Result<()> {
         write!(out, ": {}", safe(title))?;
     }
     writeln!(out)?;
-    for (label, values) in [
-        ("advisory-reported fix versions", &finding.proposed_fixes),
-        ("verified advisory fixes", &finding.verified_advisory_fixes),
-    ] {
-        if !values.is_empty() {
-            writeln!(out, "      {label}: {}", list(values))?;
-        }
-    }
-    Ok(())
+    fix_hints(&hints(finding), "      ", true, out)
+}
+
+fn hints(finding: &Finding) -> FixHints {
+    FixHints::new(
+        Some(&finding.version),
+        &finding.proposed_fixes,
+        &finding.verified_advisory_fixes,
+    )
 }
 
 fn write_support(notes: Option<&BTreeSet<String>>, out: &mut dyn Write) -> io::Result<()> {

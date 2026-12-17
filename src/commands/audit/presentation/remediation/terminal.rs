@@ -24,9 +24,7 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
         lines.push(super::OMITTED_DECISIONS.into());
     }
     if omitted {
-        lines.push(
-            "Some fix guidance was omitted because the report reached its size limit.".into(),
-        );
+        lines.push(super::OMITTED_GUIDANCE.into());
     }
     if lines.is_empty() {
         return None;
@@ -37,12 +35,26 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
     Some(lines.join(" "))
 }
 
+/// Only share the caveat if every proposal has the same routine verification outcome.
+pub(in crate::commands::audit) fn unchecked_proposals(data: &Remediation) -> bool {
+    let mut proposals = data
+        .recommendations
+        .iter()
+        .filter(|r| !r.changes.is_empty());
+    proposals.clone().nth(1).is_some()
+        && proposals.all(|r| {
+            r.project_verification
+                .as_ref()
+                .is_some_and(|v| !super::project_verification::has_details(v))
+        })
+}
+
 impl Plan {
     /// Show the action and return any additional search limits for its group.
     pub(in crate::commands::audit) fn terminal(
         &self,
         record: &Record,
-        qualification: Qualification,
+        shared_verification: bool,
         report_limits: &[String],
         leading_advisory: Option<&Finding>,
     ) -> (Vec<String>, Vec<String>) {
@@ -53,8 +65,8 @@ impl Plan {
         let (search_notes, candidate_declaration, explains_unbound) =
             self.compact_search_notes(record, report_limits);
 
-        let mut lines = self.terminal_action(record, qualification);
-        if let Some(verification) = &self.project_verification {
+        let mut lines = self.terminal_action(record, self.qualification);
+        if !shared_verification && let Some(verification) = &self.project_verification {
             lines.push(verification.summary.into());
             lines.extend(verification.details.iter().map(|line| format!("  {line}")));
         }
@@ -69,9 +81,9 @@ impl Plan {
             lines.push(rejected.summary.clone());
             lines.extend(rejected.details.iter().map(|line| format!("  {line}")));
         }
-        for cause in &self.decision_causes {
-            lines.push(cause.summary.clone());
-            lines.extend(cause.details.iter().cloned());
+        for cause in search::selected(record.causes.as_deref().unwrap_or_default()) {
+            lines.push(cause.summary);
+            lines.extend(cause.details);
         }
         (lines, search_notes)
     }

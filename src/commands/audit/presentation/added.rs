@@ -569,11 +569,7 @@ fn cause(issue: &Issue) -> &'static str {
         }
         "added_coordinate_affected" => "an advisory affects this version",
         "advisory_registry_not_covered" => "advisory checks do not cover this registry",
-        "added_requirement_limit" => "the limit for selecting added dependencies was reached",
         "closure_deadline" => "the transitive request was pending when the time limit was reached",
-        "closure_request_limit" => {
-            "the transitive request was pending when the request limit was reached"
-        }
         "added_dependency_deadline_before_start" => {
             "the time limit was reached before the check started"
         }
@@ -593,12 +589,6 @@ fn cause(issue: &Issue) -> &'static str {
         }
         "cargo_feature_name_filtered" => {
             "the manifest capture omitted a requested Cargo feature name"
-        }
-        "cargo_transitive_features_not_applied" => {
-            "the transitive Cargo feature settings were not applied to this branch"
-        }
-        "cargo_feature_request_unrecorded" => {
-            "the lockfile did not record which Cargo features the incoming request enables"
         }
         "python_transitive_extras_not_applied" => {
             "the transitive Python extras were not applied to this branch"

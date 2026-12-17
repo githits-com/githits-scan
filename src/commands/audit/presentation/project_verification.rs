@@ -9,7 +9,7 @@ use crate::commands::audit::view::remediation::{Record, reasons::Reason as Chang
 use serde::Serialize;
 
 /// Explanation of a selected action's report evidence.
-#[derive(Serialize)]
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::commands::audit) struct Explanation {
     pub summary: &'static str,
     pub details: Vec<String>,
@@ -89,6 +89,10 @@ fn same_go_edit(edit: &Edit, reason: &GoDirective) -> bool {
         && edit.proposed == reason.required_go_version
 }
 
+pub(super) fn explains_failure(verification: &Verification) -> bool {
+    !matches!(verification.outcome, Outcome::Resolved) && has_details(verification)
+}
+
 pub(super) fn has_details(verification: &Verification) -> bool {
     !matches!(verification.outcome, Outcome::NotChecked)
         || verification.scopes.iter().any(|scope| {
@@ -98,8 +102,18 @@ pub(super) fn has_details(verification: &Verification) -> bool {
                 || scope
                     .reason
                     .as_ref()
-                    .is_some_and(|reason| !routine_reason(scope, reason))
+                    .is_none_or(|reason| !routine_reason(scope, reason))
         })
+}
+
+fn scope_reason(reason: &Reason) -> String {
+    let message = match (reason.code.as_str(), reason.message.as_str()) {
+        ("cargo_virtual_workspace_policy_missing", "Cargo virtual workspace policy missing") => {
+            "The service could not check the proposed changes because the Cargo virtual workspace settings were unavailable."
+        }
+        (_, message) => message,
+    };
+    safe(message)
 }
 
 fn routine_reason(scope: &Scope, reason: &Reason) -> bool {
@@ -217,7 +231,7 @@ fn scope_lines(
     );
     if let Some(reason) = &scope.reason {
         if !reason.message.is_empty() && !routine_reason(scope, reason) {
-            lines.push(safe(&reason.message));
+            lines.push(scope_reason(reason));
         }
         lines.extend(
             reason

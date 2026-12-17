@@ -109,6 +109,10 @@ fn audit_remediation_grouping_compact_prioritizes_supported_alternatives() {
         .find("Candidate: npm:demo 1.0.0 -> 1.1.1")
         .expect(&compact);
     let unresolved = compact.find("Needs a decision").expect(&compact);
+    assert!(
+        compact[supported..blocked].contains("Blocked or unverified alternatives"),
+        "{compact}"
+    );
     assert!(supported < blocked && blocked < unresolved, "{compact}");
     assert!(
         compact.contains("GHSA-second (CVSS 7.5) MALICIOUS"),
