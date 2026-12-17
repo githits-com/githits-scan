@@ -442,6 +442,14 @@ fn audit_groups_blockers_without_losing_requirements_or_conditional_warnings() {
         "cargo_virtual_workspace_policy_missing",
         "not_expanded"
     ]);
+    for i in [0, 2] {
+        let cause = json!({"kind":"blocker","operation":"advisories","reason":"added_coordinate_affected",
+            "next_action":"none_available","witness":{"issue":{"coordinate":{"registry":"npm","name":"dep","version":format!("1.0.{i}")},"advisory_ids":[format!("GHSA-{i}")]}}});
+        data["path_explanations"][i]["causes"]
+            .as_array_mut()
+            .expect("checks")
+            .push(cause);
+    }
     let text = prose(&stdout(&show(&report, &["--quiet"])));
     assert!(
         text.find("Potentially applicable").expect("conditional")
@@ -457,6 +465,11 @@ fn audit_groups_blockers_without_losing_requirements_or_conditional_warnings() {
         .collect();
     let notes = prose(&messages.join(" "));
     for summary in [text, notes] {
+        assert!(
+            summary.contains("npm:dep@1.0.0 found GHSA-0")
+                && summary.contains("npm:dep@1.0.2 found GHSA-2"),
+            "{summary}"
+        );
         assert_eq!(
             summary
                 .matches("The project could not be resolved.")
@@ -584,14 +597,15 @@ fn audit_triage_keeps_project_reason_and_report_scope_when_grouping() {
             "{text}"
         );
         assert!(
-            text.contains("Metadata lookup limit reached — npm:demo@1.0.0"),
+            text.contains("Metadata lookup limit reached.")
+                && text.contains("Candidate npm:demo@1.0.0"),
             "{text}"
         );
         assert_eq!(
             text.to_lowercase()
                 .matches("metadata lookup limit reached")
                 .count(),
-            2,
+            3,
             "{text}"
         );
         assert!(
@@ -685,6 +699,9 @@ fn audit_triage_conflicting_fix_is_never_an_upgrade_hint() {
             .contains("also lists the affected version 1.0.0 as a fix")
     );
     report["remediation"]["recommendations"] = json!([]);
+    assert!(
+        prose(&stdout(&show(&report, &["--quiet"]))).contains("Verified advisory fixes: 1.1.1")
+    );
     for text in triage_outputs(&report) {
         assert!(
             text.contains("also lists the affected version 1.0.0 as a fix"),
@@ -772,4 +789,49 @@ fn audit_triage_wraps_incomplete_packages() {
     for line in text.lines().filter(|l| l.contains("example-package-")) {
         assert!(line.len() <= 100, "{line}");
     }
+}
+
+#[test]
+fn audit_triage_rejected_candidate_keeps_blocker_beside_other_checks() {
+    let mut report = combined_decisions();
+    let paths = report["remediation"]["path_explanations"]
+        .as_array_mut()
+        .expect("paths");
+    let lookup = paths[1]["causes"][0].clone();
+    for (i, path) in paths.iter_mut().enumerate() {
+        path["state"] = "blocked".into();
+        path["causes"] = json!([{"kind":"blocker","operation":"advisories","reason":"added_coordinate_affected",
+            "next_action":"none_available","witness":{"issue":{"coordinate":{"registry":"npm","name":"dep","version":format!("1.0.{i}")},"advisory_ids":[format!("GHSA-{i}")]}}}]);
+        path["project_verification"] = json!({"outcome":"resolved","scopes":[{"paths":["package-lock.json"],"change_refs":[0],"outcome":"resolved"}]});
+    }
+    paths[1]["causes"]
+        .as_array_mut()
+        .expect("checks")
+        .push(lookup);
+    for text in triage_outputs(&report) {
+        assert!(
+            !text.contains("Candidate npm:demo@1.0.0 -> 2.0.0"),
+            "{text}"
+        );
+        assert!(text.contains("npm:dep@1.0.0 found GHSA-0"), "{text}");
+        assert!(text.contains("Candidate npm:demo@1.0.0 -> 1.2.0"), "{text}");
+    }
+    let text = stdout(&show(&report, &["--quiet"]));
+    let section = text
+        .split("\n\n")
+        .find(|s| s.contains("Candidate npm:demo@1.0.0 -> 1.2.0"))
+        .expect("candidate");
+    assert!(section.contains("npm:dep@1.0.1 found GHSA-1"), "{section}");
+    let doc = document(&show(&report, &["--sarif"]), 1);
+    let notes = doc["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("notes");
+    let note = notes
+        .iter()
+        .find(|n| n.to_string().contains("Candidate npm:demo@1.0.0 -> 1.2.0"))
+        .expect("candidate notice");
+    assert!(
+        note.to_string().contains("npm:dep@1.0.1 found GHSA-1"),
+        "{note}"
+    );
 }

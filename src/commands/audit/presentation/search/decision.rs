@@ -327,6 +327,16 @@ fn collect<'a>(
     true
 }
 
+// A retained candidate must explain its own rejection, even in a standalone SARIF notice.
+fn inline_checks(local: Groups<'_>) -> impl Iterator<Item = Decision> {
+    local.into_keys().map(|(reason, advisory)| Decision {
+        summary: advisory.unwrap_or_else(|| {
+            format!("{}.", super::super::remediation::capitalize(reason.into()))
+        }),
+        details: Vec::new(),
+    })
+}
+
 fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
     let mut sections = Vec::new();
     let repeated = if concise {
@@ -335,27 +345,42 @@ fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
         BTreeSet::new()
     };
     let mut grouped = Groups::new();
-    let mut verified = BTreeSet::new();
+    let mut verified = BTreeMap::<Section, BTreeSet<Decision>>::new();
     for path in &data.path_explanations {
+        let mut local = Groups::new();
         let checks = path
             .causes
             .iter()
-            .filter(|cause| !concise || !collect(&mut grouped, &repeated, cause, &path.findings))
+            .filter(|cause| !concise || !collect(&mut local, &repeated, cause, &path.findings))
             .map(|cause| explain_check(cause, concise))
             .collect::<Vec<_>>();
         if !checks.is_empty() {
-            sections.push(candidate(path, checks));
+            sections.push(candidate(
+                path,
+                inline_checks(local).chain(checks).collect(),
+            ));
             continue;
         }
-        let Some(verification) = &path.project_verification else {
+        if path
+            .project_verification
+            .as_ref()
+            .is_some_and(project_verification::explains_failure)
+        {
+            // Keep each distinct obstacle once beside the same edits and project evidence.
+            verified
+                .entry(candidate(path, checks))
+                .or_default()
+                .extend(inline_checks(local));
             continue;
-        };
-        if project_verification::has_details(verification) {
-            // Distinct attempts can leave identical project evidence after grouping.
-            verified.insert(candidate(path, checks));
+        }
+        for (key, packages) in local {
+            grouped.entry(key).or_default().extend(packages);
         }
     }
-    sections.extend(verified);
+    sections.extend(verified.into_iter().map(|(mut section, checks)| {
+        section.checks.extend(checks);
+        section
+    }));
     let mut positions = BTreeMap::new();
 
     for scoped in &data.scope_causes {

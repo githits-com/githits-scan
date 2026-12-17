@@ -89,6 +89,10 @@ fn same_go_edit(edit: &Edit, reason: &GoDirective) -> bool {
         && edit.proposed == reason.required_go_version
 }
 
+pub(super) fn explains_failure(verification: &Verification) -> bool {
+    !matches!(verification.outcome, Outcome::Resolved) && has_details(verification)
+}
+
 pub(super) fn has_details(verification: &Verification) -> bool {
     !matches!(verification.outcome, Outcome::NotChecked)
         || verification.scopes.iter().any(|scope| {

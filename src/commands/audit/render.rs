@@ -475,11 +475,12 @@ fn fix_hints(hints: &FixHints, indent: &str, details: bool, out: &mut dyn Write)
         remediation::line(&format!("{label}: {}", hints.reported), indent, out)?;
     }
     if (details || hints.conflict.is_some()) && !hints.verified.is_empty() {
-        remediation::line(
-            &format!("verified advisory fixes: {}", hints.verified),
-            indent,
-            out,
-        )?;
+        let label = if details {
+            "verified advisory fixes"
+        } else {
+            "Verified advisory fixes"
+        };
+        remediation::line(&format!("{label}: {}", hints.verified), indent, out)?;
     }
     Ok(())
 }

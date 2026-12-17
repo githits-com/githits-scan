@@ -1457,8 +1457,10 @@ Default text and SARIF group repeated blockers by cause, naming the packages
 whose upgrade searches encountered them. Each package list identifies the searches
 that encountered the obstacle. Keep report-wide limits separate from package
 limits, and retain distinct releases and advisory IDs for advisory blockers.
-Individual
-recommendations keep their own project edits and an example of repeated
+A rejected candidate shown individually keeps its own blockers, even if its
+project check succeeded. A successful project check alone does not warrant
+repeating a rejected candidate whose blockers are already grouped.
+Individual recommendations keep their own project edits and an example of repeated
 conflicts. A failed advisory range check means the service could not evaluate
 which versions an advisory affects. It says nothing about the syntax of a
 project requirement.
