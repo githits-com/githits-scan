@@ -48,6 +48,39 @@ pub(super) fn file_list(
     Ok(())
 }
 
+// Standalone rows, ignored findings and fix guidance can share a package.
+pub(super) struct FindingNotes<'a> {
+    view: &'a View,
+    shown: BTreeSet<&'a str>,
+}
+
+impl<'a> FindingNotes<'a> {
+    pub(super) const fn new(view: &'a View) -> Self {
+        Self {
+            view,
+            shown: BTreeSet::new(),
+        }
+    }
+
+    pub(super) fn write(
+        &mut self,
+        package: &str,
+        indent: &str,
+        out: &mut dyn Write,
+    ) -> io::Result<()> {
+        let Some((key, notes)) = self.view.coverage_notes.get_key_value(package) else {
+            return Ok(());
+        };
+        if !self.shown.insert(key) {
+            return Ok(());
+        }
+        for note in notes {
+            remediation::line(note, indent, out)?;
+        }
+        Ok(())
+    }
+}
+
 fn heading(name: &str, count: usize, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
     writeln!(out, "\n{} ({count})", palette.bold(name))
 }
@@ -73,7 +106,8 @@ pub(super) fn write(
         file_list("Manifests", &view.manifests, "", out)?;
     }
     composer_advisory::write(view, out)?;
-    vulnerability_section(view, details, out, palette)?;
+    let mut notes = FindingNotes::new(view);
+    vulnerability_section(&mut notes, details, out, palette)?;
     let ignored: Vec<_> = view
         .vulnerabilities
         .iter()
@@ -81,14 +115,14 @@ pub(super) fn write(
         .collect();
     if !ignored.is_empty() {
         heading("Ignored vulnerabilities", ignored.len(), out, palette)?;
-        vulnerability_rows(view, ignored, details, out)?;
+        vulnerability_rows(&mut notes, ignored, details, out)?;
         writeln!(
             out,
             "  Ignored advisories do not cause failure. Any mitigation guidance retains producer evidence, including ignored advisories."
         )?;
     }
     if details {
-        remediation::write(view, details, out, palette)?;
+        remediation::write(&mut notes, details, out, palette)?;
     }
     if let Some(bundled) = &view.bundled {
         bundled::write(
@@ -104,7 +138,7 @@ pub(super) fn write(
     if details {
         maintenance(view, out, palette)?;
     } else {
-        remediation::write(view, details, out, palette)?;
+        remediation::write(&mut notes, details, out, palette)?;
     }
     if !details && !view.outdated.is_empty() {
         outdated_preview(&view.outdated, out, palette)?;
@@ -400,11 +434,12 @@ const fn noun(count: u64, one: &'static str, many: &'static str) -> &'static str
 }
 
 fn vulnerability_section(
-    view: &View,
+    notes: &mut FindingNotes<'_>,
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
+    let view = notes.view;
     let uncovered: Vec<_> = view
         .vulnerabilities
         .iter()
@@ -416,11 +451,11 @@ fn vulnerability_section(
         return Ok(());
     }
     heading("Vulnerabilities", uncovered.len(), out, palette)?;
-    vulnerability_rows(view, uncovered, details, out)
+    vulnerability_rows(notes, uncovered, details, out)
 }
 
 fn vulnerability_rows(
-    view: &View,
+    notes: &mut FindingNotes<'_>,
     findings: Vec<&Finding>,
     details: bool,
     out: &mut dyn Write,
@@ -428,13 +463,18 @@ fn vulnerability_rows(
     let mut candidates = BTreeMap::<_, usize>::new();
     let mut shown = BTreeSet::new();
     for finding in findings {
-        if !details && view.tentative_composer_finding(&finding.files, finding.malicious) {
+        if !details
+            && notes
+                .view
+                .tentative_composer_finding(&finding.files, finding.malicious)
+        {
             *candidates
                 .entry((&finding.package, &finding.files))
                 .or_default() += 1;
             continue;
         }
         vulnerability(finding, details, out)?;
+        notes.write(&finding.package, "    ", out)?;
         for note in finding.support.iter().filter(|note| shown.insert(*note)) {
             remediation::line(note, "    ", out)?;
         }

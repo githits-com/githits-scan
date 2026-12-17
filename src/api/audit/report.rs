@@ -305,6 +305,16 @@ pub(crate) struct VulnerabilityGap {
     pub status: String,
     pub reasons: Vec<String>,
     pub advisory_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coverage_gaps: Vec<CoverageGap>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct CoverageGap {
+    #[serde(flatten, skip_serializing)]
+    pub _additional: Additional,
+    pub message: String,
+    pub next_step: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

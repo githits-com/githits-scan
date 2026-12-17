@@ -101,10 +101,7 @@ pub(super) fn write(
     for row in components {
         render::components::write_usage(row, view.skipped_components.is_some(), details, out)?;
     }
-    if let Some(first) = problems.first() {
-        writeln!(out, "{} — vulnerable", safe(&first.package))?;
-    }
-    problem_details(&problems, out)?;
+    problem_details(view, &problems, out)?;
     let sources: Vec<_> = selected
         .sources
         .iter()
@@ -153,7 +150,15 @@ pub(super) fn write(
     out.flush()
 }
 
-fn problem_details(problems: &[&view::Finding], out: &mut dyn Write) -> io::Result<()> {
+fn problem_details(
+    view: &View,
+    problems: &[&view::Finding],
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let Some(first) = problems.first() else {
+        return Ok(());
+    };
+    writeln!(out, "{} — vulnerable", safe(&first.package))?;
     let mut seen = BTreeSet::new();
     for f in problems {
         write!(
@@ -183,6 +188,7 @@ fn problem_details(problems: &[&view::Finding], out: &mut dyn Write) -> io::Resu
             render::remediation::line(note, "  ", out)?;
         }
     }
+    render::FindingNotes::new(view).write(&first.package, "  ", out)?;
     let files = problems
         .iter()
         .flat_map(|f| f.files.iter().cloned())

@@ -1,5 +1,5 @@
 //! Native compact report projection; only useful evidence enters the shared output.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
@@ -73,10 +73,37 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
+    attach_coverage_notes(view, r);
     view.issues = issues(view, r, a)
         .into_values()
         .map(compact_issue)
         .collect();
+}
+
+fn attach_coverage_notes(view: &mut View, report: &Data) {
+    let mut matched = BTreeMap::new();
+    for row in &report.unknowns.vulnerabilities {
+        for gap in &row.coverage_gaps {
+            matched
+                .entry(&row.coordinate)
+                .or_insert_with(Vec::new)
+                .push(gap);
+        }
+    }
+    for finding in &report.findings.vulnerabilities {
+        let Some(gaps) = matched.remove(&finding.coordinate) else {
+            continue;
+        };
+        let mut seen = BTreeSet::new();
+        let notes = gaps
+            .into_iter()
+            .flat_map(|gap| [gap.message.trim(), gap.next_step.trim()])
+            .filter(|text| !text.is_empty() && seen.insert(*text))
+            .map(crate::commands::safe)
+            .collect();
+        view.coverage_notes
+            .insert(coordinate(&finding.coordinate), notes);
+    }
 }
 
 fn requester(r: &Requester) -> String {

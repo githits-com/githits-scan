@@ -44,6 +44,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip)]
+    pub coverage_notes: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundled: Option<Bundled>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -371,6 +373,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            coverage_notes: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report
                 .data
