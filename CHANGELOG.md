@@ -13,6 +13,24 @@ pre-public baseline, not a supported installation target. Historical flags in
 that section describe 0.2.0 only; use the README for current commands and the
 0.3.0 migration notes when updating pre-public automation.
 
+## [0.9.0] - 2026-12-17
+
+### Added
+
+- **Check security support before upgrading** - Audit now requests report v6 and warns when an installed release or proposed upgrade no longer receives security fixes, even without known advisories. Support warnings alone do not change the exit code. A newly verified registry yank can cause exit 1. Scan still reads previously supported analyses. If you roll back to 0.8.0, keep 0.9.0 to replay v6 reports.
+
+### Changed
+
+- **Audit component visibility** - The default report now lists up to five components with no findings or gaps reported in direct checks. It distinguishes supplied components when the report does not identify what was assessed. Use `--details` to see every component.
+- **Audit triage** - Conditional advisories and registry warnings appear before upgrade guidance. Text and SARIF group repeated blockers, identify which findings a partial update would address and flag advisories that list an affected version as a fix. Use `--details` for individual attempts and requirements.
+- **Installation examples** - The Cargo and GitHub Actions examples now pin the verified 0.8.0 release from crates.io.
+
+### Fixed
+
+- **Component coverage** - Audit JSON and newly saved analyses retain advisory counts and sample IDs for grouped incomplete checks, plus the commits compared when a recorded fix is on a different Git path. Each group still counts as one gap.
+- **Component advisory ignores** - Audit keeps publisher fix limitations and release disagreements visible without failing CI when they identify a single explicitly ignored finding on that component. Inventory replay in SARIF also reports verified, fully ignored matches as notes.
+- **Audit SARIF** - Alerts now point to matching dependency versions and component declarations, including on offline replay when the analysis contains locations. Separate occurrences can produce separate alerts. File-only results omit the region when Scan cannot verify a line.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added
