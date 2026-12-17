@@ -307,6 +307,67 @@ fn component_audit_uses_existing_attention_and_finding_policy() {
 }
 
 #[test]
+fn component_gap_metadata_survives_online_save_and_replay() {
+    let r = repository(&[(PATH, MANIFEST)]);
+    let archive = r.path().join("analysis.json");
+    let mut report = components_only();
+    with_gap(&mut report, "repository_ancestry", "ancestry_pack_limit");
+    let components = &mut report["components"];
+    components["summary"]["gaps"] = 3.into();
+    let checks = &mut components["rows"][0]["incomplete_checks"];
+    let mut grouped = checks[0].clone();
+    grouped["advisory_count"] = 7.into();
+    grouped["sample_advisory_ids"] = json!(["GHSA-second", "GHSA-first"]);
+    let mut individual = checks[0].clone();
+    individual["advisory_id"] = "GHSA-first".into();
+    individual["reason"] = "diverged_git_fix_boundary".into();
+    individual["diverged_fix_boundary"] = json!({
+        "subject":"a".repeat(40), "fixes":["c".repeat(40), "b".repeat(40)]
+    });
+    *checks = json!([grouped, individual, {
+        "check":"repository_advisories","reason":"github_advisories_unavailable",
+        "message":"Advisory evidence was unavailable.","next_step":"","retry_at":null
+    }]);
+
+    let mock = server(&serde_json::to_vec(&report).expect("result"));
+    let args = ["--json", "--save-analysis", archive.to_str().expect("path")];
+    let online = json_output(&run(r.path(), Some(&mock.origin()), &args), 1);
+    let saved: Value = serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+    assert_eq!(saved["producer_report"]["components"], report["components"]);
+    let mut expected = report["components"].clone();
+    for (index, actionable) in [true, true, false].into_iter().enumerate() {
+        expected["rows"][0]["incomplete_checks"][index]["actionable"] = actionable.into();
+    }
+    assert_eq!(online["components"], expected);
+    assert_eq!(online["actionable_incomplete"], true);
+    let replay = json_output(&offline(&archive, &["--json"]), 1);
+    assert_eq!(replay["components"], expected);
+    let presentation = json_output(&offline(&archive, &["--presentation-json"]), 1);
+    assert_eq!(presentation["audit"]["components"], expected);
+
+    let compact: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/go-remediation-v4.json"))
+            .expect("v4 fixture");
+    let components = report["components"].take();
+    let mut legacy = clean();
+    legacy["components"] = components.clone();
+    write_legacy_analysis(&archive, &legacy);
+    assert_eq!(
+        json_output(&offline(&archive, &["--json"]), 1)["components"],
+        expected
+    );
+
+    for mut native in [compact, report] {
+        native["components"] = components.clone();
+        native["components"]["rows"][0]["incomplete_checks"][0]["advisory_id"] = Value::Null;
+        let path = r.path().join("report.json");
+        fs::write(&path, native.to_string()).expect("producer report");
+        let direct = json_output(&offline(&path, &["--json"]), 1);
+        assert_eq!(direct["components"], expected);
+    }
+}
+
+#[test]
 fn component_audit_replays_scoped_findings_and_preserves_authored_path() {
     let r = repository(&[(PATH, MANIFEST)]);
     let archive = r.path().join("analysis.json");

@@ -97,6 +97,21 @@ Older Audit v3 reports and their saved analyses can omit `composer_platform`.
 
 ### Component audits
 
+Each entry in a usage's `incomplete_checks` represents one gap. A grouped
+gap can carry `advisory_count` (distinct advisories covered by that gap)
+and `sample_advisory_ids` (examples in service order). An individual gap
+can identify its advisory with `advisory_id`. Scan preserves supplied counts
+and samples in audit JSON and saved analyses. Missing or null advisory IDs,
+counts and samples are omitted.
+Samples can be partial and advisories can overlap across gaps, so neither
+sample lengths nor sums of counts give a distinct advisory total.
+`components.summary.gaps` counts entries across usages.
+
+When a recorded fix is on a different Git path, the optional
+`diverged_fix_boundary` object preserves the observed commit in `subject`
+and the recorded fix commits in `fixes`, in service order. These comparisons
+do not establish that the observed commit contains a fix.
+
 For `audit --sbom`, read `components.summary` (observations, findings and gaps)
 and `components.rows` in inventory order. Each row includes the generated usage
 ID, target, supplied version, findings with advisory evidence and verified
