@@ -175,13 +175,16 @@ Known service coverage limits such as uncollected
 GitHub advisory evidence remain visible when they are the only gap and
 exit 0. Findings, gaps and usage counts remain separate from package totals.
 
-Human audit output shows findings (including ignored ones), gaps and support
-warnings first. For the remaining rows it previews the first five in report
+Human audit output shows component findings (including ignored ones) and gaps
+first. For the remaining rows it previews the first five in report
 order per group, with the full count. `--details` expands each group in place.
 Repository inputs keep their usage names and targets. SBOMs use coordinates
 instead of generated IDs. A differing assessed version follows the supplied
 spelling. Commits for a ref and for a release are distinct evidence and use
-12-character prefixes.
+12-character prefixes. When both point to the same commit, one prefix identifies
+both roles. Blank fields supply no assessment evidence. The preview describes
+direct checks only. Bundled advisories and upstream support notices remain in
+their own sections, including for rows beyond the preview.
 
 A supplied version alone does not establish which version was assessed.
 Missing or inexact package versions and unproved repository commits normally

@@ -533,6 +533,15 @@ fn audit_sbom_bundle_identity_and_details() {
     );
     r["bundled"]["groups"][1]["coordinate"] =
         json!({"registry":"npm","name":"minimist","version":"0.0.8"});
+    r["components"]["rows"][0]["assessed_version"] = "0.0.8".into();
+    let default = fresh(CDX, &r, &[]);
+    let text = stdout(&default);
+    assert_eq!(default.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("No findings or gaps reported in direct checks (1)")
+            && text.contains("bundled components"),
+        "{text}"
+    );
     let details = fresh(CDX, &r, &["--details"]);
     let text = stdout(&details);
     assert!(
@@ -920,7 +929,9 @@ fn component_preview_sbom_matches_saved_replay() {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         let text = stdout(&output);
         assert!(
-            text.contains("No findings or gaps reported (1)\n  npm:minimist@0.0.8"),
+            text.contains(
+                "No findings or gaps reported in direct checks (1)\n  npm:minimist@0.0.8"
+            ),
             "{text}"
         );
         assert_eq!(text.matches("npm:minimist@0.0.8").count(), 1);

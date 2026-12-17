@@ -1059,7 +1059,9 @@ fn component_preview_lists_each_release_and_bounds_only_default_output() {
         let limited = count > 5 && flags.is_empty();
         let suffix = if limited { ", showing first 5" } else { "" };
         assert!(
-            text.contains(&format!("No findings or gaps reported ({count}{suffix})")),
+            text.contains(&format!(
+                "No findings or gaps reported in direct checks ({count}{suffix})"
+            )),
             "{text}"
         );
         assert_eq!(
@@ -1112,7 +1114,7 @@ fn component_preview_keeps_gaps_and_unidentified_assessments_distinct() {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     let text = stdout(&output);
     let (attention, preview) = text
-        .split_once("No findings or gaps reported (4)")
+        .split_once("No findings or gaps reported in direct checks (4)")
         .expect("preview");
     assert!(
         attention.contains("service (npm:example)")
@@ -1147,7 +1149,7 @@ fn component_preview_repository_and_saved_analysis_keep_the_supplied_spelling() 
     for output in [online, offline(&archive, &[])] {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         let text = stdout(&output);
-        assert!(text.contains("No findings or gaps reported (1)\n  service (npm:example@v1.2.3), assessed as 1.2.3"), "{text}");
+        assert!(text.contains("No findings or gaps reported in direct checks (1)\n  service (npm:example@v1.2.3), assessed as 1.2.3"), "{text}");
     }
 }
 
@@ -1167,7 +1169,7 @@ fn component_preview_bounds_missing_evidence_and_distinguishes_commits_on_replay
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         let text = stdout(&output);
         let (missing, identified) = text
-            .split_once("No findings or gaps reported (1)")
+            .split_once("No findings or gaps reported in direct checks (1)")
             .expect("groups");
         assert!(
             missing.contains("The report does not say which version or commit was assessed (6")
@@ -1175,4 +1177,35 @@ fn component_preview_bounds_missing_evidence_and_distinguishes_commits_on_replay
         assert_eq!(missing.contains("tool-6 ("), !flags.is_empty());
         assert!(identified.contains("commit cccccccccccc, release commit 000000000007"));
     }
+}
+
+#[test]
+fn component_preview_ignores_blank_assessment_fields_in_saved_reports() {
+    let mut report = components_only();
+    let row = &mut report["components"]["rows"][0];
+    row["assessed_version"] = "  ".into();
+    row["commit_sha"] = "".into();
+    row["version_commit_sha"] = " ".into();
+    let output = replay_components(&report, &[]);
+    let text = stdout(&output);
+    assert!(
+        text.contains("The report does not say which version or commit was assessed (1)"),
+        "{text}"
+    );
+    assert!(text.contains("service (npm:example@1.2.3)\n"), "{text}");
+}
+
+#[test]
+fn component_preview_names_both_roles_of_a_shared_commit() {
+    let mut report = releases(1);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:example/tool@main".into();
+    row["commit_sha"] = row["version_commit_sha"].clone();
+    let output = replay_components(&report, &[]);
+    let text = stdout(&output);
+    assert!(
+        text.contains("ref and release commit 000000000001"),
+        "{text}"
+    );
+    assert_eq!(text.matches("000000000001").count(), 1);
 }

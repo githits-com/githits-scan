@@ -25,17 +25,12 @@ pub(super) fn write(
     for row in &results.rows {
         if has_findings_or_gaps(row) {
             write_usage(row, sbom, details, out)?;
-        } else if row.support.is_some() {
-            write_observation(row, sbom, out)?;
         }
     }
-    let remaining = results
-        .rows
-        .iter()
-        .filter(|row| !has_findings_or_gaps(row) && row.support.is_none());
+    let remaining = results.rows.iter().filter(|row| !has_findings_or_gaps(row));
     for (identified, heading) in [
         (false, MISSING_ASSESSMENT),
-        (true, "No findings or gaps reported"),
+        (true, "No findings or gaps reported in direct checks"),
     ] {
         let rows = remaining
             .clone()
@@ -67,35 +62,46 @@ pub(super) fn write(
 const PREVIEW: usize = 5;
 const MISSING_ASSESSMENT: &str = "The report does not say which version or commit was assessed";
 
-const fn has_assessment(row: &Row) -> bool {
+fn nonblank(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.trim().is_empty())
+}
+
+fn has_assessment(row: &Row) -> bool {
     let usage = &row.observation;
-    usage.assessed_version.is_some()
-        || usage.commit_sha.is_some()
-        || usage.version_commit_sha.is_some()
+    [
+        &usage.assessed_version,
+        &usage.commit_sha,
+        &usage.version_commit_sha,
+    ]
+    .into_iter()
+    .any(|value| nonblank(value.as_deref()).is_some())
 }
 
 fn write_observation(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
-    label(row, sbom, out)?;
+    // The lifecycle section reports support once per subject and release line.
+    label(row, sbom, None, out)?;
     let usage = &row.observation;
-    if let Some(version) = &usage.assessed_version
-        && Some(version) != usage.version.as_ref()
+    if let Some(version) = nonblank(usage.assessed_version.as_deref())
+        && Some(version) != usage.version.as_deref()
     {
         write!(out, ", assessed as {}", safe(version))?;
     }
-    if let Some(commit) = &usage.commit_sha {
-        write!(out, ", commit {:.12}", safe(commit))?;
+    let observed = nonblank(usage.commit_sha.as_deref());
+    let release = nonblank(usage.version_commit_sha.as_deref());
+    if let Some(commit) = observed {
+        let role = if observed == release {
+            "ref and release commit"
+        } else {
+            "commit"
+        };
+        write!(out, ", {role} {:.12}", safe(commit))?;
     }
-    if let Some(commit) = &usage.version_commit_sha
-        && Some(commit) != usage.commit_sha.as_ref()
+    if let Some(commit) = release
+        && release != observed
     {
         write!(out, ", release commit {:.12}", safe(commit))?;
     }
-    writeln!(out)?;
-    // Support warnings appear before the groups, so they need their own explanation.
-    if row.support.is_some() && !has_assessment(row) {
-        writeln!(out, "    {MISSING_ASSESSMENT}.")?;
-    }
-    Ok(())
+    writeln!(out)
 }
 
 pub(in crate::commands::audit) fn write_skipped(
@@ -191,11 +197,11 @@ pub(in crate::commands::audit) fn usage_label(
     sbom: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    label(row, sbom, out)?;
+    label(row, sbom, row.support.as_deref(), out)?;
     writeln!(out)
 }
 
-fn label(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
+fn label(row: &Row, sbom: bool, support: Option<&str>, out: &mut dyn Write) -> io::Result<()> {
     let usage = &row.observation;
     if sbom {
         write!(out, "  {}", safe(&usage.coordinate()))?;
@@ -207,7 +213,7 @@ fn label(row: &Row, sbom: bool, out: &mut dyn Write) -> io::Result<()> {
             write!(out, " at {}", safe(version))?;
         }
     }
-    if let Some(note) = &row.support {
+    if let Some(note) = support {
         write!(out, " — {note}")?;
     }
     if let Some(path) = &usage.path {
