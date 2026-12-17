@@ -2,6 +2,8 @@
 
 ## Service-provided dependency locations
 
+See the [implementation plan](docs/plans/service-locations.md).
+
 For indirect resolutions and formats outside the [local source readers](docs/implementation/audit.md#sarif-for-github-code-scanning),
 consume per-occurrence input paths, stable native identities and token ranges
 when the service exposes them. The service owns resolution across manifests,
