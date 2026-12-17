@@ -17,19 +17,31 @@ pub(super) fn write(
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
-) -> io::Result<()> {
-    super::heading("Components audited", results.rows.len(), out, palette)?;
+) -> io::Result<bool> {
     let sbom = skipped.is_some();
     let has_findings_or_gaps =
         |row: &Row| !row.findings.is_empty() || !row.incomplete_checks.is_empty();
-    for row in &results.rows {
-        if has_findings_or_gaps(row) {
-            write_usage(row, sbom, details, out)?;
-        }
+    let mut attention = results
+        .rows
+        .iter()
+        .filter(|row| has_findings_or_gaps(row))
+        .peekable();
+    let mut after_section = attention.peek().is_some() || results.rows.is_empty();
+    if after_section {
+        writeln!(
+            out,
+            "{} ({})",
+            palette.bold("Components audited"),
+            results.rows.len()
+        )?;
     }
+    for row in attention {
+        write_usage(row, sbom, details, out)?;
+    }
+    let mut has_details = false;
     let remaining = results.rows.iter().filter(|row| !has_findings_or_gaps(row));
     for (identified, heading) in [
-        (false, MISSING_ASSESSMENT),
+        (false, "Supplied component identities"),
         (true, "No findings or gaps reported in direct checks"),
     ] {
         let rows = remaining
@@ -40,14 +52,14 @@ pub(super) fn write(
             continue;
         }
         let limit = if details { count } else { PREVIEW };
-        if count > limit {
-            writeln!(
-                out,
-                "\n{} ({count}, showing first {limit})",
-                palette.bold(heading)
-            )?;
-        } else {
-            super::heading(heading, count, out, palette)?;
+        if after_section {
+            writeln!(out)?;
+        }
+        after_section = true;
+        preview_heading(heading, count, limit, out, palette)?;
+        has_details |= count > limit;
+        if !identified {
+            writeln!(out, "  The report does not identify what was assessed.")?;
         }
         for row in rows.take(limit) {
             write_observation(row, sbom, out)?;
@@ -55,12 +67,45 @@ pub(super) fn write(
     }
     if let Some(entries) = skipped {
         write_skipped(entries, details, out)?;
+        has_details |= entries
+            .iter()
+            .any(|entry| !entry.reason.actionable() || grouped_package_type(entry).is_some());
     }
-    Ok(())
+    Ok(has_details
+        || results.findings().any(|finding| {
+            finding.facts.evidence.iter().any(|evidence| {
+                evidence.advisory_url.is_some()
+                    || evidence
+                        .fixed_commits
+                        .as_ref()
+                        .is_some_and(|commits| !commits.is_empty())
+            })
+        }))
 }
 
 const PREVIEW: usize = 5;
-const MISSING_ASSESSMENT: &str = "The report does not say which version or commit was assessed";
+
+fn preview_heading(
+    heading: &str,
+    count: usize,
+    limit: usize,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    let heading = palette.bold(heading);
+    if count > limit {
+        writeln!(out, "{heading} ({count}, showing first {limit})")
+    } else {
+        writeln!(out, "{heading} ({count})")
+    }
+}
+
+fn grouped_package_type(entry: &Skipped) -> Option<&str> {
+    if matches!(entry.reason, Reason::Unsupported) {
+        return entry.package_type.as_deref();
+    }
+    None
+}
 
 fn nonblank(value: Option<&str>) -> Option<&str> {
     value.filter(|text| !text.trim().is_empty())
@@ -119,10 +164,7 @@ pub(in crate::commands::audit) fn write_skipped(
     writeln!(out, "\nIncomplete SBOM coverage")?;
     let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
     for entry in entries {
-        if !details
-            && matches!(entry.reason, Reason::Unsupported)
-            && let Some(kind) = &entry.package_type
-        {
+        if !details && let Some(kind) = grouped_package_type(entry) {
             groups.entry(kind).or_default().push(entry.name.as_str());
             continue;
         }

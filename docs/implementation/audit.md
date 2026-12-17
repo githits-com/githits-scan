@@ -177,7 +177,10 @@ exit 0. Findings, gaps and usage counts remain separate from package totals.
 
 Human audit output shows component findings (including ignored ones) and gaps
 first. For the remaining rows it previews the first five in report
-order per group, with the full count. `--details` expands each group in place.
+order per group, with the full count. Component-only output lets the groups
+summarize the returned rows when there are no findings or gaps that need a
+heading. `--details` expands each group in place. The report points to it when
+it adds rows or evidence.
 Repository inputs keep their usage names and targets. SBOMs use coordinates
 instead of generated IDs. A differing assessed version follows the supplied
 spelling. Commits for a ref and for a release are distinct evidence and use
@@ -189,8 +192,8 @@ their own sections, including for rows beyond the preview.
 A supplied version alone does not establish which version was assessed.
 Missing or inexact package versions and unproved repository commits normally
 produce gaps. A report can omit both the assessed version and commit evidence
-without supplying a gap. Scan lists those rows separately and explains the
-missing information. These groups describe returned rows only and have no
+without supplying a gap. Scan labels those rows as supplied identities and
+explains that the report does not identify what was assessed. These groups describe returned rows only and have no
 effect on exit status, JSON or SARIF.
 
 Saved Scan analyses with component evidence use archive format 3, which

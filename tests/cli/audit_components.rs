@@ -55,6 +55,234 @@ fn json_output(output: &Output, code: i32) -> Value {
     serde_json::from_slice(&output.stdout).expect("JSON output")
 }
 
+fn releases(count: usize) -> Value {
+    let mut report = components_only();
+    let rows = (1..=count)
+        .map(|i| {
+            json!({
+                "id":format!("tool-{i}"), "target":"github:example/tool",
+                "version":format!("1.{i}.0"), "assessed_version":format!("v1.{i}.0"),
+                "version_commit_sha":format!("{i:012x}{}", "a".repeat(28)),
+                "kind":null,"path":null,"findings":[],"incomplete_checks":[]
+            })
+        })
+        .collect::<Vec<_>>();
+    report["components"]["rows"] = rows.into();
+    report["components"]["summary"]["observations"] = count.into();
+    report
+}
+
+#[test]
+fn component_preview_lists_each_release_and_bounds_only_default_output() {
+    for (count, flags) in [(3, &[][..]), (5, &[]), (6, &[]), (6, &["--details"])] {
+        let report = releases(count);
+        let output = replay_components(&report, flags);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        let limited = count > 5 && flags.is_empty();
+        let suffix = if limited { ", showing first 5" } else { "" };
+        assert!(
+            text.contains(&format!(
+                "No findings or gaps reported in direct checks ({count}{suffix})"
+            )),
+            "{text}"
+        );
+        assert_eq!(text.matches("Use --details").count(), usize::from(limited));
+        for i in 1..=count {
+            let label = format!(
+                "tool-{i} (github:example/tool) at 1.{i}.0, assessed as v1.{i}.0, release commit {i:012x}"
+            );
+            assert_eq!(
+                text.matches(&label).count(),
+                usize::from(!limited || i <= 5),
+                "{text}"
+            );
+            assert_eq!(
+                text.matches(&format!("tool-{i} (")).count(),
+                usize::from(!limited || i <= 5),
+                "{text}"
+            );
+        }
+        assert!(
+            !text.contains("No audit findings in available evidence"),
+            "{text}"
+        );
+        assert!(!text.contains("Components audited"), "{text}");
+        assert!(!text.contains("aaaaaaaaaaaa") && !text.contains("assessed_version"));
+    }
+}
+
+#[test]
+fn component_preview_keeps_gaps_and_unidentified_assessments_distinct() {
+    let mut report = releases(3);
+    let mut gap = components_only();
+    with_gap(&mut gap, "package_version", "exact_version_required");
+    let row = &mut gap["components"]["rows"][0];
+    row["target"] = "npm:example".into();
+    row["version"] = Value::Null;
+    row["incomplete_checks"][0]["message"] = "An exact package version is required.".into();
+    let rows = report["components"]["rows"].as_array_mut().expect("rows");
+    rows.push(row.clone());
+    rows.push(components_only()["components"]["rows"][0].clone());
+    rows[4]["id"] = "legacy".into();
+    rows.push(
+        json!({"id":"action","target":"github:example/task@v2","version":null,
+        "kind":"github_action","path":"build","commit_sha":"b".repeat(40),
+        "findings":[],"incomplete_checks":[]}),
+    );
+    rows.push(
+        json!({"id":"unresolved","target":"github:example/other","version":null,
+        "kind":null,"path":null,"findings":[],"incomplete_checks":[]}),
+    );
+    report["components"]["summary"] = json!({"observations":7,"findings":0,"gaps":1});
+    let output = replay_components(&report, &[]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stdout(&output);
+    let (attention, preview) = text
+        .split_once("No findings or gaps reported in direct checks (4)")
+        .expect("preview");
+    assert!(
+        attention.contains("Incomplete audit checks need attention")
+            && attention.contains("Components audited (7)")
+            && attention.contains("service (npm:example)")
+            && attention.contains("An exact package version is required.")
+    );
+    assert!(
+        attention.contains("legacy (npm:example@1.2.3)")
+            && attention.contains("unresolved (github:example/other)")
+            && attention
+                .contains("Supplied component identities (2)\n  The report does not identify what was assessed.")
+    );
+    assert!(preview.contains("action (github:example/task@v2) [build], commit bbbbbbbbbbbb"));
+    assert!(!text.contains("exact_version_required"));
+}
+
+#[test]
+fn component_preview_points_to_evidence_in_other_sections() {
+    let mut composer: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/composer-platform.json"))
+            .expect("producer controls");
+    let mut platform = composer["compatible"].take();
+    platform
+        .as_object_mut()
+        .expect("platform")
+        .remove("resolution");
+    let mut bundled = crate::support::audit::bundled();
+    bundled["groups"] = json!([]);
+    for (field, evidence, section, extra) in [
+        (
+            "composer_platform",
+            json!([platform]),
+            "Composer platform",
+            "pear/log",
+        ),
+        (
+            "bundled",
+            bundled,
+            "Bundled component checks",
+            "No bundled advisory matches were reported for the checked archives.",
+        ),
+    ] {
+        let mut report = releases(1);
+        report[field] = evidence;
+        let compact = replay_components(&report, &[]);
+        let details = replay_components(&report, &["--details"]);
+        assert_eq!(compact.status.code(), Some(0), "{}", stderr(&compact));
+        assert_eq!(details.status.code(), Some(0), "{}", stderr(&details));
+        let text = stdout(&compact);
+        assert!(
+            text.contains("Use --details") && !text.contains(section),
+            "{text}"
+        );
+        let text = stdout(&details);
+        assert!(text.contains(section) && text.contains(extra), "{text}");
+    }
+}
+
+#[test]
+fn component_preview_repository_and_saved_analysis_keep_the_supplied_spelling() {
+    let manifest = MANIFEST.replace("@1.2.3", "@v1.2.3");
+    let root = repository(&[(PATH, &manifest)]);
+    let archive = root.path().join("saved");
+    let mut report = components_only();
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "npm:example@v1.2.3".into();
+    row["version"] = "v1.2.3".into();
+    row["assessed_version"] = "1.2.3".into();
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let online = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--save-analysis", archive.to_str().expect("path")],
+    );
+    for output in [online, offline(&archive, &[])] {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        assert!(text.contains("No findings or gaps reported in direct checks (1)\n  service (npm:example@v1.2.3), assessed as 1.2.3"), "{text}");
+    }
+}
+
+#[test]
+fn component_preview_bounds_missing_evidence_and_distinguishes_commits_on_replay() {
+    let mut report = releases(7);
+    let rows = report["components"]["rows"].as_array_mut().expect("rows");
+    for row in &mut rows[..6] {
+        let fields = row.as_object_mut().expect("component");
+        fields.remove("assessed_version");
+        fields.remove("version_commit_sha");
+    }
+    rows[6]["target"] = "github:example/tool@main".into();
+    rows[6]["commit_sha"] = "c".repeat(40).into();
+    for flags in [&[][..], &["--details"]] {
+        let output = replay_components(&report, flags);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        let (missing, identified) = text
+            .split_once("No findings or gaps reported in direct checks (1)")
+            .expect("groups");
+        assert!(missing.contains("Supplied component identities (6"));
+        assert_eq!(missing.contains("tool-6 ("), !flags.is_empty());
+        assert!(identified.contains("commit cccccccccccc, release commit 000000000007"));
+    }
+}
+
+#[test]
+fn component_preview_ignores_blank_assessment_fields_in_saved_reports() {
+    let mut report = components_only();
+    let row = &mut report["components"]["rows"][0];
+    row["assessed_version"] = "  ".into();
+    row["commit_sha"] = "".into();
+    row["version_commit_sha"] = " ".into();
+    let output = replay_components(&report, &[]);
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "Supplied component identities (1)\n  The report does not identify what was assessed."
+        ),
+        "{text}"
+    );
+    assert!(
+        !text.contains("No audit findings") && !text.contains("Components audited"),
+        "{text}"
+    );
+    assert!(text.contains("service (npm:example@1.2.3)\n"), "{text}");
+}
+
+#[test]
+fn component_preview_names_both_roles_of_a_shared_commit() {
+    let mut report = releases(1);
+    let row = &mut report["components"]["rows"][0];
+    row["target"] = "github:example/tool@main".into();
+    row["commit_sha"] = row["version_commit_sha"].clone();
+    let output = replay_components(&report, &[]);
+    let text = stdout(&output);
+    assert!(
+        text.contains("ref and release commit 000000000001"),
+        "{text}"
+    );
+    assert_eq!(text.matches("000000000001").count(), 1);
+}
+
 #[test]
 fn component_audit_sends_only_selected_bytes_under_the_wire_name() {
     let r = repository(&[(PATH, MANIFEST), ("infra/component.yml", "unrelated")]);
@@ -1030,182 +1258,4 @@ fn audit_sarif_action_uses_exact_local_declaration() {
         physical["region"],
         json!({"startLine":8,"startColumn":14,"endLine":8,"endColumn":34})
     );
-}
-
-fn releases(count: usize) -> Value {
-    let mut report = components_only();
-    let rows = (1..=count)
-        .map(|i| {
-            json!({
-                "id":format!("tool-{i}"), "target":"github:example/tool",
-                "version":format!("1.{i}.0"), "assessed_version":format!("v1.{i}.0"),
-                "version_commit_sha":format!("{i:012x}{}", "a".repeat(28)),
-                "kind":null,"path":null,"findings":[],"incomplete_checks":[]
-            })
-        })
-        .collect::<Vec<_>>();
-    report["components"]["rows"] = rows.into();
-    report["components"]["summary"]["observations"] = count.into();
-    report
-}
-
-#[test]
-fn component_preview_lists_each_release_and_bounds_only_default_output() {
-    for (count, flags) in [(3, &[][..]), (5, &[]), (6, &[]), (6, &["--details"])] {
-        let report = releases(count);
-        let output = replay_components(&report, flags);
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        let text = stdout(&output);
-        let limited = count > 5 && flags.is_empty();
-        let suffix = if limited { ", showing first 5" } else { "" };
-        assert!(
-            text.contains(&format!(
-                "No findings or gaps reported in direct checks ({count}{suffix})"
-            )),
-            "{text}"
-        );
-        assert_eq!(
-            text.matches("Use --details").count(),
-            usize::from(flags.is_empty())
-        );
-        for i in 1..=count {
-            let label = format!(
-                "tool-{i} (github:example/tool) at 1.{i}.0, assessed as v1.{i}.0, release commit {i:012x}"
-            );
-            assert_eq!(
-                text.matches(&label).count(),
-                usize::from(!limited || i <= 5),
-                "{text}"
-            );
-            assert_eq!(
-                text.matches(&format!("tool-{i} (")).count(),
-                usize::from(!limited || i <= 5),
-                "{text}"
-            );
-        }
-        assert!(!text.contains("aaaaaaaaaaaa") && !text.contains("assessed_version"));
-    }
-}
-
-#[test]
-fn component_preview_keeps_gaps_and_unidentified_assessments_distinct() {
-    let mut report = releases(3);
-    let mut gap = components_only();
-    with_gap(&mut gap, "package_version", "exact_version_required");
-    let row = &mut gap["components"]["rows"][0];
-    row["target"] = "npm:example".into();
-    row["version"] = Value::Null;
-    row["incomplete_checks"][0]["message"] = "An exact package version is required.".into();
-    let rows = report["components"]["rows"].as_array_mut().expect("rows");
-    rows.push(row.clone());
-    rows.push(components_only()["components"]["rows"][0].clone());
-    rows[4]["id"] = "legacy".into();
-    rows.push(
-        json!({"id":"action","target":"github:example/task@v2","version":null,
-        "kind":"github_action","path":"build","commit_sha":"b".repeat(40),
-        "findings":[],"incomplete_checks":[]}),
-    );
-    rows.push(
-        json!({"id":"unresolved","target":"github:example/other","version":null,
-        "kind":null,"path":null,"findings":[],"incomplete_checks":[]}),
-    );
-    report["components"]["summary"] = json!({"observations":7,"findings":0,"gaps":1});
-    let output = replay_components(&report, &[]);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    let text = stdout(&output);
-    let (attention, preview) = text
-        .split_once("No findings or gaps reported in direct checks (4)")
-        .expect("preview");
-    assert!(
-        attention.contains("service (npm:example)")
-            && attention.contains("An exact package version is required.")
-    );
-    assert!(
-        attention.contains("legacy (npm:example@1.2.3)")
-            && attention.contains("unresolved (github:example/other)")
-            && attention
-                .contains("The report does not say which version or commit was assessed (2)")
-    );
-    assert!(preview.contains("action (github:example/task@v2) [build], commit bbbbbbbbbbbb"));
-    assert!(!text.contains("exact_version_required"));
-}
-
-#[test]
-fn component_preview_repository_and_saved_analysis_keep_the_supplied_spelling() {
-    let manifest = MANIFEST.replace("@1.2.3", "@v1.2.3");
-    let root = repository(&[(PATH, &manifest)]);
-    let archive = root.path().join("saved");
-    let mut report = components_only();
-    let row = &mut report["components"]["rows"][0];
-    row["target"] = "npm:example@v1.2.3".into();
-    row["version"] = "v1.2.3".into();
-    row["assessed_version"] = "1.2.3".into();
-    let mock = server(&serde_json::to_vec(&report).expect("report"));
-    let online = run(
-        root.path(),
-        Some(&mock.origin()),
-        &["--save-analysis", archive.to_str().expect("path")],
-    );
-    for output in [online, offline(&archive, &[])] {
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        let text = stdout(&output);
-        assert!(text.contains("No findings or gaps reported in direct checks (1)\n  service (npm:example@v1.2.3), assessed as 1.2.3"), "{text}");
-    }
-}
-
-#[test]
-fn component_preview_bounds_missing_evidence_and_distinguishes_commits_on_replay() {
-    let mut report = releases(7);
-    let rows = report["components"]["rows"].as_array_mut().expect("rows");
-    for row in &mut rows[..6] {
-        let fields = row.as_object_mut().expect("component");
-        fields.remove("assessed_version");
-        fields.remove("version_commit_sha");
-    }
-    rows[6]["target"] = "github:example/tool@main".into();
-    rows[6]["commit_sha"] = "c".repeat(40).into();
-    for flags in [&[][..], &["--details"]] {
-        let output = replay_components(&report, flags);
-        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-        let text = stdout(&output);
-        let (missing, identified) = text
-            .split_once("No findings or gaps reported in direct checks (1)")
-            .expect("groups");
-        assert!(
-            missing.contains("The report does not say which version or commit was assessed (6")
-        );
-        assert_eq!(missing.contains("tool-6 ("), !flags.is_empty());
-        assert!(identified.contains("commit cccccccccccc, release commit 000000000007"));
-    }
-}
-
-#[test]
-fn component_preview_ignores_blank_assessment_fields_in_saved_reports() {
-    let mut report = components_only();
-    let row = &mut report["components"]["rows"][0];
-    row["assessed_version"] = "  ".into();
-    row["commit_sha"] = "".into();
-    row["version_commit_sha"] = " ".into();
-    let output = replay_components(&report, &[]);
-    let text = stdout(&output);
-    assert!(
-        text.contains("The report does not say which version or commit was assessed (1)"),
-        "{text}"
-    );
-    assert!(text.contains("service (npm:example@1.2.3)\n"), "{text}");
-}
-
-#[test]
-fn component_preview_names_both_roles_of_a_shared_commit() {
-    let mut report = releases(1);
-    let row = &mut report["components"]["rows"][0];
-    row["target"] = "github:example/tool@main".into();
-    row["commit_sha"] = row["version_commit_sha"].clone();
-    let output = replay_components(&report, &[]);
-    let text = stdout(&output);
-    assert!(
-        text.contains("ref and release commit 000000000001"),
-        "{text}"
-    );
-    assert_eq!(text.matches("000000000001").count(), 1);
 }

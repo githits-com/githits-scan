@@ -539,7 +539,9 @@ fn audit_sbom_bundle_identity_and_details() {
     assert_eq!(default.status.code(), Some(1), "{text}");
     assert!(
         text.contains("No findings or gaps reported in direct checks (1)")
-            && text.contains("bundled components"),
+            && text.contains("Audit needs attention for bundled advisories")
+            && text.contains("bundled components")
+            && !text.contains("Components audited"),
         "{text}"
     );
     let details = fresh(CDX, &r, &["--details"]);
@@ -925,7 +927,11 @@ fn component_preview_sbom_matches_saved_replay() {
         &report,
         &["--save-analysis", file.to_str().expect("path")],
     );
-    for output in [online, offline(&file, &[]), offline(&file, &["--details"])] {
+    for (output, details) in [
+        (online, false),
+        (offline(&file, &[]), false),
+        (offline(&file, &["--details"]), true),
+    ] {
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         let text = stdout(&output);
         assert!(
@@ -936,5 +942,7 @@ fn component_preview_sbom_matches_saved_replay() {
         );
         assert_eq!(text.matches("npm:minimist@0.0.8").count(), 1);
         assert!(!text.contains("item-1") && !text.contains("assessed as"));
+        assert_eq!(text.contains("Use --details"), !details, "{text}");
+        assert_eq!(text.contains("Inventory scope"), details, "{text}");
     }
 }

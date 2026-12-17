@@ -58,15 +58,17 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     header(view, out, palette)?;
-    if let Some(components) = &view.components {
+    let component_details = if let Some(components) = &view.components {
         components::write(
             components,
             view.skipped_components.as_deref(),
             details,
             out,
             palette,
-        )?;
-    }
+        )?
+    } else {
+        false
+    };
     if details {
         file_list("Manifests", &view.manifests, "", out)?;
     }
@@ -144,7 +146,7 @@ pub(super) fn write(
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
         }
-    } else if has_details(view) {
+    } else if component_details || has_details(view) {
         writeln!(out, "\nUse --details for the full audit report.")?;
     }
     Ok(())
@@ -160,13 +162,10 @@ fn has_package_warnings(view: &View) -> bool {
 }
 
 fn has_details(view: &View) -> bool {
-    view.components.is_some()
-        || !view.manifests.is_empty()
+    !view.manifests.is_empty()
         || !view.vulnerabilities.is_empty()
-        || view
-            .bundled
-            .as_ref()
-            .is_some_and(|bundle| !bundle.groups.is_empty() || bundle.coverage_incomplete)
+        || view.bundled.is_some()
+        || !view.composer_platform.is_empty()
         || !view.outdated.is_empty()
         || !view.duplicates.is_empty()
         || has_package_warnings(view)
@@ -175,6 +174,8 @@ fn has_details(view: &View) -> bool {
             .iter()
             .any(|issue| issue.summarize_coverage || issue.details_only)
         || !view.limitations.is_empty()
+        || (view.components.is_some()
+            && support::notices(view, false) != support::notices(view, true))
         || matches!(&view.remediation, State::Present(data) if !data.recommendations.is_empty())
 }
 pub(super) fn coverage_notes<'a>(
@@ -243,21 +244,25 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
                 .iter()
                 .any(|g| !g.ignored_advisories.is_empty())
         });
-    let headline = if has_findings {
-        "Audit findings"
-    } else if has_bundled_matches {
-        "Audit needs attention for bundled advisories"
-    } else if view.actionable_incomplete {
-        "Incomplete audit checks need attention"
-    } else if let Some(headline) = support::headline(view) {
-        headline
-    } else if has_ignored {
-        "No unignored audit findings in available evidence"
-    } else {
-        "No audit findings in available evidence"
-    };
-    writeln!(out, "{}", palette.bold(headline))?;
     let show_dependencies = view.summary.dependencies != 0 || view.components.is_none();
+    let headline = if has_findings {
+        Some("Audit findings")
+    } else if has_bundled_matches {
+        Some("Audit needs attention for bundled advisories")
+    } else if view.actionable_incomplete {
+        Some("Incomplete audit checks need attention")
+    } else if let Some(headline) = support::headline(view) {
+        Some(headline)
+    } else if has_ignored {
+        Some("No unignored audit findings in available evidence")
+    } else if show_dependencies || view.components.as_ref().is_some_and(|c| c.rows.is_empty()) {
+        Some("No audit findings in available evidence")
+    } else {
+        None
+    };
+    if let Some(headline) = headline {
+        writeln!(out, "{}", palette.bold(headline))?;
+    }
     if show_dependencies {
         dependency_summary(&view.summary, out)?;
     }
@@ -273,6 +278,9 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
             "No vulnerabilities were reported in the available evidence."
         };
         writeln!(out, "{message}")?;
+    }
+    if view.components.is_some() && (headline.is_some() || view.analysis.is_some()) {
+        writeln!(out)?;
     }
     Ok(())
 }
