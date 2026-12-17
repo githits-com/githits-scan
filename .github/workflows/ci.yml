@@ -30,7 +30,7 @@ env:
 jobs:
   quality:
     name: Quality
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +71,14 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Run tests
-        run: cargo nextest run --locked --workspace --all-targets --all-features
+        run: cargo nextest run --profile ci --locked --workspace --all-targets --all-features
+      - name: Retain Rust test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-quality-${{ github.run_attempt }}
+          path: target/nextest/ci/junit-nextest.xml
+          if-no-files-found: error
       - name: Run doctests
         run: cargo test --locked --workspace --all-features --doc
       - name: Verify source package
@@ -165,7 +172,7 @@ jobs:
 
   workflow-policy:
     name: Workflow policy
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     permissions:
       actions: read
       contents: read
@@ -186,8 +193,21 @@ jobs:
           echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum --check --strict
           sudo tar -xzC /usr/local/bin -f "${archive}" actionlint
           rm "${archive}"
+      - name: Install unittest XML reporter
+        run: |
+          python3 -m venv "$RUNNER_TEMP/unittest-xml"
+          "$RUNNER_TEMP/unittest-xml/bin/python" -m pip install unittest-xml-reporting==4.0.0
       - name: Test contributor scripts
-        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+        run: >-
+          "$RUNNER_TEMP/unittest-xml/bin/python" -m xmlrunner
+          discover -s scripts -p 'test_*.py' -v --output-file junit-unittest.xml
+      - name: Retain Python test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-workflow-policy-${{ github.run_attempt }}
+          path: junit-unittest.xml
+          if-no-files-found: error
       - name: Validate GitHub Actions workflows
         run: actionlint -color
       - name: Audit GitHub Actions security
