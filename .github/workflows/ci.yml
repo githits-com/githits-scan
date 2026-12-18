@@ -123,8 +123,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            runner: macos-15
+          - os: macos-26
+            runner: avrea-macos-26-8-vcpu
             nextest-target: universal-apple-darwin
             nextest-sha256: 4830d430411148d17602a75cc880bfb4dc8dac153dea59a48a2ef4cc93577f07
             python: python3

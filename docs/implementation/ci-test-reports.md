@@ -6,8 +6,9 @@ code, credentials, test filters, retries, or failure policies are changed.
 
 Quality and platform tests use the same pinned nextest runner and write
 `target/nextest/ci/junit-nextest.xml` in their separate workspaces. Quality uses
-Avrea Ubuntu 24.04; Windows uses Avrea Windows 2025. The macOS 15 gate stays on
-GitHub's macOS 15 runner. The report includes intentionally ignored live tests
+Avrea Ubuntu 24.04; platform tests use Avrea Windows 2025 and macOS 26.
+Release archives and Homebrew bottles keep their macOS 15 build baseline;
+the newer CI test image does not change it. The report includes ignored live tests
 as skipped entries, without running them. Workflow policy uses Avrea Ubuntu
 24.04 and runs the same Python unittest cases through pytest 9.2.0, installed
 in a temporary virtual environment, and writes `junit-pytest.xml`. It keeps the
@@ -41,10 +42,14 @@ The separate Cargo doctest command remains a gate. Nextest does not report
 doctests, and stable Rust 1.99.1's libtest JUnit output requires nightly-only
 options. Platform tests therefore reuse nextest with the same workspace,
 all-targets and all-features selection, rather than enabling unstable compiler
-options. Avrea's published runner catalog has no macOS 15 image, so that job
-retains JUnit as a GitHub artifact but has no direct Avrea collection. Replacing
-that required platform with a different OS is a separate coverage decision.
-Do not treat collection from another OS as proof of macOS collection.
+options.
+
+When changing a platform job's OS, migrate its required-check context in main
+branch protection with the workflow change. For the macOS 26 migration, replace
+`Tests (macos-15)` with `Tests (macos-26)`, preserving the GitHub Actions app
+binding and all other required checks. Coordinate this with the approved merge:
+changing it earlier blocks PRs that still use the old workflow. Confirm the new
+check passed on the exact PR head before the migration.
 
 Avrea scans at most 100,000 workspace entries, including Rust build directories.
 If discovery is incomplete, compare the entry count, report paths, freshness,
