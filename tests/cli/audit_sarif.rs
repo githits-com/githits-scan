@@ -9,6 +9,35 @@ fn document(output: &Output, code: i32) -> Value {
 }
 
 #[test]
+fn audit_sarif_label_estimates_keep_the_reported_score_and_alert_level() {
+    let root = repo();
+    for (score, level) in [(6.9, "warning"), (7.0, "error"), (8.0, "error")] {
+        let mut report = combined_decisions();
+        let finding = &mut report["findings"]["vulnerabilities"][0];
+        finding["severity_score"] = score.into();
+        finding["severity_type"] = "SEVERITY_LABEL".into();
+        let mock = server(&serde_json::to_vec(&report).expect("fixture"));
+        let doc = document(&run(root.path(), Some(&mock.origin()), &["--sarif"]), 1);
+        let audit = &doc["runs"][0];
+        let result = &audit["results"][0];
+        let text = result["message"]["text"].as_str().expect("message");
+        assert!(
+            text.contains(&format!("Estimated severity {score}.")),
+            "{text}"
+        );
+        assert!(
+            !text.contains("CVSS") && !text.contains("SEVERITY_LABEL"),
+            "{text}"
+        );
+        assert_eq!(result["level"], level);
+        assert_eq!(
+            audit["tool"]["driver"]["rules"][0]["properties"]["security-severity"],
+            score.to_string()
+        );
+    }
+}
+
+#[test]
 fn audit_sarif_live_and_replay_keep_qualified_guidance_and_bundle_scope() {
     let root = repo();
     let archive = root.path().join("analysis.json");

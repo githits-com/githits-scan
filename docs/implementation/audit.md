@@ -280,10 +280,11 @@ metadata, the upload instruction applies to the Audit API. Scan does not collect
 that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
 Human reports use one severity formatter across vulnerability lists, mitigation
-cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
-unspecified sources show `severity 6`, and unknown sources show their escaped
-identifier alongside the score. A score of zero is retained; a missing score adds
-no annotation. Scores use their existing numeric display (`7.0` becomes `7`),
+cards, explanations and SARIF messages. Known CVSS sources show `CVSS 7.4`.
+Scores derived from publisher labels show `estimated severity 8`. An unspecified
+source shows `severity 6`, and an unfamiliar source retains its escaped identifier
+alongside the score. A score of zero is retained. A missing score adds no annotation.
+Scores use their existing numeric display (`7.0` becomes `7`),
 without ranking, rescaling or assuming that a label-origin score is CVSS.
 
 `-o/--output FILE` saves the selected representation; `-` means stdout. Human files are
@@ -464,7 +465,9 @@ identity to distinguish occurrences. Splitting or coalescing alerts can change
 triage identity. Changes to line numbers, ordering, severity, prose
 and recommendations leave it unchanged. Malicious findings and scores of at
 least 7 through 10 use `error`. Other results use `warning`. Only reported
-scores in (0, 10] supply GitHub security severity. Advisory links use GitHub
+scores in (0, 10] supply GitHub security severity. These rules also apply to
+publisher-label estimates. Severity does not determine the Scan exit code.
+Advisory links use GitHub
 for GHSA, NVD for CVE and OSV for other simple identifiers.
 
 Advisory fix lists and versions checked against known advisories carry no

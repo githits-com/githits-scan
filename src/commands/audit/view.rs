@@ -280,7 +280,8 @@ pub(super) fn human_severity(score: Option<f64>, kind: Option<&str>) -> Option<S
     let score = score?;
     Some(match kind {
         Some("CVSS" | "CVSS_V2" | "CVSS_V3" | "CVSS_V4") => format!("CVSS {score}"),
-        None | Some("" | "SEVERITY_LABEL") => format!("severity {score}"),
+        Some("SEVERITY_LABEL") => format!("estimated severity {score}"),
+        None | Some("") => format!("severity {score}"),
         Some(source) => format!("severity {score}; source: {source}"),
     })
 }
