@@ -787,23 +787,7 @@ fn resolves_maven_parent_and_imported_bom() {
             &std::fs::read(fixtures.join(path)).expect("POM"),
         );
     }
-    let generate = |flags: &[&str]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_githits-scan"))
-            .args(["sbom", "generate"])
-            .arg(repo.path())
-            .args(flags)
-            .env("GITHITS_API_TOKEN", &token)
-            .output()
-            .expect("run Maven SBOM");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            !stderr.contains(&token) && !String::from_utf8_lossy(&output.stdout).contains(&token),
-            "credential found; output withheld"
-        );
-        assert_eq!(output.status.code(), Some(0), "{stderr}");
-        serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("CycloneDX")
-    };
-    let document = generate(&[]);
+    let document = generate_live_sbom(repo.path(), &token, &[]);
     assert_eq!(
         property(&document, "githits:completeness"),
         Some("resolved_manifest_inventory")
@@ -838,9 +822,59 @@ fn resolves_maven_parent_and_imported_bom() {
                         .is_some_and(|targets| targets.contains(&hamcrest["bom-ref"]))
             })
     );
-    let partial = generate(&["--exclude", "bom/**"]);
+    let partial = generate_live_sbom(repo.path(), &token, &["--exclude", "bom/**"]);
     assert_eq!(
         property(&partial, "githits:completeness"),
         Some("partial_manifest_inventory")
     );
+}
+
+#[cfg(test)]
+fn generate_live_sbom(root: &Path, token: &str, flags: &[&str]) -> serde_json::Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_githits-scan"))
+        .args(["sbom", "generate"])
+        .arg(root)
+        .args(flags)
+        .env("GITHITS_API_TOKEN", token)
+        .output()
+        .expect("run live SBOM");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains(token) && !String::from_utf8_lossy(&output.stdout).contains(token),
+        "credential found; output withheld"
+    );
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("CycloneDX")
+}
+
+#[test]
+#[ignore = "requires a supplied API token or explicitly selected signed-in CLI environment, and network access"]
+fn records_standalone_and_named_pylock_packages() {
+    let repo = tempfile::tempdir().expect("tempdir");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/live/inputs/pylock");
+    let packages = [
+        ("pylock.toml", "idna", "3.11"),
+        ("paired/pylock.dev-test_2.toml", "six", "1.17.0"),
+    ];
+    for path in packages
+        .map(|p| p.0)
+        .into_iter()
+        .chain(["paired/pyproject.toml"])
+    {
+        write_file(
+            &repo.path().join(path),
+            &std::fs::read(fixtures.join(path)).expect("fixture"),
+        );
+    }
+    let document = generate_live_sbom(repo.path(), &live_token(), &["--lockfiles-only"]);
+    let components = document["components"].as_array().expect("components");
+    for (path, name, version) in packages {
+        let purl = format!("pkg:pypi/{name}@{version}");
+        assert!(
+            components.iter().any(|c| {
+                c["purl"] == purl && property(c, "githits:lockfile_path") == Some(path)
+            }),
+            "missing {purl} from {path}"
+        );
+    }
 }

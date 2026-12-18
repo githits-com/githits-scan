@@ -1,0 +1,6 @@
+lock-version = "1.0"
+created-by = "example"
+[[packages]]
+name = "idna"
+version = "3.11"
+index = "https://pypi.org/simple/"
