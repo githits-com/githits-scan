@@ -279,6 +279,14 @@ share one explanation. When a missing Gradle JAR checksum calls for verification
 metadata, the upload instruction applies to the Audit API. Scan does not collect
 that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
+Lockfile audits retain the message and next step from each optional
+`unknowns.vulnerabilities[].coverage_gaps` entry in saved analyses. The audit
+view matches registry, package name and version before presenting these notes.
+Text reports show each distinct line once per affected package alongside its
+advisories, including in fix guidance and offline explanations. A gap alone
+does not create a finding. Coverage status, exit codes and compact JSON remain
+independent of this prose.
+
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards and explanations: known CVSS sources show `CVSS 7.4`, label-origin or
 unspecified sources show `severity 6`, and unknown sources show their escaped
