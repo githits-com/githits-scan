@@ -1,3 +1,8 @@
 # The repository testing policy owns the runner version so local and CI
 # process-isolation semantics cannot drift independently.
 nextest-version = "0.9.143"
+
+[profile.ci.junit]
+path = "junit-nextest.xml"
+# Keep intentionally ignored live tests visible without running them.
+report-skipped = "ignored"

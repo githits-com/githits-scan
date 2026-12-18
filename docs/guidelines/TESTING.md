@@ -195,7 +195,11 @@ cargo deny check
 cargo package --locked -p githits-scan --allow-dirty
 ```
 
-CI runs them on Linux, plus `cargo test` on macOS and Windows, cargo-deny, gitleaks, actionlint, and zizmor. Every third-party action is SHA-pinned; keep it that way.
+CI runs them on Linux, plus nextest on macOS and Windows, cargo-deny, gitleaks, actionlint, and zizmor. Every third-party action is SHA-pinned; keep it that way.
+
+Rust test jobs select nextest's `ci` profile to produce JUnit. See
+[CI test reports](../implementation/ci-test-reports.md) for collection scope,
+artifact retention, and exact-attempt comparisons.
 
 Before committing, the pre-commit hooks run fmt, Clippy, rustdoc, cargo-deny (on dependency changes), and the hygiene checks; run the targeted tests for the areas you touched. A commit is not evidence that the full suite passes; the PR's CI is.
 
