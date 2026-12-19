@@ -242,9 +242,9 @@ supplies no paths.
 | `root_request_kind_unclassified` | A project path starts with an absent or unclassifiable request kind. For example, Go's module request kind does not distinguish development from production. |
 | `request_details_unavailable` | An incoming relation did not retain a dependency request. |
 | `dependency_coverage_incomplete` | At least one retained occurrence or the whole source has incomplete dependency evidence. |
-| `relation_refs_unverified` | A relation points outside the retained occurrence list. |
-| `relation_source_unverified` | A relation and one of its endpoints identify different source files. |
-| `relation_endpoint_unavailable` | An incoming or outgoing relation lacks a retained endpoint for ancestry. |
+| `relation_refs_unverified` | A relation in this input file points outside the retained occurrence list. |
+| `relation_source_unverified` | A relation involving this input file and one of its endpoints identify different source files. |
+| `relation_endpoint_unavailable` | A relation in this input file lacks a retained endpoint for ancestry. |
 
 Consumers that only use existing fields can accept schema 3 alongside schema
 2. Consumers that require per-copy context should require schema 3 and handle
