@@ -250,6 +250,13 @@ renderer attaches the same projection for live and replayed reports. The
 projection does not open lockfiles or make API calls. See the [per-copy JSON
 contract](json-output.md#dependency-copies).
 
+The audit decoder retains Python relation context membership and the request
+section that identifies pip constraints. Archive replay uses those same facts.
+Python paths join only within one retained context. Older Scan archives can
+lack that evidence and leave ancestry undetermined while preserving immediate
+requests. Path prefixes and source-local copies are shared during JSON
+serialization, so repeated advisory rows do not allocate another set of paths.
+
 The service owns root attribution, request kinds, outgoing coverage and trace
 retention. The trace can cover copies even when remediation search has stopped
 or has no recommendation for them. Remediation path explanations report

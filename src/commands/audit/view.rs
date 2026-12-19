@@ -143,7 +143,7 @@ pub(super) struct Finding {
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) copies: Option<Vec<crate::audit::dependency_context::Copy>>,
+    pub(super) copies: Option<crate::audit::dependency_context::FindingCopies>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]

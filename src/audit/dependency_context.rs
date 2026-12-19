@@ -1,7 +1,8 @@
 //! Project paths and immediate requests proved by the audit's source-local trace.
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::rc::Rc;
 
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::api::audit::{
     remediation::{Remediation, Trace},
@@ -10,21 +11,30 @@ use crate::api::audit::{
     wire::Coordinate,
 };
 
-/// The retained context for one vulnerable occurrence or an unenumerated source.
-#[derive(Clone, Serialize)]
-pub(crate) struct Copy {
+/// Copy rows shared between advisories covering the same package and file.
+pub(crate) struct FindingCopies(Vec<Rc<[Copy]>>);
+
+impl Serialize for FindingCopies {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().flat_map(|copies| copies.iter()))
+    }
+}
+
+#[derive(Serialize)]
+struct Copy {
     file: Option<String>,
     occurrence: Option<usize>,
-    projects: Vec<Project>,
+    #[serde(serialize_with = "serialize_projects")]
+    projects: Vec<Rc<Project>>,
     relationship: Relationship,
     scope: Scope,
     scope_qualifiers: Vec<&'static str>,
     requested_by: Vec<Requester>,
-    shortest_path: Option<Vec<Package>>,
+    shortest_path: Option<ShortestPath>,
     limitations: Vec<Limitation>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Relationship {
     Direct,
@@ -32,7 +42,7 @@ enum Relationship {
     Undetermined,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Scope {
     Production,
@@ -40,14 +50,14 @@ enum Scope {
     Undetermined,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Project {
     #[serde(flatten)]
     package: Package,
     file: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Package {
     name: String,
     version: Option<String>,
@@ -62,7 +72,7 @@ impl From<&Occurrence> for Package {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Requester {
     #[serde(flatten)]
     package: Package,
@@ -87,16 +97,20 @@ impl From<&Request> for Requester {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Serialize)]
 struct Limitation {
     reason: &'static str,
     service_reasons: BTreeSet<String>,
 }
 
-type Copies<'a> = BTreeMap<&'a str, BTreeMap<&'a Coordinate, Vec<Copy>>>;
+fn serialize_projects<S: Serializer>(projects: &[Rc<Project>], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(projects.iter().map(Rc::as_ref))
+}
+
+type Copies<'a> = BTreeMap<&'a str, BTreeMap<&'a Coordinate, Rc<[Copy]>>>;
 
 /// Project context in the producer's vulnerability finding order.
-pub(crate) fn for_findings(data: &Data) -> Vec<Vec<Copy>> {
+pub(crate) fn for_findings(data: &Data) -> Vec<FindingCopies> {
     let mut sources = BTreeMap::<&str, Source<'_>>::new();
     for (coordinate, file) in data.findings.vulnerabilities.iter().flat_map(|finding| {
         finding
@@ -104,12 +118,32 @@ pub(crate) fn for_findings(data: &Data) -> Vec<Vec<Copy>> {
             .iter()
             .map(|file| (&finding.coordinate, file.as_str()))
     }) {
-        let source = sources.entry(file).or_default();
-        source.targets.entry(coordinate).or_default();
+        sources
+            .entry(file)
+            .or_default()
+            .targets
+            .entry(coordinate)
+            .or_default();
     }
     for gap in &data.unknowns.sources {
         if let Some(source) = sources.get_mut(gap.path.as_str()) {
-            source.service_reasons.extend(gap.reasons.iter().cloned());
+            source
+                .file_gap
+                .get_or_insert_with(BTreeSet::new)
+                .extend(gap.reasons.iter().cloned());
+        }
+    }
+    for gap in data
+        .unknowns
+        .resolution
+        .iter()
+        .filter(|gap| gap.name.is_none())
+    {
+        if let Some(source) = sources.get_mut(gap.path.as_str()) {
+            source
+                .file_gap
+                .get_or_insert_with(BTreeSet::new)
+                .insert(gap.reason.clone());
         }
     }
     let copies = collect(sources, data.remediation.as_ref());
@@ -118,15 +152,21 @@ pub(crate) fn for_findings(data: &Data) -> Vec<Vec<Copy>> {
         .iter()
         .map(|finding| {
             if finding.paths.is_empty() {
-                return vec![unavailable(None, "source_unavailable", BTreeSet::new())];
+                return FindingCopies(vec![Rc::from([unavailable(
+                    None,
+                    "source_unavailable",
+                    BTreeSet::new(),
+                )])]);
             }
-            finding
-                .paths
-                .iter()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .flat_map(|file| copies[file.as_str()][&finding.coordinate].iter().cloned())
-                .collect()
+            FindingCopies(
+                finding
+                    .paths
+                    .iter()
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .map(|file| Rc::clone(&copies[file.as_str()][&finding.coordinate]))
+                    .collect(),
+            )
         })
         .collect()
 }
@@ -135,35 +175,29 @@ fn collect<'a>(
     mut sources: BTreeMap<&'a str, Source<'a>>,
     remediation: Option<&'a Remediation>,
 ) -> Copies<'a> {
-    let trace = remediation.filter(|r| {
-        r.trace.status == "retained"
-            && r.limits.omitted_occurrences == 0
-            && r.limits.omitted_relations == 0
-    });
-    if let Some(report) = trace {
+    if sources.is_empty() {
+        return BTreeMap::new();
+    }
+    let omitted = remediation
+        .filter(|r| r.limits.omitted_occurrences != 0 || r.limits.omitted_relations != 0);
+    for source in sources.values_mut() {
+        source.trace_omissions = omitted.map(|r| r.limits.reasons.iter().cloned().collect());
+    }
+    if let Some(report) = remediation.filter(|r| r.trace.status == "retained") {
         index(&mut sources, &report.trace);
+        let packages: Rc<[_]> = report.trace.occurrences.iter().map(Package::from).collect();
         return sources
             .into_iter()
-            .map(|(file, source)| (file, source.copies(file, &report.trace)))
+            .map(|(file, source)| (file, source.copies(file, &report.trace, &packages)))
             .collect();
     }
     sources
         .into_iter()
-        .map(|(file, mut source)| {
-            if let Some(r) = remediation
-                && (r.limits.omitted_occurrences != 0 || r.limits.omitted_relations != 0)
-            {
-                source
-                    .service_reasons
-                    .extend(r.limits.reasons.iter().cloned());
-            }
+        .map(|(file, source)| {
+            let reasons = source.reasons();
             let copies = source.targets.into_keys().map(|coordinate| {
-                let copy = unavailable(
-                    Some(file),
-                    "trace_unavailable",
-                    source.service_reasons.clone(),
-                );
-                (coordinate, vec![copy])
+                let copy = unavailable(Some(file), "trace_unavailable", reasons.clone());
+                (coordinate, Rc::from([copy]))
             });
             (file, copies.collect())
         })
@@ -191,22 +225,31 @@ fn unavailable(
     }
 }
 
-#[derive(Default)]
-struct Source<'a> {
-    roots: Vec<usize>,
-    targets: BTreeMap<&'a Coordinate, Vec<usize>>,
-    forward: BTreeMap<usize, Vec<Edge<'a>>>,
-    incoming: BTreeMap<usize, Vec<Edge<'a>>>,
-    service_reasons: BTreeSet<String>,
-    incomplete: BTreeSet<usize>,
-    unattributed_gap: bool,
-    invalid_relation: Option<&'static str>,
+// Plain and context-qualified arrivals are distinct states. A shared package
+// occurrence cannot join edges belonging to different Python contexts.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct State<'a> {
+    node: usize,
+    context: Option<&'a str>,
 }
 
-#[derive(Clone, Copy)]
-struct Edge<'a> {
-    from: usize,
-    to: usize,
+#[derive(Default)]
+struct Source<'a> {
+    roots: BTreeSet<usize>,
+    targets: BTreeMap<&'a Coordinate, Vec<usize>>,
+    forward: BTreeMap<State<'a>, Vec<Step<'a>>>,
+    incoming: BTreeMap<usize, Vec<&'a Relation>>,
+    file_gap: Option<BTreeSet<String>>,
+    node_reasons: BTreeSet<String>,
+    incomplete: BTreeSet<usize>,
+    python: bool,
+    missing_context: bool,
+    invalid_relation: Option<&'static str>,
+    trace_omissions: Option<BTreeSet<String>>,
+}
+
+struct Step<'a> {
+    to: State<'a>,
     requests: &'a [Request],
 }
 
@@ -215,33 +258,7 @@ fn index<'a>(sources: &mut BTreeMap<&str, Source<'a>>, trace: &'a Trace) {
         let Some(source) = sources.get_mut(node.path.as_str()) else {
             continue;
         };
-        if node.project_root {
-            source.roots.push(i);
-        }
-        if let Some(copies) = node
-            .coordinate
-            .as_ref()
-            .and_then(|c| source.targets.get_mut(c))
-        {
-            copies.push(i);
-        }
-        if node
-            .dependency_coverage
-            .as_ref()
-            .is_none_or(|c| c.state != "complete")
-        {
-            source.incomplete.insert(i);
-        }
-    }
-    for source in sources.values_mut() {
-        let attributed: BTreeSet<_> = source
-            .incomplete
-            .iter()
-            .filter_map(|&i| trace.occurrences[i].dependency_coverage.as_ref())
-            .flat_map(|coverage| coverage.reasons.iter().cloned())
-            .collect();
-        source.unattributed_gap = !source.service_reasons.is_subset(&attributed);
-        source.service_reasons.extend(attributed);
+        source.index_node(i, node);
     }
     for relation in &trace.relations {
         index_relation(sources, trace, relation);
@@ -253,18 +270,18 @@ fn index_relation<'a>(
     trace: &Trace,
     relation: &'a Relation,
 ) {
-    if relation.disposition != "standard_dependency" {
+    if !matches!(
+        relation.disposition.as_str(),
+        "standard_dependency" | "unexported_endpoint"
+    ) {
         return;
     }
-    let (Some(from), Some(to)) = (relation.from_ref, relation.to_ref) else {
-        invalidate(sources, &relation.path, "relation_endpoint_unavailable");
-        return;
-    };
     if let Some(issue) = relation_issue(trace, relation) {
         for path in std::iter::once(relation.path.as_str()).chain(
-            [from, to]
-                .iter()
-                .filter_map(|i| trace.occurrences.get(*i))
+            [relation.from_ref, relation.to_ref]
+                .into_iter()
+                .flatten()
+                .filter_map(|i| trace.occurrences.get(i))
                 .map(|n| n.path.as_str()),
         ) {
             invalidate(sources, path, issue);
@@ -272,13 +289,7 @@ fn index_relation<'a>(
         return;
     }
     if let Some(source) = sources.get_mut(relation.path.as_str()) {
-        let edge = Edge {
-            from,
-            to,
-            requests: &relation.requests,
-        };
-        source.forward.entry(from).or_default().push(edge);
-        source.incoming.entry(to).or_default().push(edge);
+        source.index_relation(relation);
     }
 }
 
@@ -318,10 +329,9 @@ impl Kind {
     }
 }
 
-impl Edge<'_> {
+impl Step<'_> {
     fn root_kinds(&self) -> impl Iterator<Item = Kind> + '_ {
-        self.requests
-            .iter()
+        dependency_requests(self.requests)
             .filter(|r| r.owner_role == "project")
             .map(Kind::from_request)
     }
@@ -331,45 +341,133 @@ impl Edge<'_> {
     }
 }
 
-struct Visit {
-    previous: Option<usize>,
+fn dependency_requests(requests: &[Request]) -> impl Iterator<Item = &Request> {
+    requests.iter().filter(|r| !r.is_pip_constraint())
+}
+
+struct Visit<'a> {
+    previous: Option<State<'a>>,
     distance: usize,
 }
 
-type Walk = BTreeMap<usize, Visit>;
-
-#[derive(Default)]
-struct Ownership {
-    projects: Vec<Project>,
-    shortest: Option<Vec<Package>>,
-}
+type Walk<'a> = BTreeMap<State<'a>, Visit<'a>>;
+type Projects = BTreeMap<usize, Vec<Rc<Project>>>;
 
 struct PathScopes {
-    production: Walk,
-    development: Walk,
-    unclassified: Walk,
-    optional_production: Walk,
-    peer_production: Walk,
-    optional_development: Walk,
-    peer_development: Walk,
+    production: BTreeSet<usize>,
+    development: BTreeSet<usize>,
+    unclassified: BTreeSet<usize>,
+    optional_production: BTreeSet<usize>,
+    peer_production: BTreeSet<usize>,
+    optional_development: BTreeSet<usize>,
+    peer_development: BTreeSet<usize>,
     root_gap: bool,
     production_gap: bool,
 }
 
 impl<'a> Source<'a> {
-    fn outgoing(&self, from: usize) -> impl Iterator<Item = &Edge<'_>> {
+    fn index_node(&mut self, i: usize, node: &Occurrence) {
+        if node.project_root {
+            self.roots.insert(i);
+        }
+        self.python |= node
+            .coordinate
+            .as_ref()
+            .is_some_and(|c| c.registry == "pypi");
+        if let Some(copies) = node
+            .coordinate
+            .as_ref()
+            .and_then(|c| self.targets.get_mut(c))
+        {
+            copies.push(i);
+        }
+        if node
+            .dependency_coverage
+            .as_ref()
+            .is_none_or(|c| c.state != "complete")
+        {
+            self.incomplete.insert(i);
+        }
+        self.node_reasons.extend(
+            node.dependency_coverage
+                .iter()
+                .flat_map(|c| c.reasons.iter().cloned()),
+        );
+    }
+
+    fn index_relation(&mut self, relation: &'a Relation) {
+        if let Some(to) = relation.to_ref {
+            self.incoming.entry(to).or_default().push(relation);
+        }
+        let (Some(from), Some(to), "standard_dependency") = (
+            relation.from_ref,
+            relation.to_ref,
+            relation.disposition.as_str(),
+        ) else {
+            self.invalid_relation = Some("relation_endpoint_unavailable");
+            return;
+        };
+        // Older Scan archives discarded the relation context. A single observed
+        // root edge still proves a direct request, but cannot compose a Python path.
+        let legacy_python = self.python && relation.context.is_none();
+        self.missing_context |= legacy_python;
+        if legacy_python && !self.roots.contains(&from) {
+            return;
+        }
+        let contexts = relation
+            .context
+            .iter()
+            .flat_map(|c| c.python_contexts.iter())
+            .map(String::as_str);
+        for context in contexts.map(Some).chain(
+            relation
+                .context
+                .as_ref()
+                .is_none_or(|c| c.python_contexts.is_empty())
+                .then_some(None),
+        ) {
+            self.forward
+                .entry(State {
+                    node: from,
+                    context,
+                })
+                .or_default()
+                .push(Step {
+                    to: State { node: to, context },
+                    requests: &relation.requests,
+                });
+        }
+    }
+
+    fn outgoing(&self, from: State<'a>) -> impl Iterator<Item = &Step<'a>> {
         self.forward.get(&from).into_iter().flatten()
     }
 
-    fn parents(&self, to: usize) -> impl Iterator<Item = &Edge<'_>> {
-        self.incoming.get(&to).into_iter().flatten()
+    fn parents(&self, to: usize) -> impl Iterator<Item = &'a Relation> + '_ {
+        self.incoming.get(&to).into_iter().flatten().copied()
+    }
+
+    fn root_states(&self) -> impl Iterator<Item = State<'a>> + '_ {
+        self.forward
+            .keys()
+            .copied()
+            .filter(|s| self.roots.contains(&s.node))
+    }
+
+    fn reasons(&self) -> BTreeSet<String> {
+        self.file_gap
+            .iter()
+            .flatten()
+            .chain(&self.node_reasons)
+            .chain(self.trace_omissions.iter().flatten())
+            .cloned()
+            .collect()
     }
 
     fn scopes(&self) -> PathScopes {
         let entries: Vec<_> = self
-            .roots
-            .iter()
-            .flat_map(|&root| self.outgoing(root))
+            .root_states()
+            .flat_map(|root| self.outgoing(root))
             .collect();
         let production = walk_from(
             self,
@@ -392,46 +490,64 @@ impl<'a> Source<'a> {
                 .filter(|e| e.root_kind_unknown())
                 .map(|e| e.to),
         );
-        let root_gap = self.unattributed_gap
+        // Source-wide reasons do not identify their occurrence. Other nodes with
+        // the same reason cannot prove that the gap lies outside production.
+        let root_gap = self.file_gap.is_some()
+            || self.missing_context
             || self.invalid_relation.is_some()
-            || self.roots.iter().any(|root| self.incomplete.contains(root));
+            || self.trace_omissions.is_some()
+            || !self.roots.is_disjoint(&self.incomplete);
         let production_gap = root_gap
             || production
                 .keys()
                 .chain(unclassified.keys())
-                .any(|i| self.incomplete.contains(i));
-        let qualifiers = |walk: &Walk, production: bool, qualifies: fn(Kind) -> bool| {
-            let first = entries
-                .iter()
-                .filter(|e| production && e.root_kinds().any(qualifies))
-                .map(|e| e.to);
-            let nested = walk
-                .keys()
-                .flat_map(|&i| self.outgoing(i))
-                .filter(|e| e.requests.iter().map(Kind::from_request).any(qualifies))
-                .map(|e| e.to);
-            walk_from(self, first.chain(nested))
-        };
+                .any(|s| self.incomplete.contains(&s.node));
         let optional = |k| matches!(k, Kind::Optional | Kind::OptionalPeer);
         let peer = |k| matches!(k, Kind::Peer | Kind::OptionalPeer);
         PathScopes {
-            optional_production: qualifiers(&production, true, optional),
-            peer_production: qualifiers(&production, true, peer),
-            optional_development: qualifiers(&development, false, optional),
-            peer_development: qualifiers(&development, false, peer),
-            production,
-            development,
-            unclassified,
+            optional_production: self.qualified(&production, &entries, optional),
+            peer_production: self.qualified(&production, &entries, peer),
+            optional_development: self.qualified(&development, &[], optional),
+            peer_development: self.qualified(&development, &[], peer),
+            production: production.into_keys().map(|s| s.node).collect(),
+            development: development.into_keys().map(|s| s.node).collect(),
+            unclassified: unclassified.into_keys().map(|s| s.node).collect(),
             root_gap,
             production_gap,
         }
     }
 
-    fn project(&self, root: usize, trace: &Trace) -> Project {
+    fn qualified(
+        &self,
+        walk: &Walk<'a>,
+        entries: &[&Step<'a>],
+        qualifies: fn(Kind) -> bool,
+    ) -> BTreeSet<usize> {
+        let first = entries
+            .iter()
+            .filter(|e| e.root_kinds().any(qualifies))
+            .map(|e| e.to);
+        let nested = walk
+            .keys()
+            .flat_map(|&s| self.outgoing(s))
+            .filter(|e| {
+                dependency_requests(e.requests)
+                    .map(Kind::from_request)
+                    .any(qualifies)
+            })
+            .map(|e| e.to);
+        walk_from(self, first.chain(nested))
+            .into_keys()
+            .map(|s| s.node)
+            .collect()
+    }
+
+    fn project(&self, root: usize, trace: &Trace, states: &[State<'a>]) -> Project {
         let node = &trace.occurrences[root];
-        let files: BTreeSet<_> = self
-            .outgoing(root)
-            .flat_map(|e| e.requests)
+        let files: BTreeSet<_> = states
+            .iter()
+            .flat_map(|&s| self.outgoing(s))
+            .flat_map(|e| dependency_requests(e.requests))
             .filter(|r| {
                 r.owner_role == "project"
                     && r.basis == "manifest"
@@ -449,27 +565,41 @@ impl<'a> Source<'a> {
         }
     }
 
-    fn ownership(&self, trace: &Trace) -> BTreeMap<usize, Ownership> {
-        let mut by_copy: BTreeMap<_, _> = self
+    fn projects(&self, trace: &Trace) -> Projects {
+        let mut by_copy: Projects = self
             .targets
             .values()
             .flatten()
-            .map(|&i| (i, Ownership::default()))
+            .map(|&i| (i, Vec::new()))
             .collect();
-        for &root in &self.roots {
-            let walk = walk_from(self, [root]);
-            let project = self.project(root, trace);
-            record_ownership(trace, &walk, &project, &mut by_copy);
+        let mut roots = BTreeMap::<_, Vec<_>>::new();
+        for s in self.root_states() {
+            roots.entry(s.node).or_default().push(s);
+        }
+        for (root, states) in roots {
+            let project = Rc::new(self.project(root, trace, &states));
+            let reached = walk_from(self, states)
+                .into_iter()
+                .filter(|(_, visit)| visit.distance != 0)
+                .map(|(s, _)| s.node)
+                .collect::<BTreeSet<_>>();
+            record_project(&mut by_copy, reached, &project);
         }
         by_copy
     }
 
-    fn copies(&self, file: &str, trace: &Trace) -> BTreeMap<&'a Coordinate, Vec<Copy>> {
+    fn copies(
+        &self,
+        file: &str,
+        trace: &Trace,
+        packages: &Rc<[Package]>,
+    ) -> BTreeMap<&'a Coordinate, Rc<[Copy]>> {
         let scopes = self.scopes();
-        let mut ownership = self.ownership(trace);
+        let mut projects = self.projects(trace);
+        let paths = shortest_paths(walk_from(self, self.root_states()), packages);
         let mut result = BTreeMap::new();
         for (&coordinate, nodes) in &self.targets {
-            let copies = self.copy_rows(file, nodes, &mut ownership, trace, &scopes);
+            let copies = self.copy_rows(file, nodes, &mut projects, &paths, &scopes);
             result.insert(coordinate, copies);
         }
         result
@@ -479,23 +609,30 @@ impl<'a> Source<'a> {
         &self,
         file: &str,
         nodes: &[usize],
-        ownership: &mut BTreeMap<usize, Ownership>,
-        trace: &Trace,
+        projects: &mut Projects,
+        paths: &ShortestPaths,
         scopes: &PathScopes,
-    ) -> Vec<Copy> {
+    ) -> Rc<[Copy]> {
         if nodes.is_empty() {
-            return vec![unavailable(
+            return Rc::from([unavailable(
                 Some(file),
                 "occurrence_unavailable",
-                self.service_reasons.clone(),
-            )];
+                self.reasons(),
+            )]);
         }
         nodes
             .iter()
             .enumerate()
             .map(|(offset, &target)| {
-                let owner = ownership.remove(&target).unwrap_or_default();
-                self.copy(file, offset + 1, target, owner, trace, scopes)
+                let projects = projects.remove(&target).unwrap_or_default();
+                self.copy(
+                    file,
+                    offset + 1,
+                    target,
+                    projects,
+                    paths.path(target),
+                    scopes,
+                )
             })
             .collect()
     }
@@ -505,35 +642,16 @@ impl<'a> Source<'a> {
         file: &str,
         occurrence: usize,
         target: usize,
-        owner: Ownership,
-        trace: &Trace,
+        projects: Vec<Rc<Project>>,
+        shortest_path: Option<ShortestPath>,
         scopes: &PathScopes,
     ) -> Copy {
-        let mut limitations = Vec::new();
-        if let Some(issue) = self.invalid_relation {
-            limitations.push(limit(issue));
-        }
-        if owner.projects.is_empty() {
-            limitations.push(limit("project_path_unavailable"));
-        }
-        if scopes.unclassified.contains_key(&target) {
-            limitations.push(limit("root_request_kind_unavailable"));
-        }
-        if self.parents(target).any(|e| e.requests.is_empty()) {
-            limitations.push(limit("request_details_unavailable"));
-        }
-        if !self.incomplete.is_empty() || self.unattributed_gap {
-            limitations.push(Limitation {
-                reason: "dependency_coverage_incomplete",
-                service_reasons: self.service_reasons.clone(),
-            });
-        }
-        let relationship = if self
-            .parents(target)
-            .any(|e| trace.occurrences[e.from].project_root)
-        {
+        let relationship = if self.parents(target).any(|r| {
+            r.disposition == "standard_dependency"
+                && r.from_ref.is_some_and(|from| self.roots.contains(&from))
+        }) {
             Relationship::Direct
-        } else if !owner.projects.is_empty() && !scopes.root_gap {
+        } else if !projects.is_empty() && !scopes.root_gap {
             Relationship::Transitive
         } else {
             Relationship::Undetermined
@@ -542,68 +660,78 @@ impl<'a> Source<'a> {
         Copy {
             file: Some(file.to_owned()),
             occurrence: Some(occurrence),
-            projects: owner.projects,
+            limitations: self.limitations(target, &projects, scopes),
+            projects,
             relationship,
             scope,
             scope_qualifiers,
             requested_by: self
                 .parents(target)
-                .flat_map(|e| e.requests)
+                .flat_map(|r| dependency_requests(&r.requests))
                 .map(Requester::from)
                 .collect(),
-            shortest_path: owner.shortest,
-            limitations,
+            shortest_path,
         }
     }
-}
 
-fn walk_from(source: &Source<'_>, seeds: impl IntoIterator<Item = usize>) -> Walk {
-    let mut visited = Walk::new();
-    let mut queue = VecDeque::new();
-    for seed in seeds {
-        enqueue(&mut visited, &mut queue, seed, None, 0);
-    }
-    while let Some(from) = queue.pop_front() {
-        let distance = visited[&from].distance + 1;
-        for edge in source.outgoing(from) {
-            enqueue(&mut visited, &mut queue, edge.to, Some(from), distance);
+    fn limitations(
+        &self,
+        target: usize,
+        projects: &[Rc<Project>],
+        scopes: &PathScopes,
+    ) -> Vec<Limitation> {
+        let mut limitations = Vec::new();
+        if let Some(issue) = self.invalid_relation {
+            limitations.push(limit(issue));
         }
-    }
-    visited
-}
-
-fn record_ownership(
-    trace: &Trace,
-    walk: &Walk,
-    project: &Project,
-    by_copy: &mut BTreeMap<usize, Ownership>,
-) {
-    for (&target, visit) in walk.iter().filter(|(_, visit)| visit.distance != 0) {
-        let Some(info) = by_copy.get_mut(&target) else {
-            continue;
-        };
-        info.projects.push(project.clone());
-        if info
-            .shortest
-            .as_ref()
-            .is_none_or(|path| path.len() > visit.distance + 1)
+        if projects.is_empty() {
+            limitations.push(limit("project_path_unavailable"));
+        }
+        if self.missing_context {
+            limitations.push(limit("request_context_unavailable"));
+        }
+        if scopes.unclassified.contains(&target) {
+            limitations.push(limit("root_request_kind_unavailable"));
+        }
+        if self
+            .parents(target)
+            .any(|r| dependency_requests(&r.requests).next().is_none())
         {
-            info.shortest = Some(shortest_path(trace, walk, target));
+            limitations.push(limit("request_details_unavailable"));
         }
+        if let Some(reasons) = &self.trace_omissions {
+            limitations.push(Limitation {
+                reason: "trace_incomplete",
+                service_reasons: reasons.clone(),
+            });
+        }
+        if !self.incomplete.is_empty() || self.file_gap.is_some() {
+            limitations.push(Limitation {
+                reason: "dependency_coverage_incomplete",
+                service_reasons: self
+                    .file_gap
+                    .iter()
+                    .flatten()
+                    .chain(&self.node_reasons)
+                    .cloned()
+                    .collect(),
+            });
+        }
+        limitations
     }
 }
 
 impl PathScopes {
     fn for_copy(&self, target: usize) -> (Scope, Vec<&'static str>) {
-        let (scope, optional, peer) = if self.production.contains_key(&target) {
+        let (scope, optional, peer) = if self.production.contains(&target) {
             (
                 Scope::Production,
                 &self.optional_production,
                 &self.peer_production,
             )
-        } else if self.development.contains_key(&target)
+        } else if self.development.contains(&target)
             && !self.production_gap
-            && !self.unclassified.contains_key(&target)
+            && !self.unclassified.contains(&target)
         {
             (
                 Scope::Development,
@@ -614,8 +742,8 @@ impl PathScopes {
             return (Scope::Undetermined, Vec::new());
         };
         let qualifiers = [
-            ("optional", optional.contains_key(&target)),
-            ("peer", peer.contains_key(&target)),
+            ("optional", optional.contains(&target)),
+            ("peer", peer.contains(&target)),
         ];
         (
             scope,
@@ -627,25 +755,108 @@ impl PathScopes {
     }
 }
 
-fn enqueue(
-    visited: &mut Walk,
-    queue: &mut VecDeque<usize>,
-    node: usize,
-    previous: Option<usize>,
+fn walk_from<'a>(source: &Source<'a>, seeds: impl IntoIterator<Item = State<'a>>) -> Walk<'a> {
+    let mut visited = Walk::new();
+    let mut queue = VecDeque::new();
+    for seed in seeds {
+        enqueue(&mut visited, &mut queue, seed, None, 0);
+    }
+    while let Some(from) = queue.pop_front() {
+        let distance = visited[&from].distance + 1;
+        for step in source.outgoing(from) {
+            enqueue(&mut visited, &mut queue, step.to, Some(from), distance);
+        }
+    }
+    visited
+}
+
+fn enqueue<'a>(
+    visited: &mut Walk<'a>,
+    queue: &mut VecDeque<State<'a>>,
+    state: State<'a>,
+    previous: Option<State<'a>>,
     distance: usize,
 ) {
-    if let std::collections::btree_map::Entry::Vacant(slot) = visited.entry(node) {
+    if let std::collections::btree_map::Entry::Vacant(slot) = visited.entry(state) {
         slot.insert(Visit { previous, distance });
-        queue.push_back(node);
+        queue.push_back(state);
     }
 }
 
-fn shortest_path(trace: &Trace, walk: &Walk, target: usize) -> Vec<Package> {
-    let mut path: Vec<_> = std::iter::successors(Some(target), |i| walk[i].previous)
-        .map(|i| Package::from(&trace.occurrences[i]))
+fn record_project(by_copy: &mut Projects, reached: BTreeSet<usize>, project: &Rc<Project>) {
+    for target in reached {
+        if let Some(projects) = by_copy.get_mut(&target) {
+            projects.push(Rc::clone(project));
+        }
+    }
+}
+
+struct PathTree {
+    steps: Vec<(usize, Option<usize>)>,
+    packages: Rc<[Package]>,
+}
+
+struct ShortestPaths {
+    tree: Rc<PathTree>,
+    endpoints: BTreeMap<usize, (usize, usize)>,
+}
+
+struct ShortestPath {
+    tree: Rc<PathTree>,
+    end: usize,
+}
+
+fn shortest_paths(walk: Walk<'_>, packages: &Rc<[Package]>) -> ShortestPaths {
+    let indices: BTreeMap<_, _> = walk
+        .keys()
+        .enumerate()
+        .map(|(i, &state)| (state, i))
         .collect();
-    path.reverse();
-    path
+    let mut endpoints = BTreeMap::<_, (usize, usize)>::new();
+    let mut steps = Vec::with_capacity(walk.len());
+    for (state, visit) in walk {
+        let step = steps.len();
+        steps.push((
+            state.node,
+            visit.previous.map(|previous| indices[&previous]),
+        ));
+        if visit.distance != 0
+            && endpoints
+                .get(&state.node)
+                .is_none_or(|(_, distance)| *distance > visit.distance)
+        {
+            endpoints.insert(state.node, (step, visit.distance));
+        }
+    }
+    ShortestPaths {
+        tree: Rc::new(PathTree {
+            steps,
+            packages: Rc::clone(packages),
+        }),
+        endpoints,
+    }
+}
+
+impl ShortestPaths {
+    fn path(&self, target: usize) -> Option<ShortestPath> {
+        let &(end, _) = self.endpoints.get(&target)?;
+        Some(ShortestPath {
+            tree: Rc::clone(&self.tree),
+            end,
+        })
+    }
+}
+
+impl Serialize for ShortestPath {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // Keep shared route prefixes in one tree. Expand only the path currently
+        // being serialized, even when many advisories cover the same long route.
+        let mut path: Vec<_> = std::iter::successors(Some(self.end), |&i| self.tree.steps[i].1)
+            .map(|i| &self.tree.packages[self.tree.steps[i].0])
+            .collect();
+        path.reverse();
+        serializer.collect_seq(path)
+    }
 }
 
 const fn limit(reason: &'static str) -> Limitation {

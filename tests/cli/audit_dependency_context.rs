@@ -302,3 +302,183 @@ fn audit_dependency_context_reports_when_trace_is_not_available() {
         );
     }
 }
+
+#[test]
+fn audit_dependency_context_retains_partial_occurrences_and_all_observed_requests() {
+    let root = repo();
+    let mut data = report();
+    data["remediation"]["limits"]["omitted_relations"] = json!(1);
+    data["remediation"]["limits"]["reasons"] = json!(["report_size_limit"]);
+    let trace = &mut data["remediation"]["trace"];
+    let mut unexported = trace["relations"][2].clone();
+    unexported["from_ref"] = Value::Null;
+    unexported["disposition"] = json!("unexported_endpoint");
+    unexported["requests"][0]["owner"]["name"] = json!("another-parent");
+    trace["relations"]
+        .as_array_mut()
+        .expect("relations")
+        .push(unexported);
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let [bun, npm] =
+        <&[Value; 2]>::try_from(copies(&view, "npm:flatted@3.3.1")).expect("both copies");
+    for (copy, file) in [(bun, BUN), (npm, NPM)] {
+        assert_eq!(copy["file"], file);
+        assert_eq!(copy["occurrence"], 1);
+        assert_eq!(copy["scope"], "undetermined");
+        assert_eq!(copy["relationship"], "undetermined");
+        assert_eq!(copy["requested_by"][0]["name"], "flat-cache");
+        assert!(
+            copy["limitations"]
+                .as_array()
+                .expect("limits")
+                .contains(&json!({
+                    "reason":"trace_incomplete","service_reasons":["report_size_limit"]
+                }))
+        );
+    }
+    assert_eq!(bun["requested_by"][1]["name"], "another-parent");
+    assert!(
+        bun["limitations"]
+            .as_array()
+            .expect("limits")
+            .contains(&json!({
+                "reason":"relation_endpoint_unavailable","service_reasons":[]
+            }))
+    );
+}
+
+#[test]
+fn audit_dependency_context_qualifies_an_attribution_gap_shared_by_a_dev_node() {
+    let root = repo();
+    let mut data = report();
+    data["unknowns"]["sources"] = json!([{"path":BUN,"reasons":["untargeted_requirement"]}]);
+    data["remediation"]["trace"]["occurrences"][2]["dependency_coverage"] =
+        json!({"state":"incomplete","reasons":["untargeted_requirement"]});
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let [bun, npm] =
+        <&[Value; 2]>::try_from(copies(&view, "npm:flatted@3.3.1")).expect("both copies");
+    assert_eq!(bun["scope"], "undetermined");
+    assert_eq!(bun["requested_by"][0]["name"], "flat-cache");
+    assert_eq!(
+        bun["limitations"],
+        json!([{
+            "reason":"dependency_coverage_incomplete","service_reasons":["untargeted_requirement"]
+        }])
+    );
+    assert_eq!(npm["scope"], "development");
+}
+
+#[test]
+fn audit_dependency_context_qualifies_coverage_without_a_service_reason() {
+    let root = repo();
+    let mut data = report();
+    data["unknowns"]["sources"] = json!([{"path":BUN,"reasons":[]}]);
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let bun = &copies(&view, "npm:flatted@3.3.1")[0];
+    assert_eq!(bun["scope"], "undetermined");
+    assert_eq!(
+        bun["limitations"],
+        json!([{
+            "reason":"dependency_coverage_incomplete","service_reasons":[]
+        }])
+    );
+}
+
+fn python_report() -> Value {
+    let python = "uv.lock";
+    let mut data = report();
+    let mut finding = data["findings"]["vulnerabilities"][1].clone();
+    finding["coordinate"]["registry"] = json!("pypi");
+    finding["paths"] = json!([python]);
+    let mut parent = finding.clone();
+    parent["coordinate"]["name"] = json!("flat-cache");
+    parent["coordinate"]["version"] = json!("4.0.1");
+    data["findings"]["vulnerabilities"] = json!([finding, parent]);
+    data["summary"]["vulnerabilities"] = json!(2);
+    data["summary"]["incomplete_sources"] = json!(0);
+    data["unknowns"]["sources"] = json!([]);
+    let mut nodes = [
+        node(python, "web", "1.0.0", true),
+        node(python, "flat-cache", "4.0.1", false),
+        node(python, "flatted", "3.3.1", false),
+        node(python, "worker", "2.0.0", true),
+    ];
+    for i in [1, 2] {
+        nodes[i]["coordinate"]["registry"] = json!("pypi");
+    }
+    let mut runtime = relation(&nodes, 0, 1, "RUNTIME");
+    runtime["context"] = json!({"python_contexts":["first-context"]});
+    runtime["requests"][0]["path"] = json!("pyproject.toml");
+    let mut dev = relation(&nodes, 3, 1, "DEVELOPMENT");
+    dev["context"] = json!({"python_contexts":["second-context"]});
+    dev["requests"][0]["path"] = json!("worker/pyproject.toml");
+    dev["requests"].as_array_mut().expect("requests").push(json!({
+        "owner":{"name":"worker","version":"2.0.0"},"owner_role":"project","path":"constraints.txt",
+        "kind":"DEVELOPMENT","requested_requirement":"==4.0.1","requirement_status":"recorded",
+        "basis":"manifest","context":{"request":{"section":"pip.constraints"}}
+    }));
+    let mut nested = relation(&nodes, 1, 2, "RUNTIME");
+    nested["context"] = json!({"python_contexts":["second-context"]});
+    data["remediation"]["trace"] =
+        json!({"status":"retained","occurrences":nodes,"relations":[runtime,dev,nested]});
+    data
+}
+
+#[test]
+fn audit_dependency_context_replays_python_paths_without_joining_incompatible_contexts() {
+    let root = repository(&[
+        ("uv.lock", "version = 1"),
+        ("pyproject.toml", "[project]\nname='web'"),
+    ]);
+    let archive = root.path().join("archive.json");
+    let s = server(&serde_json::to_vec(&python_report()).expect("fixture"));
+    let view = json_view(&run(
+        root.path(),
+        Some(&s.origin()),
+        &["--json", "--save-analysis", archive.to_str().expect("path")],
+    ));
+    let copy = &copies(&view, "pypi:flatted@3.3.1")[0];
+    assert_eq!(copy["scope"], "development");
+    assert_eq!(copy["relationship"], "transitive");
+    assert_eq!(
+        copy["projects"],
+        json!([{"name":"worker","version":"2.0.0","file":"worker/pyproject.toml"}])
+    );
+    assert_eq!(copy["shortest_path"][0]["name"], "worker");
+    let parent = &copies(&view, "pypi:flat-cache@4.0.1")[0];
+    assert_eq!(parent["scope"], "production");
+    let requests = parent["requested_by"]
+        .as_array()
+        .expect("direct requesters");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1]["file"], "worker/pyproject.toml");
+    let replayed = json_view(&offline(&archive, &["--json"]));
+    assert_eq!(copies(&replayed, "pypi:flatted@3.3.1")[0], *copy);
+
+    let mut legacy: Value =
+        serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+    let edges = legacy["producer_report"]["remediation"]["trace"]["relations"]
+        .as_array_mut()
+        .expect("relations");
+    for edge in edges {
+        edge.as_object_mut().expect("relation").remove("context");
+    }
+    fs::write(&archive, serde_json::to_vec(&legacy).expect("legacy JSON")).expect("legacy archive");
+    let replayed = json_view(&offline(&archive, &["--json"]));
+    let copy = &copies(&replayed, "pypi:flatted@3.3.1")[0];
+    assert_eq!(copy["scope"], "undetermined");
+    assert_eq!(copy["relationship"], "undetermined");
+    assert_eq!(copy["shortest_path"], Value::Null);
+    assert_eq!(copy["requested_by"][0]["name"], "flat-cache");
+    assert!(
+        copy["limitations"]
+            .as_array()
+            .expect("limits")
+            .contains(&json!({
+                "reason":"request_context_unavailable","service_reasons":[]
+            }))
+    );
+}

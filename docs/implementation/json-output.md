@@ -214,13 +214,17 @@ supplies no paths.
   does not establish that all paths have that qualifier.
 - `requested_by` lists retained immediate request owners. It preserves
   recorded request kinds and roles, nullable requirements and versions, and
-  each request's file. `shortest_path` is one shortest retained path from
-  project to copy, including both endpoints. It is null when no path was
-  established.
+  each request's file. It can include a recorded requester whose graph
+  endpoint was not exported. A pip pin that limits an existing dependency
+  request does not create another requester. `shortest_path` is one shortest
+  retained path from project to copy, including both endpoints. The path can
+  start with a development request even when a longer path establishes
+  production scope. It is null when no path was established.
 - `limitations` provides a Scan `reason` and any stated `service_reasons`.
   An empty `service_reasons` array means no applicable service reason was
-  supplied. Known routes and requesters can remain visible alongside limits
-  on completeness.
+  supplied. Known routes and requesters remain visible alongside trace or
+  source omissions. A source-wide gap does not identify which dependency's
+  relationships are missing.
 
 Consumers that only use existing fields can accept schema 3 alongside schema
 2. Consumers that require per-copy context should require schema 3 and handle
