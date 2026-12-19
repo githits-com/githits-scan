@@ -223,8 +223,9 @@ coverage facets, unknown outcomes and content-safety disclosure. It has no coars
 remains the canonical manifest-name source. Paths locate selected evidence and
 never establish package reachability.
 
-Audit and saved-explanation JSON use Scan schema 2. Empty optional common groups
-are omitted. `summary` is required. Native lifecycle evidence is present for
+Compact `audit --json` and the facts embedded in presentation JSON use Scan
+schema 3. Saved-explanation JSON uses schema 2. Empty optional common groups are
+omitted. `summary` is required. Native lifecycle evidence is present for
 versions 3, 5 and 6. Version 4 carries legacy deprecation findings and coverage.
 Versions 4 through 6 require compact remediation, including a disposition when no
 guidance is needed. The API decoder validates the lifecycle and remediation
@@ -241,6 +242,23 @@ numeric `severity_score` and source `severity_type`. Missing values are omitted
 rather than inferred. Advisory/remediation identities and exact-ID ignores keep
 their meaning; lifecycle events never become vulnerability counts or verified
 upgrade advice.
+
+For compact JSON, the pure `audit::dependency_context` module reads the retained
+audit trace and selects occurrences by exact coordinate and input path. It
+shares relation endpoint validation with offline explanation. The JSON
+renderer attaches the same projection for live and replayed reports. The
+projection does not open lockfiles or make API calls. See the [per-copy JSON
+contract](json-output.md#dependency-copies).
+
+The service owns root attribution, request kinds, outgoing coverage and trace
+retention. The trace can cover copies even when remediation search has stopped
+or has no recommendation for them. Remediation path explanations report
+specific candidate checks and do not enumerate dependency copies or paths.
+No ecosystem is treated as having complete root or dependency evidence solely
+because the service recognizes its files. The trace does not guarantee
+enumeration for every finding and has no documented native installation key.
+When the required evidence is absent, the projection retains the source path
+and any applicable service reasons.
 
 ### Bundled advisory evidence
 
@@ -924,7 +942,7 @@ recommendation or a new exit condition.
 withdrawal. The service excludes withdrawn advisories and known withdrawn release
 targets before mitigation planning; Scan does not reclassify advisory eligibility.
 
-Scan JSON schema 2 includes optional `remediation`: status, recommendations,
+Audit JSON includes optional `remediation`: status, recommendations,
 trace_status and the useful omission limits/reasons. Records retain subject,
 outcome, changes, blockers, every independent check, resolved findings,
 addressed_findings, remaining_findings, limitations, detail_status and an optional
@@ -958,9 +976,9 @@ unfamiliar scope values produce no negative human conclusion. Missing/omitted
 recommendations are never evidence that no mitigation exists. Native resolution,
 build success, API compatibility and runtime applicability remain unproved.
 
-Ordinary compact presentation uses trace status and omission facts without a graph
-dump. Saved analysis retains the consumed graph for the separate offline
-inspection described above; replay and inspection make no API call.
+Human compact presentation uses trace status and omission facts without graph
+details. Saved analysis retains the consumed graph for offline inspection and
+the compact JSON projection. Replay and inspection make no API call.
 
 ## Wire and interpretation boundaries
 
@@ -1173,7 +1191,7 @@ Known values are `lockfile_recorded` (native target), `manifest_lock_agreement`
 (a static published-version possibility). These values may appear on observed as
 well as possible origins; they do not promise historical solver choices. Missing
 or null basis is omitted, and unfamiliar basis text is retained. This useful field
-is included in Scan schema 2; declaration-context inventories remain excluded.
+is included in compact audit JSON. Declaration-context inventories stay in the producer's report.
 
 A file shared by every version, origin and unattributed requirement is named once
 on the group; mixed and inconsistent paths retain precise per-version/request
@@ -1321,7 +1339,7 @@ The optional `summary.manifest_lock_mismatches` count is checked against the lis
 a disagreement marks the report unverified/incomplete, not a decoding failure.
 Empty attribution paths or a recorded null/empty requirement also mark consumed
 new rows unverified. These optional evidence fields may be absent in native v3 reports.
-Audit and explanation JSON use schema 2. Saved analyses use format 2 or 3 with
+Compact audit JSON uses schema 3 and explanation JSON uses schema 2. Saved analyses use format 2 or 3 with
 producer report 3 through 6. Replay retains the findings, and vulnerability explanation still selects a component from the full
 analysis without hiding its overall outcome.
 

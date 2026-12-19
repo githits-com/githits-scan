@@ -77,7 +77,7 @@ fn audit_joint_request_check_preserves_facts_and_replays_the_checked_range() {
             .contains(proof)
     );
     let pointer = "/remediation/recommendations/0/request_checks";
-    assert_eq!(document["audit"]["schema_version"], 2);
+    assert_eq!(document["audit"]["schema_version"], 3);
     assert_eq!(document["audit"].pointer(pointer), Some(&checks));
     assert_eq!(mock.requests().len(), 3);
 
@@ -103,11 +103,14 @@ fn audit_joint_request_check_preserves_facts_and_replays_the_checked_range() {
             "{text}"
         );
     }
-    for flags in [&["--json"][..], &["--explain", "npm:demo@1.0.0", "--json"]] {
+    for (flags, schema) in [
+        (&["--json"][..], 3),
+        (&["--explain", "npm:demo@1.0.0", "--json"][..], 2),
+    ] {
         let output = offline(&archive, flags);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let document: Value = serde_json::from_slice(&output.stdout).expect("facts");
-        assert_eq!(document["schema_version"], 2);
+        assert_eq!(document["schema_version"], schema);
         assert_eq!(document.pointer(pointer), Some(&checks));
     }
 }

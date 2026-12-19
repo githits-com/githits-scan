@@ -749,7 +749,7 @@ fn property<'a>(component: &'a serde_json::Value, name: &str) -> Option<&'a str>
 
 #[cfg(test)]
 fn assert_compact_audit_report(report: &serde_json::Value) {
-    assert_eq!(report["schema_version"], 2);
+    assert_eq!(report["schema_version"], 3);
     assert!(
         report["summary"]["dependencies"]
             .as_u64()

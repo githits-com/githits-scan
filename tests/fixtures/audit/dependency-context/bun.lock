@@ -1,0 +1,20 @@
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "web",
+      "dependencies": {"runtime-b": "^3.0.0"},
+      "devDependencies": {"flat-cache": "^4.0.1", "vite": "^5.4.0"},
+      "peerDependencies": {"runtime-a": "^2.0.0"},
+      "peerDependenciesMeta": {"runtime-a": {"optional": true}}
+    }
+  },
+  "packages": {
+    "flat-cache": ["flat-cache@4.0.1", "", {"dependencies":{"flatted":"^3.3.1"}}],
+    "flatted": ["flatted@3.3.1", "", {}],
+    "runtime-a": ["runtime-a@2.0.0", "", {"dependencies":{"runtime-leaf":"^1.0.0"}}],
+    "runtime-b": ["runtime-b@3.0.0", "", {"dependencies":{"runtime-leaf":"^1.0.0"}}],
+    "runtime-leaf": ["runtime-leaf@1.0.0", "", {}],
+    "vite": ["vite@5.4.0", "", {}]
+  }
+}

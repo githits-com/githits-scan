@@ -198,6 +198,7 @@ pub fn run(
     view.locations = locations;
     write_result(
         view,
+        &report,
         request.format,
         request.details,
         &request.output,
@@ -324,12 +325,16 @@ fn project(
 
 fn write_result(
     mut result: view::View,
+    report: &crate::api::audit::Report,
     format: Format,
     details: bool,
     output: &sbom::Output,
     stdout: &mut dyn Write,
     palette: Palette,
 ) -> Result<(), Error> {
+    if matches!(format, Format::Json | Format::PresentationJson) {
+        result.attach_dependency_context(&report.data);
+    }
     if format == Format::Sarif || (format == Format::Text && !details) {
         presentation::remediation::group_actions(&mut result.remediation);
     }

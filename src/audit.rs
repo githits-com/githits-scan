@@ -5,6 +5,7 @@ use crate::coverage::Attention;
 use std::collections::BTreeSet;
 
 mod assessment;
+pub(crate) mod dependency_context;
 pub(crate) mod explain;
 pub(crate) mod inventory;
 mod lifecycle;

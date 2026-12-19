@@ -31,7 +31,7 @@ fn audit_report_binary_names_selected_manifests_and_useful_origins_without_a_dum
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);
     let result: Value = serde_json::from_slice(&output.stdout).expect("compact report");
-    assert_eq!(result["schema_version"], 2);
+    assert_eq!(result["schema_version"], 3);
     assert_eq!(
         result["manifests"],
         json!(["package.json", "web/package.json"])
@@ -326,7 +326,7 @@ fn audit_report_possible_requesters_preserve_basis_absence_and_gaps() {
     assert!(output.stderr.is_empty(), "{:?}", output.stderr);
     assert_eq!(requests.len(), 3);
     let result: Value = serde_json::from_slice(&output.stdout).expect("json");
-    assert_eq!(result["schema_version"], 2);
+    assert_eq!(result["schema_version"], 3);
     assert_eq!(result["incomplete"], true);
     assert!(!stdout(&output).contains("unverified"));
     for version in result["duplicates"][0]["versions"]

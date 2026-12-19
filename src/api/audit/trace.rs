@@ -1,7 +1,7 @@
 //! Source-local recorded dependency evidence; opaque contexts are deliberately ignored.
 use serde::{Deserialize, Serialize};
 
-use super::remediation::Owner;
+use super::remediation::{Owner, Trace};
 use super::wire::{Additional, Coordinate, nullable};
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -55,4 +55,17 @@ pub(crate) struct Request {
     pub requested_requirement: Option<String>,
     pub requirement_status: String,
     pub basis: String,
+}
+
+/// Check that supplied endpoints address occurrences in the relation's own source.
+pub(crate) fn relation_issue(trace: &Trace, relation: &Relation) -> Option<&'static str> {
+    for index in [relation.from_ref, relation.to_ref].into_iter().flatten() {
+        let Some(node) = trace.occurrences.get(index) else {
+            return Some("relation_refs_unverified");
+        };
+        if node.path != relation.path {
+            return Some("relation_source_unverified");
+        }
+    }
+    None
 }

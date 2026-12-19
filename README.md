@@ -324,7 +324,9 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 `incomplete` separately from `actionable_incomplete`; each issue has an explicit
 `actionable` boolean. Scan proposes
 changes when the service supplies them; it does not edit dependencies.
-Audit and explanation JSON use Scan schema 2. `--from-analysis` accepts Scan
+Compact `audit --json` uses Scan schema 3 and reports each retained vulnerable
+copy's file, projects, scope and immediate requesters. Missing evidence is
+explicit. Focused explanation JSON uses schema 2. `--from-analysis` accepts Scan
 format-2 and format-3 archives with producer report 3 through 6 and raw version
 4 through 6 job results. Scan uses archive format 3 for observed component evidence.
 Use the recorded Scan writer for older archive formats. Unsupported service

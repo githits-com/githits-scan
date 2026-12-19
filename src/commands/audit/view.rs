@@ -143,6 +143,8 @@ pub(super) struct Finding {
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) copies: Option<Vec<crate::audit::dependency_context::Copy>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ignored: bool,
@@ -337,6 +339,17 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     group.missing_requests.append(&mut issue.missing_requests);
 }
 impl View {
+    pub(super) fn attach_dependency_context(&mut self, data: &crate::api::audit::report::Data) {
+        self.schema_version = 3;
+        for (finding, copies) in self
+            .vulnerabilities
+            .iter_mut()
+            .zip(crate::audit::dependency_context::for_findings(data))
+        {
+            finding.copies = Some(copies);
+        }
+    }
+
     pub(super) fn new(
         report: &Report,
         a: &Assessment,

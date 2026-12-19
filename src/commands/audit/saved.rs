@@ -107,6 +107,7 @@ pub(super) fn replay(
             result.analysis = Some(analysis.provenance);
             super::write_result(
                 result,
+                &analysis.report,
                 format,
                 request.details,
                 &request.output,
