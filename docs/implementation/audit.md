@@ -254,8 +254,9 @@ The audit decoder retains Python relation context membership and the request
 section that identifies pip constraints. Archive replay uses those same facts.
 Python paths join only within one retained context. Older Scan archives can
 lack that evidence and leave ancestry undetermined while preserving immediate
-requests. Path prefixes and source-local copies are shared during JSON
-serialization, so repeated advisory rows do not allocate another set of paths.
+requests. The JSON renderer writes copy rows once per vulnerable coordinate
+under `dependency_copies`. A shared path tree expands one path at a time
+during serialization.
 
 The service owns root attribution, request kinds, outgoing coverage and trace
 retention. The trace can cover copies even when remediation search has stopped

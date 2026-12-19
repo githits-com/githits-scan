@@ -133,7 +133,7 @@ service gaps in `audit_component_gaps`, and the same local `skipped_components`.
 
 Native `audit --json` has `schema_version: 3`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
 provenance, required `summary`, and useful common groups:
-`vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
+`vulnerabilities`, `dependency_copies`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
 omitted. Version 3, 5 and 6 producer reports include `lifecycle`. Version 4 reports
 carry their original `deprecated` findings and `deprecation_coverage` in place
@@ -171,32 +171,41 @@ reading repository configuration.
 
 ### Dependency copies
 
-Schema 3 keeps `vulnerabilities[].files` and adds `vulnerabilities[].copies` to
-each dependency advisory. An advisory may cover several copies. Several
-advisories may reference the same copy. Within a report, use the finding's
-`package` with the copy's `file` and `occurrence` to identify a retained copy.
+Schema 3 keeps `vulnerabilities[].files` and adds the top-level
+`dependency_copies` map when there are dependency findings. Use the finding's
+`package` as the map key and its `files` to select the relevant rows. The map
+lists the union of copies across advisories for that coordinate. Within a
+report, the package, `file` and `occurrence` identify a retained copy.
 `occurrence` is the one-based order of matching occurrences within a source.
 It is local to the report. An entry with `occurrence: null` records a source
-whose copy count could not be established. `file` is null only when the finding
-supplies no paths.
+whose copy count could not be established. One row with `file: null` records
+that at least one finding for the coordinate supplied no paths.
+
+An absent `scope_qualifiers`, `limitations` or `service_reasons` key means an
+empty list. An absent `requested_by[].file` means the request was recorded in
+the copy's `file`.
 
 ```json
 {
-  "file": "bun.lock",
-  "occurrence": 1,
-  "projects": [{"name": "web", "version": "1.0.0", "file": "package.json"}],
-  "relationship": "transitive",
-  "scope": "development",
-  "scope_qualifiers": [],
-  "requested_by": [
-    {"name": "flat-cache", "version": "4.0.1", "requirement": "^3.3.1", "kind": "RUNTIME", "file": "bun.lock", "role": "third_party"}
-  ],
-  "shortest_path": [
-    {"name": "web", "version": "1.0.0"},
-    {"name": "flat-cache", "version": "4.0.1"},
-    {"name": "flatted", "version": "3.3.1"}
-  ],
-  "limitations": []
+  "dependency_copies": {
+    "npm:flatted@3.3.1": [
+      {
+        "file": "bun.lock",
+        "occurrence": 1,
+        "projects": [{"name": "web", "version": "1.0.0", "file": "package.json"}],
+        "relationship": "transitive",
+        "scope": "development",
+        "requested_by": [
+          {"name": "flat-cache", "version": "4.0.1", "requirement": "^3.3.1", "kind": "runtime", "role": "third_party"}
+        ],
+        "shortest_path": [
+          {"name": "web", "version": "1.0.0"},
+          {"name": "flat-cache", "version": "4.0.1"},
+          {"name": "flatted", "version": "3.3.1"}
+        ]
+      }
+    ]
+  }
 }
 ```
 
@@ -216,7 +225,8 @@ supplies no paths.
   does not establish that all paths have that qualifier.
 - `requested_by` lists retained immediate request owners. It preserves
   recorded request kinds and roles, nullable requirements and versions, and
-  each request's file. It can include a recorded requester whose graph
+  each request's file. The request `kind` uses lowercase producer spelling,
+  such as `runtime` or `optional_peer`. It can include a requester whose graph
   endpoint was not exported. Go `// indirect` requirements are included as
   project-authored version selectors and do not establish directness. A pip pin
   that limits an existing dependency request does not create another requester.
@@ -225,8 +235,7 @@ supplies no paths.
   start with a development request even when a longer path establishes
   production scope. It is null when no path was established.
 - `limitations` provides a Scan `reason` and any stated `service_reasons`.
-  An empty `service_reasons` array means no applicable service reason was
-  supplied. Known routes and requesters remain visible alongside trace or
+  Known routes and requesters remain visible alongside trace or
   source omissions. A source-wide gap does not identify which dependency's
   relationships are missing. Trace limitations include the remediation's
   report-level reasons. The service does not attribute those reasons to copies.

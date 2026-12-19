@@ -44,6 +44,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundled: Option<Bundled>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,8 +144,6 @@ pub(super) struct Finding {
     pub update_warnings: Vec<String>,
     pub package: String,
     pub files: BTreeSet<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) copies: Option<crate::audit::dependency_context::FindingCopies>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -341,13 +341,7 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
 impl View {
     pub(super) fn attach_dependency_context(&mut self, data: &crate::api::audit::report::Data) {
         self.schema_version = 3;
-        for (finding, copies) in self
-            .vulnerabilities
-            .iter_mut()
-            .zip(crate::audit::dependency_context::for_findings(data))
-        {
-            finding.copies = Some(copies);
-        }
+        self.dependency_copies = crate::audit::dependency_context::for_findings(data);
     }
 
     pub(super) fn new(
@@ -384,6 +378,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report
                 .data

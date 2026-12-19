@@ -11,26 +11,20 @@ use crate::api::audit::{
     wire::Coordinate,
 };
 
-/// Copy rows shared between advisories covering the same package and file.
-pub(crate) struct FindingCopies(Vec<Rc<[Copy]>>);
-
-impl Serialize for FindingCopies {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.iter().flat_map(|copies| copies.iter()))
-    }
-}
-
+/// A vulnerable dependency occurrence with its recorded project and requester evidence.
 #[derive(Serialize)]
-struct Copy {
+pub(crate) struct Copy {
     file: Option<String>,
     occurrence: Option<usize>,
     #[serde(serialize_with = "serialize_projects")]
     projects: Vec<Rc<Project>>,
     relationship: Relationship,
     scope: Scope,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     scope_qualifiers: Vec<&'static str>,
     requested_by: Vec<Requester>,
     shortest_path: Option<ShortestPath>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     limitations: Vec<Limitation>,
 }
 
@@ -78,20 +72,21 @@ struct Requester {
     package: Package,
     requirement: Option<String>,
     kind: String,
-    file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
     role: String,
 }
 
-impl From<&Request> for Requester {
-    fn from(request: &Request) -> Self {
+impl Requester {
+    fn new(request: &Request, copy_file: &str) -> Self {
         Self {
             package: Package {
                 name: request.owner.name.clone(),
                 version: request.owner.version.clone(),
             },
             requirement: request.requested_requirement.clone(),
-            kind: request.kind.clone(),
-            file: request.path.clone(),
+            kind: request.kind.to_ascii_lowercase(),
+            file: (request.path != copy_file).then(|| request.path.clone()),
             role: request.owner_role.clone(),
         }
     }
@@ -100,6 +95,7 @@ impl From<&Request> for Requester {
 #[derive(Serialize)]
 struct Limitation {
     reason: &'static str,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     service_reasons: BTreeSet<String>,
 }
 
@@ -107,10 +103,10 @@ fn serialize_projects<S: Serializer>(projects: &[Rc<Project>], s: S) -> Result<S
     s.collect_seq(projects.iter().map(Rc::as_ref))
 }
 
-type Copies<'a> = BTreeMap<&'a str, BTreeMap<&'a Coordinate, Rc<[Copy]>>>;
+type SourceCopies<'a> = BTreeMap<&'a str, BTreeMap<&'a Coordinate, Vec<Copy>>>;
 
-/// Project context in the producer's vulnerability finding order.
-pub(crate) fn for_findings(data: &Data) -> Vec<FindingCopies> {
+/// Project context grouped by the package coordinates used in vulnerability findings.
+pub(crate) fn for_findings(data: &Data) -> BTreeMap<String, Vec<Copy>> {
     let mut sources = BTreeMap::<&str, Source<'_>>::new();
     for (coordinate, file) in data.findings.vulnerabilities.iter().flat_map(|finding| {
         finding
@@ -146,36 +142,37 @@ pub(crate) fn for_findings(data: &Data) -> Vec<FindingCopies> {
                 .insert(gap.reason.clone());
         }
     }
-    let copies = collect(sources, data.remediation.as_ref());
-    data.findings
+    let mut copies = BTreeMap::<&Coordinate, Vec<Copy>>::new();
+    for (coordinate, rows) in collect(sources, data.remediation.as_ref())
+        .into_values()
+        .flatten()
+    {
+        copies.entry(coordinate).or_default().extend(rows);
+    }
+    let unlocated: BTreeSet<_> = data
+        .findings
         .vulnerabilities
         .iter()
-        .map(|finding| {
-            if finding.paths.is_empty() {
-                return FindingCopies(vec![Rc::from([unavailable(
-                    None,
-                    "source_unavailable",
-                    BTreeSet::new(),
-                )])]);
-            }
-            FindingCopies(
-                finding
-                    .paths
-                    .iter()
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    // The same findings seed every file and coordinate in collect.
-                    .map(|file| Rc::clone(&copies[file.as_str()][&finding.coordinate]))
-                    .collect(),
-            )
-        })
+        .filter(|finding| finding.paths.is_empty())
+        .map(|finding| &finding.coordinate)
+        .collect();
+    for coordinate in unlocated {
+        copies.entry(coordinate).or_default().push(unavailable(
+            None,
+            "source_unavailable",
+            BTreeSet::new(),
+        ));
+    }
+    copies
+        .into_iter()
+        .map(|(coordinate, rows)| (coordinate.to_string(), rows))
         .collect()
 }
 
 fn collect<'a>(
     mut sources: BTreeMap<&'a str, Source<'a>>,
     remediation: Option<&'a Remediation>,
-) -> Copies<'a> {
+) -> SourceCopies<'a> {
     if sources.is_empty() {
         return BTreeMap::new();
     }
@@ -201,7 +198,7 @@ fn collect<'a>(
             let reasons = source.reasons();
             let copies = source.targets.into_keys().map(|coordinate| {
                 let copy = unavailable(Some(file), "trace_unavailable", reasons.clone());
-                (coordinate, Rc::from([copy]))
+                (coordinate, vec![copy])
             });
             (file, copies.collect())
         })
@@ -602,7 +599,7 @@ impl<'a> Source<'a> {
         file: &str,
         trace: &Trace,
         packages: &Rc<[Package]>,
-    ) -> BTreeMap<&'a Coordinate, Rc<[Copy]>> {
+    ) -> BTreeMap<&'a Coordinate, Vec<Copy>> {
         let scopes = self.scopes();
         let mut projects = self.projects(trace);
         let paths = shortest_paths(walk_from(self, self.root_states()), packages);
@@ -621,13 +618,13 @@ impl<'a> Source<'a> {
         projects: &mut Projects,
         paths: &ShortestPaths,
         scopes: &PathScopes,
-    ) -> Rc<[Copy]> {
+    ) -> Vec<Copy> {
         if nodes.is_empty() {
-            return Rc::from([unavailable(
+            return vec![unavailable(
                 Some(file),
                 "occurrence_unavailable",
                 self.reasons(),
-            )]);
+            )];
         }
         nodes
             .iter()
@@ -677,7 +674,7 @@ impl<'a> Source<'a> {
             requested_by: self
                 .parents(target)
                 .flat_map(|r| dependency_requests(&r.requests))
-                .map(Requester::from)
+                .map(|request| Requester::new(request, file))
                 .collect(),
             shortest_path,
         }

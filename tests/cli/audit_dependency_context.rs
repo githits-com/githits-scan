@@ -150,12 +150,7 @@ fn json_view(result: &Output) -> Value {
 }
 
 fn copies<'a>(view: &'a Value, package: &str) -> &'a [Value] {
-    view["vulnerabilities"]
-        .as_array()
-        .expect("vulnerabilities")
-        .iter()
-        .find(|f| f["package"] == package)
-        .expect("finding")["copies"]
+    view["dependency_copies"][package]
         .as_array()
         .expect("copies")
 }
@@ -189,15 +184,18 @@ fn audit_dependency_context_mirrors_bun_and_npm_copies_and_replays() {
             vite["projects"],
             json!([{"name":"web","version":"1.0.0","file":"package.json"}])
         );
+        assert_eq!(
+            vite["requested_by"][0],
+            json!({"name":"web","version":"1.0.0","requirement":"^5.4.0","kind":"development","file":"package.json","role":"project"})
+        );
         let flatted = &copies(&view, "npm:flatted@3.3.1")[i];
         assert_eq!(
             flatted,
             &json!({
                 "file":file, "occurrence":1, "projects":vite["projects"], "relationship":"transitive",
-                "scope":"development","scope_qualifiers":[],
-                "requested_by":[{"name":"flat-cache","version":"4.0.1","requirement":"^3.3.1","kind":"RUNTIME","file":file,"role":"third_party"}],
-                "shortest_path":[{"name":"web","version":"1.0.0"},{"name":"flat-cache","version":"4.0.1"},{"name":"flatted","version":"3.3.1"}],
-                "limitations":[]
+                "scope":"development",
+                "requested_by":[{"name":"flat-cache","version":"4.0.1","requirement":"^3.3.1","kind":"runtime","role":"third_party"}],
+                "shortest_path":[{"name":"web","version":"1.0.0"},{"name":"flat-cache","version":"4.0.1"},{"name":"flatted","version":"3.3.1"}]
             })
         );
         let leaf = &copies(&view, "npm:runtime-leaf@1.0.0")[i];
@@ -228,12 +226,53 @@ fn audit_dependency_context_mirrors_bun_and_npm_copies_and_replays() {
     let human = stdout(&human);
     assert!(human.contains("flatted@3.3.1"), "{human}");
     for field in [
+        "dependency_copies",
         "scope_qualifiers",
         "occurrence_unavailable",
         "untargeted_requirement",
     ] {
         assert!(!human.contains(field), "{field}: {human}");
     }
+}
+
+#[test]
+fn audit_dependency_context_groups_advisories_without_repeating_copies() {
+    let root = repo();
+    let mut data = report();
+    let findings = data["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings");
+    let flatted = &mut findings[1];
+    flatted["paths"] = json!([BUN]);
+    let mut both_sources = flatted.clone();
+    both_sources["advisory_id"] = json!("GHSA-shared-paths");
+    both_sources["paths"] = json!([BUN, NPM]);
+    let mut no_source = flatted.clone();
+    no_source["advisory_id"] = json!("GHSA-no-paths");
+    no_source["paths"] = json!([]);
+    findings.extend([both_sources, no_source]);
+    data["summary"]["vulnerabilities"] = json!(findings.len());
+
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let findings = view["vulnerabilities"].as_array().expect("findings");
+    assert!(
+        findings
+            .iter()
+            .all(|finding| finding.get("copies").is_none())
+    );
+    assert_eq!(findings[1]["files"], json!([BUN]));
+    assert_eq!(findings[4]["files"], json!([BUN, NPM]));
+    assert_eq!(findings[5]["files"], json!([]));
+    let rows = copies(&view, "npm:flatted@3.3.1");
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["file"], BUN);
+    assert_eq!(rows[1]["file"], NPM);
+    assert_eq!(rows[2]["file"], Value::Null);
+    assert_eq!(
+        rows[2]["limitations"],
+        json!([{"reason":"source_unavailable"}])
+    );
 }
 
 #[test]
@@ -296,7 +335,7 @@ fn audit_dependency_context_reports_when_trace_is_not_available() {
             copy,
             &json!({
                 "file":file,"occurrence":null,"projects":[],"relationship":"undetermined",
-                "scope":"undetermined","scope_qualifiers":[],"requested_by":[],"shortest_path":null,
+                "scope":"undetermined","requested_by":[],"shortest_path":null,
                 "limitations":[{"reason":"trace_unavailable","service_reasons":["report_size_limit"]}]
             })
         );
@@ -361,7 +400,7 @@ fn audit_dependency_context_preserves_go_indirect_requirements_without_proving_d
     assert_eq!(
         copy["limitations"],
         json!([{
-            "reason":"root_request_kind_unclassified","service_reasons":[]
+            "reason":"root_request_kind_unclassified"
         }])
     );
     let requests = copy["requested_by"].as_array().expect("requests");
@@ -371,7 +410,7 @@ fn audit_dependency_context_preserves_go_indirect_requirements_without_proving_d
         requests[1],
         json!({
             "name":"example.com/app","version":"v1.0.0","requirement":"v1.0.0",
-            "kind":"go_module","file":FILE,"role":"project"
+            "kind":"go_module","role":"project"
         })
     );
     assert_eq!(copy["shortest_path"][1]["name"], "example.com/middle");
@@ -417,7 +456,7 @@ fn audit_dependency_context_retains_partial_occurrences_and_all_observed_request
             .as_array()
             .expect("limits")
             .contains(&json!({
-                "reason":"relation_endpoint_unavailable","service_reasons":[]
+                "reason":"relation_endpoint_unavailable"
             }))
     );
 }
@@ -456,7 +495,7 @@ fn audit_dependency_context_qualifies_coverage_without_a_service_reason() {
     assert_eq!(
         bun["limitations"],
         json!([{
-            "reason":"dependency_coverage_incomplete","service_reasons":[]
+            "reason":"dependency_coverage_incomplete"
         }])
     );
 }
@@ -482,8 +521,8 @@ fn audit_dependency_context_reports_invalid_relation_references_and_sources() {
         assert_eq!(
             copy["limitations"],
             json!([
-                {"reason":reason,"service_reasons":[]},
-                {"reason":"project_path_unavailable","service_reasons":[]}
+                {"reason":reason},
+                {"reason":"project_path_unavailable"}
             ])
         );
     }
@@ -502,8 +541,8 @@ fn audit_dependency_context_reports_missing_finding_paths_and_request_details() 
         missing,
         &json!({
             "file":null,"occurrence":null,"projects":[],"relationship":"undetermined",
-            "scope":"undetermined","scope_qualifiers":[],"requested_by":[],"shortest_path":null,
-            "limitations":[{"reason":"source_unavailable","service_reasons":[]}]
+            "scope":"undetermined","requested_by":[],"shortest_path":null,
+            "limitations":[{"reason":"source_unavailable"}]
         })
     );
     let copy = &copies(&view, "npm:flatted@3.3.1")[0];
@@ -514,7 +553,7 @@ fn audit_dependency_context_reports_missing_finding_paths_and_request_details() 
     assert_eq!(
         copy["limitations"],
         json!([{
-            "reason":"request_details_unavailable","service_reasons":[]
+            "reason":"request_details_unavailable"
         }])
     );
 }
@@ -610,7 +649,7 @@ fn audit_dependency_context_replays_python_paths_without_joining_incompatible_co
             .as_array()
             .expect("limits")
             .contains(&json!({
-                "reason":"request_context_unavailable","service_reasons":[]
+                "reason":"request_context_unavailable"
             }))
     );
 }
@@ -635,5 +674,5 @@ fn audit_dependency_context_composes_plain_python_relations_with_retained_contex
     assert_eq!(copy["relationship"], "transitive");
     assert_eq!(copy["projects"].as_array().expect("projects").len(), 2);
     assert_eq!(copy["shortest_path"][1]["name"], "flat-cache");
-    assert_eq!(copy["limitations"], json!([]));
+    assert!(copy.get("limitations").is_none());
 }
