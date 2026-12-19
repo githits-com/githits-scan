@@ -11,9 +11,19 @@ use crate::api::audit::{
     wire::Coordinate,
 };
 
+/// Copy rows indexed by the package label used in the audit report.
+pub(crate) struct Projection {
+    /// Copy rows for each displayed vulnerable package.
+    pub rows: BTreeMap<String, Vec<Copy>>,
+    /// Labels that need an exact coordinate to distinguish their findings and copies.
+    pub ambiguous_labels: BTreeSet<String>,
+}
+
 /// A vulnerable dependency occurrence with its recorded project and requester evidence.
 #[derive(Serialize)]
 pub(crate) struct Copy {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coordinate: Option<Coordinate>,
     file: Option<String>,
     occurrence: Option<usize>,
     #[serde(serialize_with = "serialize_projects")]
@@ -105,8 +115,8 @@ fn serialize_projects<S: Serializer>(projects: &[Rc<Project>], s: S) -> Result<S
 
 type SourceCopies<'a> = BTreeMap<&'a str, BTreeMap<&'a Coordinate, Vec<Copy>>>;
 
-/// Project context grouped by the package coordinates used in vulnerability findings.
-pub(crate) fn for_findings(data: &Data) -> BTreeMap<String, Vec<Copy>> {
+/// Project context grouped by the package labels used in vulnerability findings.
+pub(crate) fn for_findings(data: &Data) -> Projection {
     let mut sources = BTreeMap::<&str, Source<'_>>::new();
     for (coordinate, file) in data.findings.vulnerabilities.iter().flat_map(|finding| {
         finding
@@ -163,10 +173,31 @@ pub(crate) fn for_findings(data: &Data) -> BTreeMap<String, Vec<Copy>> {
             BTreeSet::new(),
         ));
     }
-    copies
-        .into_iter()
-        .map(|(coordinate, rows)| (coordinate.to_string(), rows))
-        .collect()
+    by_label(copies)
+}
+
+fn by_label(copies: BTreeMap<&Coordinate, Vec<Copy>>) -> Projection {
+    let mut seen = BTreeSet::new();
+    let ambiguous_labels: BTreeSet<_> = copies
+        .keys()
+        .map(ToString::to_string)
+        .filter(|label| !seen.insert(label.clone()))
+        .collect();
+    let mut rows = BTreeMap::<String, Vec<Copy>>::new();
+    for (coordinate, copy_rows) in copies {
+        let label = coordinate.to_string();
+        let exact = ambiguous_labels.contains(&label).then_some(coordinate);
+        rows.entry(label)
+            .or_default()
+            .extend(copy_rows.into_iter().map(|mut row| {
+                row.coordinate = exact.cloned();
+                row
+            }));
+    }
+    Projection {
+        rows,
+        ambiguous_labels,
+    }
 }
 
 fn collect<'a>(
@@ -211,6 +242,7 @@ fn unavailable(
     service_reasons: BTreeSet<String>,
 ) -> Copy {
     Copy {
+        coordinate: None,
         file: file.map(str::to_owned),
         occurrence: None,
         projects: Vec::new(),
@@ -664,6 +696,7 @@ impl<'a> Source<'a> {
         };
         let (scope, scope_qualifiers) = scopes.for_copy(target);
         Copy {
+            coordinate: None,
             file: Some(file.to_owned()),
             occurrence: Some(occurrence),
             limitations: self.limitations(target, &projects, scopes),

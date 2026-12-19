@@ -145,6 +145,8 @@ pub(super) struct Finding {
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) coordinate: Option<Coordinate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ignored: bool,
@@ -341,7 +343,17 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
 impl View {
     pub(super) fn attach_dependency_context(&mut self, data: &crate::api::audit::report::Data) {
         self.schema_version = 3;
-        self.dependency_copies = crate::audit::dependency_context::for_findings(data);
+        let context = crate::audit::dependency_context::for_findings(data);
+        self.dependency_copies = context.rows;
+        // The view preserves producer order when building vulnerability findings.
+        for (finding, fact) in self
+            .vulnerabilities
+            .iter_mut()
+            .zip(&data.findings.vulnerabilities)
+            .filter(|(finding, _)| context.ambiguous_labels.contains(&finding.package))
+        {
+            finding.coordinate = Some(fact.coordinate.clone());
+        }
     }
 
     pub(super) fn new(

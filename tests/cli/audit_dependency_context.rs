@@ -276,6 +276,50 @@ fn audit_dependency_context_groups_advisories_without_repeating_copies() {
 }
 
 #[test]
+fn audit_dependency_context_keeps_distinct_coordinates_with_the_same_package_label() {
+    let root = repo();
+    let mut data = report();
+    let first = json!({"registry":"maven","name":"example:demo","version":"1"});
+    let second = json!({"registry":"maven:example","name":"demo","version":"1"});
+    let findings = data["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings");
+    findings[0]["coordinate"] = first.clone();
+    findings[0]["paths"] = json!([BUN]);
+    findings[1]["coordinate"] = second.clone();
+    findings[1]["paths"] = json!([BUN, NPM]);
+    let nodes = data["remediation"]["trace"]["occurrences"]
+        .as_array_mut()
+        .expect("occurrences");
+    nodes[1]["coordinate"] = first.clone();
+    nodes[3]["coordinate"] = second.clone();
+    nodes[NODE_COUNT + 3]["coordinate"] = second.clone();
+
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let label = "maven:example:demo@1";
+    let rows = copies(&view, label);
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .any(|row| row["coordinate"] == first && row["file"] == BUN)
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row["coordinate"] == second && row["file"] == BUN)
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row["coordinate"] == second && row["file"] == NPM)
+    );
+    for (i, coordinate) in [first, second].into_iter().enumerate() {
+        assert_eq!(view["vulnerabilities"][i]["package"], label);
+        assert_eq!(view["vulnerabilities"][i]["coordinate"], coordinate);
+    }
+    assert!(view["vulnerabilities"][2].get("coordinate").is_none());
+}
+
+#[test]
 fn audit_dependency_context_qualifies_partial_and_duplicate_copies() {
     let root = repo();
     let mut data = report();

@@ -8,7 +8,7 @@ Errors are text on stderr. `--quiet` and
 including when it is also a replay input: choose a separate output to retain it.
 Additive fields normally keep a schema version. A version bump lets a consumer
 require a new capability such as per-copy audit context. Removing or renaming
-fields increments the version.
+released fields increments the version.
 Consumers should ignore unfamiliar additive fields. Human text is presentation.
 
 ## Detect (schema 2)
@@ -176,6 +176,9 @@ Schema 3 keeps `vulnerabilities[].files` and adds the top-level
 `package` as the map key and its `files` to select the relevant rows. The map
 lists the union of copies across advisories for that coordinate. Within a
 report, the package, `file` and `occurrence` identify a retained copy.
+`coordinate` with `registry`, `name` and `version` appears on findings and
+copy rows whose package label is shared by distinct coordinates. Match the
+exact coordinate as well as the file when joining those rows.
 `occurrence` is the one-based order of matching occurrences within a source.
 It is local to the report. An entry with `occurrence: null` records a source
 whose copy count could not be established. One row with `file: null` records
