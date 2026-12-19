@@ -304,6 +304,80 @@ fn audit_dependency_context_reports_when_trace_is_not_available() {
 }
 
 #[test]
+fn audit_dependency_context_preserves_the_reason_trace_was_not_assessed() {
+    let root = repo();
+    let mut data = report();
+    data["remediation"]["status"] = json!("not_assessed");
+    data["remediation"]["trace"] = json!({"status":"not_retained","occurrences":[],"relations":[]});
+    data["remediation"]["limits"]["reasons"] = json!(["remediation_deadline"]);
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let copy = &copies(&view, "npm:flatted@3.3.1")[0];
+    assert_eq!(copy["scope"], "undetermined");
+    assert_eq!(copy["relationship"], "undetermined");
+    assert_eq!(
+        copy["limitations"],
+        json!([{
+            "reason":"trace_unavailable","service_reasons":["remediation_deadline"]
+        }])
+    );
+}
+
+#[test]
+fn audit_dependency_context_preserves_go_indirect_requirements_without_proving_directness() {
+    const FILE: &str = "go.mod";
+    let root = repository(&[(FILE, "module example.com/app\n\ngo 1.24\n")]);
+    let mut data = report();
+    let mut finding = data["findings"]["vulnerabilities"][0].clone();
+    finding["coordinate"] = json!({"registry":"go","name":"example.com/leaf","version":"v1.0.0"});
+    finding["paths"] = json!([FILE]);
+    data["findings"]["vulnerabilities"] = json!([finding]);
+    data["summary"]["vulnerabilities"] = json!(1);
+    data["summary"]["incomplete_sources"] = json!(0);
+    data["unknowns"]["sources"] = json!([]);
+    let mut nodes = [
+        node(FILE, "example.com/app", "v1.0.0", true),
+        node(FILE, "example.com/middle", "v1.0.0", false),
+        node(FILE, "example.com/leaf", "v1.0.0", false),
+    ];
+    for i in [1, 2] {
+        nodes[i]["coordinate"]["registry"] = json!("go");
+    }
+    let mut direct = relation(&nodes, 0, 1, "go_module");
+    direct["requests"][0]["path"] = json!(FILE);
+    let mut nested = relation(&nodes, 1, 2, "go_module");
+    nested["requests"][0]["requested_requirement"] = json!("v0.9.0");
+    let mut indirect = relation(&nodes, 0, 2, "go_module");
+    indirect["disposition"] = json!("indirect_root_seed");
+    indirect["requests"][0]["path"] = json!(FILE);
+    indirect["requests"][0]["requested_requirement"] = json!("v1.0.0");
+    data["remediation"]["trace"] =
+        json!({"status":"retained","occurrences":nodes,"relations":[direct,nested,indirect]});
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let copy = &copies(&view, "go:example.com/leaf@v1.0.0")[0];
+    assert_eq!(copy["relationship"], "transitive");
+    assert_eq!(copy["scope"], "undetermined");
+    assert_eq!(
+        copy["limitations"],
+        json!([{
+            "reason":"root_request_kind_unclassified","service_reasons":[]
+        }])
+    );
+    let requests = copy["requested_by"].as_array().expect("requests");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0]["requirement"], "v0.9.0");
+    assert_eq!(
+        requests[1],
+        json!({
+            "name":"example.com/app","version":"v1.0.0","requirement":"v1.0.0",
+            "kind":"go_module","file":FILE,"role":"project"
+        })
+    );
+    assert_eq!(copy["shortest_path"][1]["name"], "example.com/middle");
+}
+
+#[test]
 fn audit_dependency_context_retains_partial_occurrences_and_all_observed_requests() {
     let root = repo();
     let mut data = report();

@@ -9,6 +9,12 @@ constraints and lockfiles. Reconstructing those decisions in Scan would require
 a second resolver. Verify the ranges against the submitted snapshot and reuse
 the saved location and SARIF projection for online and offline results.
 
+The public audit contract also needs to document trace endpoints, relationship
+disposition, Python context membership and authored request sections. The
+service already returns these facts for per-copy context and offline
+explanations. Document how consumers can distinguish complete coverage from
+omitted occurrences and relationships.
+
 ## Action adoption of native lifecycle and coverage attention
 
 Before Action advances its pinned Scan version, a separately authorized handoff

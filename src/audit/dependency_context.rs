@@ -164,6 +164,7 @@ pub(crate) fn for_findings(data: &Data) -> Vec<FindingCopies> {
                     .iter()
                     .collect::<BTreeSet<_>>()
                     .into_iter()
+                    // The same findings seed every file and coordinate in collect.
                     .map(|file| Rc::clone(&copies[file.as_str()][&finding.coordinate]))
                     .collect(),
             )
@@ -178,10 +179,13 @@ fn collect<'a>(
     if sources.is_empty() {
         return BTreeMap::new();
     }
-    let omitted = remediation
-        .filter(|r| r.limits.omitted_occurrences != 0 || r.limits.omitted_relations != 0);
+    let limited_trace = remediation.filter(|r| {
+        r.trace.status != "retained"
+            || r.limits.omitted_occurrences != 0
+            || r.limits.omitted_relations != 0
+    });
     for source in sources.values_mut() {
-        source.trace_omissions = omitted.map(|r| r.limits.reasons.iter().cloned().collect());
+        source.trace_omissions = limited_trace.map(|r| r.limits.reasons.iter().cloned().collect());
     }
     if let Some(report) = remediation.filter(|r| r.trace.status == "retained") {
         index(&mut sources, &report.trace);
@@ -272,7 +276,7 @@ fn index_relation<'a>(
 ) {
     if !matches!(
         relation.disposition.as_str(),
-        "standard_dependency" | "unexported_endpoint"
+        "standard_dependency" | "unexported_endpoint" | "indirect_root_seed"
     ) {
         return;
     }
@@ -398,6 +402,11 @@ impl<'a> Source<'a> {
     fn index_relation(&mut self, relation: &'a Relation) {
         if let Some(to) = relation.to_ref {
             self.incoming.entry(to).or_default().push(relation);
+        }
+        // A Go indirect requirement selects a version for the root's module
+        // graph without establishing a direct dependency path.
+        if relation.disposition == "indirect_root_seed" {
+            return;
         }
         let (Some(from), Some(to), "standard_dependency") = (
             relation.from_ref,
@@ -691,7 +700,7 @@ impl<'a> Source<'a> {
             limitations.push(limit("request_context_unavailable"));
         }
         if scopes.unclassified.contains(&target) {
-            limitations.push(limit("root_request_kind_unavailable"));
+            limitations.push(limit("root_request_kind_unclassified"));
         }
         if self
             .parents(target)
