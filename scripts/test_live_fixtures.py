@@ -31,7 +31,7 @@ COVERAGE = {
 
 def audit_document(manifest="Cargo.toml", dependencies=2):
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "summary": {"dependencies": dependencies},
         "manifests": [manifest],
         "incomplete": False,

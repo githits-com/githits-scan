@@ -49,7 +49,7 @@ fn audit_presentation_json_online_and_offline_share_facts_blocks_and_exit() {
     );
     assert_eq!(online["schema_version"], 1);
     assert_eq!(online["kind"], "audit_presentation");
-    assert_eq!(online["audit"]["schema_version"], 2);
+    assert_eq!(online["audit"]["schema_version"], 3);
     let replay = document(&offline(&archive, &["--presentation-json"]));
     assert_eq!(replay["remediation"], online["remediation"]);
     assert!(replay["audit"]["analysis"].is_object());

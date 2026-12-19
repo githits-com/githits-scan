@@ -108,16 +108,16 @@ fn assert_saved_case(path: &Path, case: &Case, covered: bool) {
         assert!(output.stderr.is_empty(), "{}", stderr(&output));
         assert_label(&stdout(&output), case.2);
     }
-    for (args, field) in [
-        (vec!["--json"], "vulnerabilities"),
-        (vec!["--explain", "npm:demo@1.0.0", "--json"], "problems"),
+    for (args, field, schema) in [
+        (vec!["--json"], "vulnerabilities", 3),
+        (vec!["--explain", "npm:demo@1.0.0", "--json"], "problems", 2),
     ] {
         let output = offline(path, &args);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         assert!(output.stderr.is_empty(), "{}", stderr(&output));
         let view: Value = serde_json::from_slice(&output.stdout).expect("view JSON");
         assert_facts(&view[field][0], case);
-        assert_eq!(view["schema_version"], 2, "{view}");
+        assert_eq!(view["schema_version"], schema, "{view}");
     }
     assert_eq!(fs::read(path).expect("unchanged archive"), bytes);
 }

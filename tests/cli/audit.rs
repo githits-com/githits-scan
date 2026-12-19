@@ -15,6 +15,8 @@ mod audit_components;
 mod audit_composer_advisory;
 #[path = "audit_composer_platform.rs"]
 mod audit_composer_platform;
+#[path = "audit_dependency_context.rs"]
+mod audit_dependency_context;
 #[path = "audit_details.rs"]
 mod audit_details;
 #[path = "audit_git_coverage.rs"]
@@ -185,7 +187,7 @@ fn audit_submits_configured_workspace_evidence_and_honors_member_exclusion() {
         assert!(output.stderr.is_empty(), "{}", stderr(&output));
         let report: serde_json::Value =
             serde_json::from_slice(&output.stdout).expect("JSON report");
-        assert_eq!(report["schema_version"], 2);
+        assert_eq!(report["schema_version"], 3);
         assert_eq!(requests.len(), 3, "one job, events and result");
         let request = String::from_utf8_lossy(&requests[0]);
         for path in ["Cargo.lock", "Cargo.toml"] {
