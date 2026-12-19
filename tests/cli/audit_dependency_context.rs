@@ -461,6 +461,64 @@ fn audit_dependency_context_qualifies_coverage_without_a_service_reason() {
     );
 }
 
+#[test]
+fn audit_dependency_context_reports_invalid_relation_references_and_sources() {
+    let root = repo();
+    for (to, reason) in [
+        (99, "relation_refs_unverified"),
+        (NODE_COUNT + 1, "relation_source_unverified"),
+    ] {
+        let mut data = report();
+        data["remediation"]["trace"]["relations"][2]["to_ref"] = json!(to);
+        let s = server(&serde_json::to_vec(&data).expect("fixture"));
+        let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+        let copy = &copies(&view, "npm:flatted@3.3.1")[0];
+        assert_eq!(copy["file"], BUN);
+        assert_eq!(copy["occurrence"], 1);
+        assert_eq!(copy["scope"], "undetermined");
+        assert_eq!(copy["relationship"], "undetermined");
+        assert_eq!(copy["requested_by"], json!([]));
+        assert_eq!(copy["shortest_path"], Value::Null);
+        assert_eq!(
+            copy["limitations"],
+            json!([
+                {"reason":reason,"service_reasons":[]},
+                {"reason":"project_path_unavailable","service_reasons":[]}
+            ])
+        );
+    }
+}
+
+#[test]
+fn audit_dependency_context_reports_missing_finding_paths_and_request_details() {
+    let root = repo();
+    let mut data = report();
+    data["findings"]["vulnerabilities"][0]["paths"] = json!([]);
+    data["remediation"]["trace"]["relations"][2]["requests"] = json!([]);
+    let s = server(&serde_json::to_vec(&data).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let missing = &copies(&view, "npm:vite@5.4.0")[0];
+    assert_eq!(
+        missing,
+        &json!({
+            "file":null,"occurrence":null,"projects":[],"relationship":"undetermined",
+            "scope":"undetermined","scope_qualifiers":[],"requested_by":[],"shortest_path":null,
+            "limitations":[{"reason":"source_unavailable","service_reasons":[]}]
+        })
+    );
+    let copy = &copies(&view, "npm:flatted@3.3.1")[0];
+    assert_eq!(copy["scope"], "development");
+    assert_eq!(copy["relationship"], "transitive");
+    assert_eq!(copy["requested_by"], json!([]));
+    assert_eq!(copy["shortest_path"][1]["name"], "flat-cache");
+    assert_eq!(
+        copy["limitations"],
+        json!([{
+            "reason":"request_details_unavailable","service_reasons":[]
+        }])
+    );
+}
+
 fn python_report() -> Value {
     let python = "uv.lock";
     let mut data = report();
@@ -555,4 +613,27 @@ fn audit_dependency_context_replays_python_paths_without_joining_incompatible_co
                 "reason":"request_context_unavailable","service_reasons":[]
             }))
     );
+}
+
+#[test]
+fn audit_dependency_context_composes_plain_python_relations_with_retained_context() {
+    let root = repository(&[
+        ("uv.lock", "version = 1"),
+        ("pyproject.toml", "[project]\nname='web'"),
+    ]);
+    let mut input = python_report();
+    let edges = input["remediation"]["trace"]["relations"]
+        .as_array_mut()
+        .expect("relations");
+    for edge in edges {
+        edge["context"] = json!({});
+    }
+    let s = server(&serde_json::to_vec(&input).expect("fixture"));
+    let view = json_view(&run(root.path(), Some(&s.origin()), &["--json"]));
+    let copy = &copies(&view, "pypi:flatted@3.3.1")[0];
+    assert_eq!(copy["scope"], "production");
+    assert_eq!(copy["relationship"], "transitive");
+    assert_eq!(copy["projects"].as_array().expect("projects").len(), 2);
+    assert_eq!(copy["shortest_path"][1]["name"], "flat-cache");
+    assert_eq!(copy["limitations"], json!([]));
 }
