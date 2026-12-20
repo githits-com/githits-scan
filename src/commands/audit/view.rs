@@ -44,6 +44,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundled: Option<Bundled>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,6 +144,8 @@ pub(super) struct Finding {
     pub update_warnings: Vec<String>,
     pub package: String,
     pub files: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) coordinate: Option<Coordinate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -337,6 +341,21 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     group.missing_requests.append(&mut issue.missing_requests);
 }
 impl View {
+    pub(super) fn attach_dependency_context(&mut self, data: &crate::api::audit::report::Data) {
+        self.schema_version = 3;
+        let context = crate::audit::dependency_context::for_findings(data);
+        self.dependency_copies = context.rows;
+        // The view preserves producer order when building vulnerability findings.
+        for (finding, fact) in self
+            .vulnerabilities
+            .iter_mut()
+            .zip(&data.findings.vulnerabilities)
+            .filter(|(finding, _)| context.ambiguous_labels.contains(&finding.package))
+        {
+            finding.coordinate = Some(fact.coordinate.clone());
+        }
+    }
+
     pub(super) fn new(
         report: &Report,
         a: &Assessment,
@@ -371,6 +390,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report
                 .data
