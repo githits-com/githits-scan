@@ -149,6 +149,7 @@ none. For each grouped gap, Scan subtracts the number of distinct IDs supplied
 in that gap from its advisory count, with a minimum of zero. It sums the
 remaining slots across the issue's packages in `unnamed_advisory_count` and
 omits the field when the sum is zero. Slots can overlap across gaps or packages.
+Human output labels those lists as partial when it shows the supplied IDs.
 
 Newly saved analyses retain the structured gap evidence for replay. Older
 analyses without it still report the IDs originally retained on unknown rows.

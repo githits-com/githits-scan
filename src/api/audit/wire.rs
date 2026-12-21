@@ -83,12 +83,6 @@ pub(crate) struct AdvisoryCheckGap {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_id: Option<String>,
     pub check: String,
-    #[serde(
-        default,
-        deserialize_with = "optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    diverged_fix_boundary: Option<DivergedFixBoundary>,
     pub message: String,
     pub next_step: String,
     pub reason: String,
@@ -96,12 +90,4 @@ pub(crate) struct AdvisoryCheckGap {
     pub retry_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sample_advisory_ids: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-struct DivergedFixBoundary {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    subject: String,
-    fixes: Vec<String>,
 }

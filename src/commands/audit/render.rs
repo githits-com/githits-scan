@@ -737,7 +737,12 @@ pub(super) fn issue(i: &Issue, out: &mut dyn Write) -> io::Result<()> {
         remediation::line(&list(i.human_packages()), "    ", out)?;
     }
     if !i.advisories.is_empty() {
-        writeln!(out, "    advisories: {}", list(&i.advisories))?;
+        let label = if i.unnamed_advisory_count.is_some() {
+            "advisory IDs (partial)"
+        } else {
+            "advisories"
+        };
+        writeln!(out, "    {label}: {}", list(&i.advisories))?;
     }
     Ok(())
 }

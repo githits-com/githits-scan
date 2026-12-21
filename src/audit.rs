@@ -1,5 +1,5 @@
 //! Pure interpretation of native audit evidence, never an advisory or upgrade solver.
-use crate::api::audit::components::Row;
+use crate::api::audit::components::{Gap, Row};
 use crate::api::audit::wire::{AdvisoryCheckGap, MetadataCoverage};
 use crate::coverage::Attention;
 use std::collections::BTreeSet;
@@ -36,9 +36,10 @@ pub(crate) fn ignored<'a>(
 /// Publisher diagnostics inherit an ignore only through one finding in this usage.
 pub(crate) fn component_attention(
     row: &Row,
-    gap: &AdvisoryCheckGap,
+    gap: &Gap,
     policy: &crate::config::Audit,
 ) -> Attention {
+    let gap = &gap.evidence;
     match (gap.check.as_str(), gap.reason.as_str()) {
         ("repository_advisories", "github_advisories_unavailable")
         | ("publisher_cve", "publisher_version_ranges_unavailable")

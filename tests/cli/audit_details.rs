@@ -117,6 +117,7 @@ fn open_advisory_unknowns() -> Value {
         "There is no structured ID here, even with GHSA-prose in the message.".into();
     let mut no_ids = row("no-ids", json!([]), json!([unnamed]));
     no_ids["coverage_gaps"][0]["future_field"] = json!({"advisory_id":"GHSA-future"});
+    no_ids["coverage_gaps"][0]["diverged_fix_boundary"] = Value::Null;
     json!([
         demo,
         peer,
@@ -199,11 +200,10 @@ fn audit_open_advisories_survive_live_save_and_replay() {
         *checks,
         report["unknowns"]["vulnerabilities"][0]["coverage_gaps"]
     );
-    assert!(
-        saved["producer_report"]["unknowns"]["vulnerabilities"][3]["coverage_gaps"][0]
-            .get("future_field")
-            .is_none()
-    );
+    let unnamed_check =
+        &saved["producer_report"]["unknowns"]["vulnerabilities"][3]["coverage_gaps"][0];
+    assert!(unnamed_check.get("future_field").is_none());
+    assert!(unnamed_check.get("diverged_fix_boundary").is_none());
     let mut replay = audit_json(&offline(&archive, &["--json"]));
     assert_eq!(replay["analysis"]["producer_schema_version"], 6);
     replay.as_object_mut().expect("report").remove("analysis");
@@ -214,9 +214,14 @@ fn audit_open_advisories_survive_live_save_and_replay() {
     let human = prose(&stdout(&human));
     assert!(human.contains("Vulnerability coverage: the service did not assess the release's source for related advisories"));
     assert!(human.contains(
-        "advisories: GHSA-complete, GHSA-legacy, GHSA-overlap, GHSA-sample, GHSA-source"
+        "advisory IDs (partial): GHSA-complete, GHSA-legacy, GHSA-overlap, GHSA-sample, GHSA-source"
     ));
     assert!(!human.contains("unnamed_advisory_count") && !human.contains("GHSA-prose"));
+    let sarif = audit_json(&offline(&archive, &["--sarif"]));
+    let notices = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"].to_string();
+    assert!(
+        notices.contains("advisory IDs (partial)") && !notices.contains("unnamed_advisory_count")
+    );
 }
 
 #[test]
