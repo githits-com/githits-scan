@@ -611,11 +611,11 @@ Requester lists wrap between complete items at a soft 100 Unicode scalar values
 of escaped text, with continuation indentation two spaces beyond the range row.
 A long prefix or item stays intact; no evidence is truncated.
 Whole-audit evidence gaps become one reported-count sentence pointing to replay
-without `--explain`; the count is the number of `audit_issues` entries, not
-rendered lines. It does not imply those gaps
-are unrelated. Explanation JSON and full replay retain every gap. Shared fix
-search limits explicitly apply to the whole audit. These layout rules do not
-change ordinary reports, archive/JSON schemas, flags or exit status.
+without `--explain`. The count includes actionable text issue groups,
+component gaps and skipped components. Explanation JSON and full replay
+retain every gap. Shared fix search limits explicitly apply to the whole
+audit. These layout rules preserve ordinary reports, archive and JSON
+schemas, flags and exit status.
 
 The repository archive is a JSON object with `format: githits-scan-analysis`, archive
 `schema_version: 2`, `writer_version`, `producer_report` and `selected_manifests`.

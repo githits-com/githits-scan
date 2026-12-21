@@ -151,6 +151,12 @@ fn assert_legacy_issue_presentation(archive: &Path, mut saved: Value) {
         assert_eq!(human.matches("Vulnerability coverage: the service did not assess the release's source for related advisories").count(), 2);
         assert!(prose(&human).contains("advisories: GHSA-legacy, GHSA-overlap"));
     }
+    let explain = |path: &Path| {
+        let output = offline(path, &["--explain", "npm:demo@1.0.0", "--no-color"]);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        stdout(&output)
+    };
+    assert_eq!(explain(archive), explain(&legacy));
     let notices = |path: &Path| {
         audit_json(&offline(path, &["--sarif"]))["runs"][0]["invocations"][0]
             ["toolExecutionNotifications"]
