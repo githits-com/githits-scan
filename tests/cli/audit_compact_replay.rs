@@ -40,7 +40,9 @@ fn audit_producer_notices_keep_their_order_in_json_and_saved_analysis() {
 fn audit_producer_notices_show_only_the_advisory_summary_in_human_output() {
     let root = repo();
     let archive = root.path().join("analysis.json");
-    let mock = server(&serde_json::to_vec(&report_with_notices()).expect("report"));
+    let mut report = report_with_notices();
+    report["notices"] = json!([INTERPRETATION_NOTE, ADVISORY_COVERAGE, ADVISORY_DETAIL]);
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
     let online = run(
         root.path(),
         Some(&mock.origin()),
@@ -65,6 +67,25 @@ fn audit_producer_notices_show_only_the_advisory_summary_in_human_output() {
         assert_eq!(summary_lines, [ADVISORY_COVERAGE], "{text}");
         assert!(!text.contains(ADVISORY_DETAIL) && !text.contains(INTERPRETATION_NOTE));
     }
+}
+
+#[test]
+fn audit_producer_notices_escape_control_characters_in_the_human_summary() {
+    let mut report = clean();
+    report["notices"] = json!([format!("{ADVISORY_COVERAGE}\n\x1b[31m")]);
+    let root = repo();
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--quiet", "--no-color"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(mock.requests().len(), 3);
+    let text = stdout(&output);
+    let expected = format!(r"{ADVISORY_COVERAGE}\n\u{{1b}}[31m");
+    assert!(text.lines().any(|line| line == expected), "{text:?}");
+    assert!(!text.contains('\x1b'), "{text:?}");
 }
 
 #[test]

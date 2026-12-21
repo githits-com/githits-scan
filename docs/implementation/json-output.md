@@ -141,6 +141,10 @@ of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
 
+The optional `notices` array carries the producer's informational strings in
+order. A supplied empty array is retained. Reports and archives without notices
+can omit the field. Notice text has no effect on completeness or exit status.
+
 For v6 the required `lifecycle.upstream_support` array groups selected
 versions, paths, component IDs and target versions by package or repository
 and release line. It retains security claims, dates, source attribution and
