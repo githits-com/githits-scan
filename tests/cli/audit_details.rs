@@ -97,7 +97,7 @@ fn open_advisory_unknowns() -> Value {
     let mut overlap = individual.clone();
     overlap["advisory_id"] = "GHSA-overlap".into();
     let mut capped = gap("artifact_applicability", "artifact_scope_unproved");
-    capped["advisory_count"] = 5.into();
+    capped["advisory_count"] = 34.into();
     capped["sample_advisory_ids"] = json!(["GHSA-sample", "GHSA-overlap", "GHSA-sample"]);
     let mut uncapped = gap("artifact_applicability", "artifact_scope_unproved");
     uncapped["advisory_count"] = 1.into();
@@ -109,21 +109,19 @@ fn open_advisory_unknowns() -> Value {
     );
     let mut peer = demo.clone();
     peer["coordinate"]["name"] = "peer".into();
-    peer["coverage_gaps"][1]["advisory_count"] = 4.into();
-    let mut inconsistent = capped;
-    inconsistent["advisory_count"] = 1.into();
+    let mut fully_named = demo.clone();
+    fully_named["coordinate"]["name"] = "fully-named".into();
+    fully_named["coverage_gaps"][1]["advisory_count"] = 2.into();
+    let mut fully_named_peer = fully_named.clone();
+    fully_named_peer["coordinate"]["name"] = "fully-named-peer".into();
+    fully_named_peer["coverage_gaps"][1]["advisory_count"] = 1.into();
     let mut unnamed = gap("release_source", "source_not_assessed");
     unnamed["message"] =
         "There is no structured ID here, even with GHSA-prose in the message.".into();
     let mut no_ids = row("no-ids", json!([]), json!([unnamed]));
     no_ids["coverage_gaps"][0]["future_field"] = json!({"advisory_id":"GHSA-future"});
     no_ids["coverage_gaps"][0]["diverged_fix_boundary"] = Value::Null;
-    json!([
-        demo,
-        peer,
-        row("fully-named", json!([]), json!([uncapped, inconsistent])),
-        no_ids
-    ])
+    json!([demo, peer, fully_named, fully_named_peer, no_ids])
 }
 
 fn audit_json(output: &Output) -> Value {
@@ -164,21 +162,21 @@ fn assert_legacy_issue_presentation(archive: &Path, mut saved: Value) {
 #[test]
 fn audit_open_advisories_survive_live_save_and_replay() {
     let mut report = clean();
-    report["summary"]["dependencies"] = 4.into();
-    report["summary"]["incomplete_checks"] = 4.into();
+    report["summary"]["dependencies"] = 5.into();
+    report["summary"]["incomplete_checks"] = 5.into();
     report["summary"]["vulnerabilities"] = 1.into();
     report["findings"]["vulnerabilities"] = findings()["findings"]["vulnerabilities"].clone();
-    report["coverage"]["vulnerabilities"]["candidates_count"] = 4.into();
+    report["coverage"]["vulnerabilities"]["candidates_count"] = 5.into();
     report["coverage"]["vulnerabilities"]["checked_count"] = 0.into();
-    report["coverage"]["vulnerabilities"]["unknown_count"] = 4.into();
-    report["coverage"]["outdated"]["candidates_count"] = 4.into();
-    report["coverage"]["outdated"]["checked_count"] = 4.into();
+    report["coverage"]["vulnerabilities"]["unknown_count"] = 5.into();
+    report["coverage"]["outdated"]["candidates_count"] = 5.into();
+    report["coverage"]["outdated"]["checked_count"] = 5.into();
     for facet in report["lifecycle"]["coverage"]
         .as_object_mut()
         .expect("lifecycle facets")
         .values_mut()
     {
-        *facet = crate::support::audit::facet(4, 4, 0, 0, 0, "npm");
+        *facet = crate::support::audit::facet(5, 5, 0, 0, 0, "npm");
     }
     report["unknowns"]["vulnerabilities"] = open_advisory_unknowns();
     let root = repo();
@@ -194,30 +192,41 @@ fn audit_open_advisories_survive_live_save_and_replay() {
     assert_eq!(live["actionable_incomplete"], true);
     assert_eq!(live["incomplete"], true);
     assert_eq!(live["vulnerabilities"][0]["advisory"], "GHSA-demo");
+    let issues = live["issues"].as_array().expect("issues");
+    let counts: Vec<_> = issues
+        .iter()
+        .filter_map(|issue| issue.get("unnamed_advisory_count"))
+        .collect();
+    assert_eq!(counts, [&json!(32), &json!(32)]);
     let packages = |names: Value| {
-        live["issues"]
-            .as_array()
-            .expect("issues")
+        issues
             .iter()
             .find(|issue| issue["check"] == "vulnerabilities" && issue["packages"] == names)
             .expect("vulnerability issue")
     };
-    let grouped = packages(json!(["npm:demo@1.0.0", "npm:peer@1.0.0"]));
-    assert_eq!(
-        grouped,
-        &json!({
-            "actionable":true,"check":"vulnerabilities","status":"unknown",
-            "reason":"the service did not assess the release's source for related advisories",
-            "packages":["npm:demo@1.0.0", "npm:peer@1.0.0"],"files":["package-lock.json"],
-            "advisories":["GHSA-complete","GHSA-legacy","GHSA-overlap","GHSA-sample","GHSA-source"],
-            "unnamed_advisory_count":5,"registries":["npm"]
-        })
-    );
-    let fully_named = packages(json!(["npm:fully-named@1.0.0"]));
-    assert_eq!(
-        fully_named["advisories"],
-        json!(["GHSA-complete", "GHSA-overlap", "GHSA-sample"])
-    );
+    let advisories = json!([
+        "GHSA-complete",
+        "GHSA-legacy",
+        "GHSA-overlap",
+        "GHSA-sample",
+        "GHSA-source"
+    ]);
+    for package in ["npm:demo@1.0.0", "npm:peer@1.0.0"] {
+        assert_eq!(
+            packages(json!([package])),
+            &json!({
+                "actionable":true,"check":"vulnerabilities","status":"unknown",
+                "reason":"the service did not assess the release's source for related advisories",
+                "packages":[package],"files":["package-lock.json"],"advisories":advisories,
+                "unnamed_advisory_count":32,"registries":["npm"]
+            })
+        );
+    }
+    let fully_named = packages(json!([
+        "npm:fully-named-peer@1.0.0",
+        "npm:fully-named@1.0.0"
+    ]));
+    assert_eq!(fully_named["advisories"], advisories);
     assert!(fully_named.get("unnamed_advisory_count").is_none());
     let no_ids = packages(json!(["npm:no-ids@1.0.0"]));
     assert!(no_ids.get("advisories").is_none());
@@ -231,7 +240,7 @@ fn audit_open_advisories_survive_live_save_and_replay() {
         report["unknowns"]["vulnerabilities"][0]["coverage_gaps"]
     );
     let unnamed_check =
-        &saved["producer_report"]["unknowns"]["vulnerabilities"][3]["coverage_gaps"][0];
+        &saved["producer_report"]["unknowns"]["vulnerabilities"][4]["coverage_gaps"][0];
     assert!(unnamed_check.get("future_field").is_none());
     assert!(unnamed_check.get("diverged_fix_boundary").is_none());
     let mut replay = audit_json(&offline(&archive, &["--json"]));
@@ -281,7 +290,7 @@ fn audit_open_advisories_accept_raw_and_legacy_producer_versions() {
             .expect("named issue")
             .clone()
     };
-    assert_eq!(named_issue(&expected)["unnamed_advisory_count"], 3);
+    assert_eq!(named_issue(&expected)["unnamed_advisory_count"], 32);
     assert_eq!(
         named_issue(&expected)["advisories"],
         json!([

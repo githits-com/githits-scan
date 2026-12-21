@@ -95,9 +95,16 @@ fn finding(c: &Coordinate, paths: &[String]) -> Finding {
 
 pub(super) fn issues(view: &View, r: &Data, a: &Assessment, format: Format) -> Vec<Issue> {
     let mut groups = Issues::new();
+    let mut counted_vulnerability_issues = Vec::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
-        add_issue(&mut groups, vulnerability_issue(g, format));
+        let issue = vulnerability_issue(g, format);
+        // Matching samples do not establish that the unnamed IDs overlap.
+        if issue.unnamed_advisory_count.is_some() {
+            counted_vulnerability_issues.push(issue);
+        } else {
+            add_issue(&mut groups, issue);
+        }
     }
     for g in &r.unknowns.metadata {
         add_issue(
@@ -168,7 +175,11 @@ pub(super) fn issues(view: &View, r: &Data, a: &Assessment, format: Format) -> V
         &r.coverage.outdated,
         &mut groups,
     );
-    groups.into_values().map(compact_issue).collect()
+    groups
+        .into_values()
+        .map(compact_issue)
+        .chain(counted_vulnerability_issues)
+        .collect()
 }
 
 fn vulnerability_issue(g: &VulnerabilityGap, format: Format) -> Issue {
