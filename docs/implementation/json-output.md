@@ -141,6 +141,20 @@ of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
 
+For `issues` with `check: "vulnerabilities"`, `advisories` contains the sorted,
+deduplicated IDs the service supplied for open checks. This includes IDs on the
+unknown row, individual coverage gaps and grouped gap samples. Confirmed findings
+remain in `vulnerabilities`. An issue omits `advisories` when the service named
+none. For each grouped gap, Scan subtracts the number of distinct IDs supplied
+in that gap from its advisory count, with a minimum of zero. It sums the
+remaining slots across the issue's packages in `unnamed_advisory_count` and
+omits the field when the sum is zero. Slots can overlap across gaps or packages.
+Text and SARIF group coverage messages using the original issue-level IDs.
+
+Newly saved analyses retain the structured gap evidence for replay. Older
+analyses without it still report the IDs originally retained on unknown rows.
+The compact JSON and saved analysis schema versions stay the same.
+
 For v6 the required `lifecycle.upstream_support` array groups selected
 versions, paths, component IDs and target versions by package or repository
 and release line. It retains security claims, dates, source attribution and

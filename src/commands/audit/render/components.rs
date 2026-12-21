@@ -340,7 +340,7 @@ pub(in crate::commands::audit) fn write_finding<'a>(
 }
 
 pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> io::Result<()> {
-    let facts = &gap.facts;
+    let facts = &gap.facts.evidence;
     // Only rephrase generic service text. The same reason can carry a more
     // specific explanation or next step that must reach the reader intact.
     let explanation = match facts.message.trim() {

@@ -72,3 +72,22 @@ pub(crate) struct VulnerabilityCoverage {
     pub unsupported_count: u64,
     pub unsupported_registries: Vec<String>,
 }
+
+/// An incomplete advisory check for a dependency or component.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub(crate) struct AdvisoryCheckGap {
+    #[serde(flatten, skip_serializing)]
+    _additional: Additional,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_id: Option<String>,
+    pub check: String,
+    pub message: String,
+    pub next_step: String,
+    pub reason: String,
+    #[serde(deserialize_with = "nullable")]
+    pub retry_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample_advisory_ids: Option<Vec<String>>,
+}
