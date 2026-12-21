@@ -30,6 +30,8 @@ pub(super) struct View {
     pub incomplete: bool,
     pub actionable_incomplete: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub notices: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub analysis: Option<crate::audit::saved::Provenance>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minimum_release_age_days: Option<u16>,
@@ -368,6 +370,7 @@ impl View {
             schema_version: 2,
             incomplete: a.incomplete,
             actionable_incomplete: a.actionable_incomplete,
+            notices: report.data.notices.clone(),
             analysis: None,
             skipped_components: None,
             minimum_release_age_days: report.data.minimum_release_age_days,

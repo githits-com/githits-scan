@@ -1,7 +1,104 @@
 //! Detail visibility changes presentation, never saved or structured facts.
 use super::*;
 use crate::support::audit::{clean, findings};
-use serde_json::Value;
+use serde_json::{Value, json};
+
+const ADVISORY_COVERAGE: &str = "Advisory coverage: 2 packages checked with caveats.";
+const ADVISORY_DETAIL: &str = "The check used a synthetic advisory source for npm:demo.";
+const INTERPRETATION_NOTE: &str = "File paths locate evidence.";
+
+fn report_with_notices() -> Value {
+    let mut report = clean();
+    report["notices"] = json!([ADVISORY_COVERAGE, ADVISORY_DETAIL, INTERPRETATION_NOTE]);
+    report
+}
+
+#[test]
+fn audit_producer_notices_keep_their_order_in_json_and_saved_analysis() {
+    let report = report_with_notices();
+    let root = repo();
+    let archive = root.path().join("analysis.json");
+    let mock = server(&serde_json::to_vec(&report).expect("report"));
+    let online = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--json", "--save-analysis", archive.to_str().expect("path")],
+    );
+    assert_eq!(mock.requests().len(), 3);
+    let saved: Value = serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+    assert_eq!(saved["producer_report"]["notices"], report["notices"]);
+    for output in [online, offline(&archive, &["--json"])] {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let json: Value = serde_json::from_slice(&output.stdout).expect("JSON");
+        assert_eq!(json["notices"], report["notices"]);
+        assert_eq!(json["incomplete"], false);
+        assert_eq!(json["actionable_incomplete"], false);
+    }
+}
+
+#[test]
+fn audit_producer_notices_show_only_the_advisory_summary_in_human_output() {
+    let root = repo();
+    let archive = root.path().join("analysis.json");
+    let mock = server(&serde_json::to_vec(&report_with_notices()).expect("report"));
+    let online = run(
+        root.path(),
+        Some(&mock.origin()),
+        &[
+            "--quiet",
+            "--save-analysis",
+            archive.to_str().expect("path"),
+        ],
+    );
+    assert_eq!(mock.requests().len(), 3);
+    for output in [
+        online,
+        offline(&archive, &[]),
+        offline(&archive, &["--details"]),
+    ] {
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let text = stdout(&output);
+        let summary_lines: Vec<_> = text
+            .lines()
+            .filter(|line| line.contains("Advisory coverage:"))
+            .collect();
+        assert_eq!(summary_lines, [ADVISORY_COVERAGE], "{text}");
+        assert!(!text.contains(ADVISORY_DETAIL) && !text.contains(INTERPRETATION_NOTE));
+    }
+}
+
+#[test]
+fn audit_producer_notices_accept_absent_and_empty_arrays() {
+    let root = repo();
+    for (name, notices) in [("absent", None), ("empty", Some(json!([])))] {
+        let mut report = clean();
+        let fields = report.as_object_mut().expect("report object");
+        if let Some(notices) = notices.clone() {
+            fields.insert("notices".into(), notices);
+        } else {
+            fields.remove("notices");
+        }
+        let archive = root.path().join(format!("{name}.json"));
+        let mock = server(&serde_json::to_vec(&report).expect("report"));
+        let online = run(
+            root.path(),
+            Some(&mock.origin()),
+            &["--json", "--save-analysis", archive.to_str().expect("path")],
+        );
+        assert_eq!(mock.requests().len(), 3);
+        let saved: Value =
+            serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+        assert_eq!(saved["producer_report"].get("notices"), notices.as_ref());
+        for output in [online, offline(&archive, &["--json"])] {
+            assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+            let json: Value = serde_json::from_slice(&output.stdout).expect("JSON");
+            assert_eq!(json.get("notices"), notices.as_ref());
+        }
+        let human = offline(&archive, &[]);
+        assert_eq!(human.status.code(), Some(0), "{}", stderr(&human));
+        assert!(!stdout(&human).contains("Advisory coverage:"));
+    }
+}
 
 #[test]
 fn audit_details_replay_and_json_preserve_all_maintenance_facts() {

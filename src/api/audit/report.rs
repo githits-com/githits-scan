@@ -29,6 +29,13 @@ pub(crate) struct Data {
     pub findings: Findings,
     pub coverage: Coverage,
     pub unknowns: Unknowns,
+    /// Ordered informational text supplied by the producer.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notices: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub composer_platform: Vec<super::composer_platform::Platform>,
     #[serde(

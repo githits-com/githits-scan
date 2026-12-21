@@ -12,7 +12,7 @@ fn remove_projection_key(value: &mut serde_json::Value, path: &str, key: &str) {
 }
 
 fn expected_projection(mut value: serde_json::Value) -> serde_json::Value {
-    for key in ["schema_version", "notices", "future_marker"] {
+    for key in ["schema_version", "future_marker"] {
         value.as_object_mut().expect("root object").remove(key);
     }
     remove_projection_key(&mut value, "/summary", "future_marker");

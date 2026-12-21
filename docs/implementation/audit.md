@@ -1025,6 +1025,11 @@ provide only a lower bound on `summary.dependencies`. Unattributed requirements
 select no target and can name a separate manifest path. Qualified advisory rows
 can remain meaningful gaps even when they are not counted as unknown advisories.
 
+Compact audit JSON and saved analysis retain the producer's optional `notices`
+array in order. Human audit output shows the first notice beginning
+`Advisory coverage: ` as one line with the producer's caveat count. Notices are
+informational and have no effect on findings, completeness or exit status.
+
 Native event identity is registry/name/category/kind/scope/source/affected-version.
 Each event retains all distinct source-version/time/reason/reason-code/replacement
 observations and their exact affected coordinates with nonempty unique selected
@@ -1145,10 +1150,9 @@ reason does not establish license eligibility or license policy compliance.
 advisory, native lifecycle, maintenance or disagreement findings still cause exit
 1. Expected-only limits with no independent findings exit 0 while retaining their
 factual incomplete status. Unavailable Git bindings remain unknown; no Git source
-is treated as a checked registry release or an empty dependency graph. Standard
-producer caveats stay in help/docs; these result-specific coverage notes are always
-visible. Producer notice inventories are ignored. Saved analyses retain
-the consumed producer fields. Replay applies the same interpretation.
+is treated as a checked registry release or an empty dependency graph. These
+result-specific coverage notes are always visible in text. Replay applies the
+same interpretation.
 
 Composer advisory selection groups observed candidate blocks and resolver coverage by
 manifest. For a blocked release, Scan names the package, exact candidate and reported

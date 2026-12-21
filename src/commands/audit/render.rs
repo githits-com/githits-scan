@@ -17,6 +17,7 @@ pub(super) mod remediation;
 pub(super) mod support;
 
 pub(super) const REQUIRED_FILES_ACTION: &str = "check githits-scan detect and exclusions; add supported files to [lockfiles].manifests in githits-scan.toml";
+const ADVISORY_COVERAGE_PREFIX: &str = "Advisory coverage: ";
 
 pub(super) use crate::commands::safe;
 
@@ -268,6 +269,14 @@ fn header(view: &View, out: &mut dyn Write, palette: Palette) -> io::Result<()> 
     }
     if show_dependencies {
         dependency_summary(&view.summary, out)?;
+    }
+    if let Some(notice) = view
+        .notices
+        .iter()
+        .flatten()
+        .find(|notice| notice.starts_with(ADVISORY_COVERAGE_PREFIX))
+    {
+        writeln!(out, "{}", safe(notice))?;
     }
     if show_dependencies
         && view.summary.vulnerabilities == 0

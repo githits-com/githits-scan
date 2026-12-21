@@ -665,6 +665,9 @@ fn audit_saved_output_routes_reports_and_explanations_offline() {
             args.extend(["--explain", "npm:demo@1.0.0"]);
         }
         let original = offline(&path, &args);
+        assert_eq!(original.status.code(), Some(1), "{}", stderr(&original));
+        let json: Value = serde_json::from_slice(&original.stdout).expect("legacy archive JSON");
+        assert!(json.get("notices").is_none());
         args.extend(["-o", target.to_str().expect("path")]);
         let output = offline(&path, &args);
         assert_eq!(

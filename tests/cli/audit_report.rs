@@ -49,11 +49,11 @@ fn audit_report_binary_names_selected_manifests_and_useful_origins_without_a_dum
         "untargeted"
     );
     assert!(result.get("resolved_from_manifests").is_none());
+    assert_eq!(result["notices"], v["notices"]);
     for field in [
         "private_inventory",
         "native_id",
         "generated_at",
-        "notices",
         "\"occurrences\"",
         "inputs",
         "unverified",
@@ -86,6 +86,8 @@ fn audit_report_binary_human_origins_distinguish_unattributed_and_missing_inform
     }
     assert!(!out.contains("Required ranges and requesting dependencies are not provided"));
     assert!(!out.contains("unavailable package"));
+    assert!(!out.contains("Advisory coverage:"));
+    assert!(!out.contains("Producer prose is not a user-facing evidence inventory."));
     assert_eq!(requests.len(), 3);
 }
 
