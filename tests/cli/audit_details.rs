@@ -1,7 +1,7 @@
 //! Compact maintenance visibility in the real audit binary.
 use super::*;
 use crate::support::audit::{clean, findings};
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn audit_explains_advisory_source_coverage_gaps() {
@@ -80,6 +80,200 @@ fn audit_explains_advisory_source_coverage_gaps() {
             .iter()
             .any(|issue| { issue["status"] == "non_affecting" && issue["actionable"] == true })
     );
+}
+
+fn open_advisory_unknowns() -> Value {
+    let gap = |check, reason| {
+        json!({"check":check,"reason":reason,"message":"An advisory check was incomplete.",
+            "next_step":"","retry_at":null})
+    };
+    let row = |name, ids: Value, gaps: Value| {
+        json!({"coordinate":{"registry":"npm","name":name,"version":"1.0.0"},
+            "paths":["package-lock.json"],"check":"vulnerabilities","status":"unknown",
+            "reasons":["source_not_assessed"],"advisory_ids":ids,"coverage_gaps":gaps})
+    };
+    let mut individual = gap("release_source", "source_not_assessed");
+    individual["advisory_id"] = "GHSA-source".into();
+    let mut overlap = individual.clone();
+    overlap["advisory_id"] = "GHSA-overlap".into();
+    let mut capped = gap("artifact_applicability", "artifact_scope_unproved");
+    capped["advisory_count"] = 5.into();
+    capped["sample_advisory_ids"] = json!(["GHSA-sample", "GHSA-overlap", "GHSA-sample"]);
+    let mut uncapped = gap("artifact_applicability", "artifact_scope_unproved");
+    uncapped["advisory_count"] = 1.into();
+    uncapped["sample_advisory_ids"] = json!(["GHSA-complete"]);
+    let demo = row(
+        "demo",
+        json!(["GHSA-overlap", "GHSA-legacy"]),
+        json!([individual, capped, uncapped, overlap]),
+    );
+    let mut peer = demo.clone();
+    peer["coordinate"]["name"] = "peer".into();
+    peer["coverage_gaps"][1]["advisory_count"] = 4.into();
+    let mut inconsistent = capped;
+    inconsistent["advisory_count"] = 1.into();
+    let mut unnamed = gap("release_source", "source_not_assessed");
+    unnamed["message"] =
+        "There is no structured ID here, even with GHSA-prose in the message.".into();
+    let mut no_ids = row("no-ids", json!([]), json!([unnamed]));
+    no_ids["coverage_gaps"][0]["future_field"] = json!({"advisory_id":"GHSA-future"});
+    json!([
+        demo,
+        peer,
+        row("fully-named", json!([]), json!([uncapped, inconsistent])),
+        no_ids
+    ])
+}
+
+fn audit_json(output: &Output) -> Value {
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(output));
+    serde_json::from_slice(&output.stdout).expect("audit JSON")
+}
+
+#[test]
+fn audit_open_advisories_survive_live_save_and_replay() {
+    let mut report = clean();
+    report["summary"]["dependencies"] = 4.into();
+    report["summary"]["incomplete_checks"] = 4.into();
+    report["summary"]["vulnerabilities"] = 1.into();
+    report["findings"]["vulnerabilities"] = findings()["findings"]["vulnerabilities"].clone();
+    report["coverage"]["vulnerabilities"]["candidates_count"] = 4.into();
+    report["coverage"]["vulnerabilities"]["checked_count"] = 0.into();
+    report["coverage"]["vulnerabilities"]["unknown_count"] = 4.into();
+    report["coverage"]["outdated"]["candidates_count"] = 4.into();
+    report["coverage"]["outdated"]["checked_count"] = 4.into();
+    for facet in report["lifecycle"]["coverage"]
+        .as_object_mut()
+        .expect("lifecycle facets")
+        .values_mut()
+    {
+        *facet = crate::support::audit::facet(4, 4, 0, 0, 0, "npm");
+    }
+    report["unknowns"]["vulnerabilities"] = open_advisory_unknowns();
+    let root = repo();
+    let archive = root.path().join("analysis.json");
+    let mock = server(report.to_string().as_bytes());
+    let live = audit_json(&run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--json", "--save-analysis", archive.to_str().expect("path")],
+    ));
+    assert_eq!(mock.requests().len(), 3);
+    assert_eq!(live["schema_version"], 3);
+    assert_eq!(live["actionable_incomplete"], true);
+    assert_eq!(live["incomplete"], true);
+    assert_eq!(live["vulnerabilities"][0]["advisory"], "GHSA-demo");
+    let packages = |names: Value| {
+        live["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .find(|issue| issue["check"] == "vulnerabilities" && issue["packages"] == names)
+            .expect("vulnerability issue")
+    };
+    let grouped = packages(json!(["npm:demo@1.0.0", "npm:peer@1.0.0"]));
+    assert_eq!(
+        grouped,
+        &json!({
+            "actionable":true,"check":"vulnerabilities","status":"unknown",
+            "reason":"the service did not assess the release's source for related advisories",
+            "packages":["npm:demo@1.0.0", "npm:peer@1.0.0"],"files":["package-lock.json"],
+            "advisories":["GHSA-complete","GHSA-legacy","GHSA-overlap","GHSA-sample","GHSA-source"],
+            "unnamed_advisory_count":5,"registries":["npm"]
+        })
+    );
+    let fully_named = packages(json!(["npm:fully-named@1.0.0"]));
+    assert_eq!(
+        fully_named["advisories"],
+        json!(["GHSA-complete", "GHSA-overlap", "GHSA-sample"])
+    );
+    assert!(fully_named.get("unnamed_advisory_count").is_none());
+    let no_ids = packages(json!(["npm:no-ids@1.0.0"]));
+    assert!(no_ids.get("advisories").is_none());
+    assert!(no_ids.get("unnamed_advisory_count").is_none());
+
+    let saved: Value = serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
+    assert_eq!(saved["schema_version"], 2);
+    let checks = &saved["producer_report"]["unknowns"]["vulnerabilities"][0]["coverage_gaps"];
+    assert_eq!(
+        *checks,
+        report["unknowns"]["vulnerabilities"][0]["coverage_gaps"]
+    );
+    assert!(
+        saved["producer_report"]["unknowns"]["vulnerabilities"][3]["coverage_gaps"][0]
+            .get("future_field")
+            .is_none()
+    );
+    let mut replay = audit_json(&offline(&archive, &["--json"]));
+    assert_eq!(replay["analysis"]["producer_schema_version"], 6);
+    replay.as_object_mut().expect("report").remove("analysis");
+    assert_eq!(replay, live);
+
+    let human = offline(&archive, &["--details", "--no-color"]);
+    assert_eq!(human.status.code(), Some(1), "{}", stderr(&human));
+    let human = prose(&stdout(&human));
+    assert!(human.contains("Vulnerability coverage: the service did not assess the release's source for related advisories"));
+    assert!(human.contains(
+        "advisories: GHSA-complete, GHSA-legacy, GHSA-overlap, GHSA-sample, GHSA-source"
+    ));
+    assert!(!human.contains("unnamed_advisory_count") && !human.contains("GHSA-prose"));
+}
+
+#[test]
+fn audit_open_advisories_accept_raw_and_legacy_producer_versions() {
+    let root = repo();
+    let path = root.path().join("report.json");
+    let mut native = clean();
+    native["unknowns"]["vulnerabilities"] = json!([open_advisory_unknowns()[0]]);
+    let mut current = combined(native.clone());
+    fs::write(&path, current.to_string()).expect("v6 result");
+    let expected = audit_json(&offline(&path, &["--json"]))["issues"].clone();
+    current["schema_version"] = 5.into();
+    current["lifecycle"]
+        .as_object_mut()
+        .expect("lifecycle")
+        .remove("upstream_support");
+    fs::write(&path, current.to_string()).expect("v5 result");
+    assert_eq!(audit_json(&offline(&path, &["--json"]))["issues"], expected);
+    let mut compact: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/go-remediation-v4.json"))
+            .expect("v4 fixture");
+    compact["unknowns"]["vulnerabilities"] = native["unknowns"]["vulnerabilities"].clone();
+    fs::write(&path, compact.to_string()).expect("v4 result");
+    let report = audit_json(&offline(&path, &["--json"]));
+    assert_eq!(report["analysis"]["producer_schema_version"], 4);
+    let named_issue = |issues: &Value| {
+        issues
+            .as_array()
+            .expect("issues")
+            .iter()
+            .find(|issue| issue.get("advisories").is_some())
+            .expect("named issue")
+            .clone()
+    };
+    assert_eq!(named_issue(&expected)["unnamed_advisory_count"], 3);
+    assert_eq!(
+        named_issue(&expected)["advisories"],
+        json!([
+            "GHSA-complete",
+            "GHSA-legacy",
+            "GHSA-overlap",
+            "GHSA-sample",
+            "GHSA-source"
+        ])
+    );
+    assert_eq!(named_issue(&report["issues"]), named_issue(&expected));
+
+    native["unknowns"]["vulnerabilities"][0]
+        .as_object_mut()
+        .expect("unknown row")
+        .remove("coverage_gaps");
+    write_legacy_analysis(&path, &native);
+    let legacy = audit_json(&offline(&path, &["--json"]));
+    assert_eq!(legacy["analysis"]["producer_schema_version"], 3);
+    let issue = named_issue(&legacy["issues"]);
+    assert_eq!(issue["advisories"], json!(["GHSA-legacy", "GHSA-overlap"]));
+    assert!(issue.get("unnamed_advisory_count").is_none());
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::wire::{Additional, nullable, optional};
+use super::wire::{Additional, AdvisoryCheckGap, nullable, optional};
 
 use crate::api::{ApiError, UploadError, UploadFile, UploadSet};
 use crate::audit::inventory::{Observation as Entry, Scope};
@@ -56,7 +56,7 @@ pub(crate) struct Row {
     #[serde(flatten)]
     pub observation: Observation,
     pub findings: Vec<Finding>,
-    pub incomplete_checks: Vec<Gap>,
+    pub incomplete_checks: Vec<AdvisoryCheckGap>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -123,38 +123,6 @@ pub(crate) struct Finding {
     #[serde(deserialize_with = "nullable")]
     pub summary: Option<String>,
     pub verified_remedies: Vec<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct Gap {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advisory_count: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advisory_id: Option<String>,
-    pub check: String,
-    #[serde(
-        default,
-        deserialize_with = "optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    diverged_fix_boundary: Option<DivergedFixBoundary>,
-    pub message: String,
-    pub next_step: String,
-    pub reason: String,
-    #[serde(deserialize_with = "nullable")]
-    pub retry_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sample_advisory_ids: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-struct DivergedFixBoundary {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    subject: String,
-    fixes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -316,13 +284,14 @@ mod tests {
         ] {
             let mut input = base.clone();
             input[field] = valid;
-            let gap: Gap = serde_json::from_value(input.clone()).expect("gap");
+            let gap: AdvisoryCheckGap = serde_json::from_value(input.clone()).expect("gap");
             assert_eq!(serde_json::to_value(gap).expect("gap"), input);
             input[field] = serde_json::Value::Null;
-            let gap: Gap = serde_json::from_value(input.clone()).expect("absent metadata");
+            let gap: AdvisoryCheckGap =
+                serde_json::from_value(input.clone()).expect("absent metadata");
             assert_eq!(serde_json::to_value(gap).expect("gap"), base);
             input[field] = invalid;
-            assert!(serde_json::from_value::<Gap>(input).is_err());
+            assert!(serde_json::from_value::<AdvisoryCheckGap>(input).is_err());
         }
     }
 
@@ -340,7 +309,10 @@ mod tests {
                 "message":"The commits diverged.","next_step":"","retry_at":null,
                 "diverged_fix_boundary":boundary
             });
-            assert!(serde_json::from_value::<Gap>(input).is_err(), "{boundary}");
+            assert!(
+                serde_json::from_value::<AdvisoryCheckGap>(input).is_err(),
+                "{boundary}"
+            );
         }
     }
 

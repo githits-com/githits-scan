@@ -1,11 +1,12 @@
 //! Native compact report projection; only useful evidence enters the shared output.
 use std::collections::BTreeSet;
+use std::num::NonZeroU64;
 
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
     View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
 };
-use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap};
+use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap, VulnerabilityGap};
 use crate::api::audit::wire::Coordinate;
 use crate::audit::Assessment;
 use crate::coverage::{self, Attention};
@@ -99,19 +100,7 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
     let mut groups = Issues::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
-        add_issue(
-            &mut groups,
-            Issue {
-                check: g.check.clone(),
-                status: g.status.clone(),
-                reason: reasons(&g.reasons),
-                packages: BTreeSet::from([coordinate(&g.coordinate)]),
-                registries: BTreeSet::from([g.coordinate.registry.clone()]),
-                files: g.paths.iter().cloned().collect(),
-                advisories: g.advisory_ids.iter().cloned().collect(),
-                ..Issue::default()
-            },
-        );
+        add_issue(&mut groups, vulnerability_issue(g));
     }
     for g in &r.unknowns.metadata {
         add_issue(
@@ -183,6 +172,36 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
         &mut groups,
     );
     groups
+}
+
+fn vulnerability_issue(g: &VulnerabilityGap) -> Issue {
+    let mut advisories: BTreeSet<_> = g.advisory_ids.iter().cloned().collect();
+    let mut unnamed_advisory_count = 0_u64;
+    for gap in &g.coverage_gaps {
+        let named: BTreeSet<_> = gap
+            .advisory_id
+            .iter()
+            .chain(gap.sample_advisory_ids.iter().flatten())
+            .collect();
+        // The producer count applies to this gap alone. IDs can overlap across gaps.
+        let unnamed = gap
+            .advisory_count
+            .unwrap_or_default()
+            .saturating_sub(named.len() as u64);
+        unnamed_advisory_count = unnamed_advisory_count.saturating_add(unnamed);
+        advisories.extend(named.into_iter().cloned());
+    }
+    Issue {
+        check: g.check.clone(),
+        status: g.status.clone(),
+        reason: reasons(&g.reasons),
+        packages: BTreeSet::from([coordinate(&g.coordinate)]),
+        registries: BTreeSet::from([g.coordinate.registry.clone()]),
+        files: g.paths.iter().cloned().collect(),
+        advisories,
+        unnamed_advisory_count: NonZeroU64::new(unnamed_advisory_count),
+        ..Issue::default()
+    }
 }
 
 fn resolution_issue(view: &View, r: &Data, g: &ResolutionGap) -> Issue {

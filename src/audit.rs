@@ -1,6 +1,6 @@
 //! Pure interpretation of native audit evidence, never an advisory or upgrade solver.
-use crate::api::audit::components::{Gap, Row};
-use crate::api::audit::wire::MetadataCoverage;
+use crate::api::audit::components::Row;
+use crate::api::audit::wire::{AdvisoryCheckGap, MetadataCoverage};
 use crate::coverage::Attention;
 use std::collections::BTreeSet;
 
@@ -36,7 +36,7 @@ pub(crate) fn ignored<'a>(
 /// Publisher diagnostics inherit an ignore only through one finding in this usage.
 pub(crate) fn component_attention(
     row: &Row,
-    gap: &Gap,
+    gap: &AdvisoryCheckGap,
     policy: &crate::config::Audit,
 ) -> Attention {
     match (gap.check.as_str(), gap.reason.as_str()) {
@@ -58,7 +58,11 @@ pub(crate) fn component_attention(
     }
 }
 
-fn linked_to_ignored_finding(row: &Row, gap: &Gap, policy: &crate::config::Audit) -> bool {
+fn linked_to_ignored_finding(
+    row: &Row,
+    gap: &AdvisoryCheckGap,
+    policy: &crate::config::Audit,
+) -> bool {
     let Some(id) = gap
         .advisory_id
         .as_deref()

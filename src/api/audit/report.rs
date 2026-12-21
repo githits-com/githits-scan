@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::routine::RoutineUpdate;
 use super::wire::{
-    Additional, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable, optional,
+    Additional, AdvisoryCheckGap, Coordinate, MetadataCoverage, VulnerabilityCoverage, nullable,
+    optional,
 };
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -305,6 +306,8 @@ pub(crate) struct VulnerabilityGap {
     pub status: String,
     pub reasons: Vec<String>,
     pub advisory_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coverage_gaps: Vec<AdvisoryCheckGap>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

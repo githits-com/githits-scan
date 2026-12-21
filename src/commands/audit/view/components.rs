@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use crate::api::audit::components as wire;
+use crate::api::audit::wire::AdvisoryCheckGap;
 use crate::audit::{component_attention, ignored};
 use crate::config::{AdvisoryIgnore, Audit};
 use crate::coverage::Attention;
@@ -38,7 +39,7 @@ pub(in crate::commands::audit) struct Finding {
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct Gap {
     #[serde(flatten)]
-    pub facts: wire::Gap,
+    pub facts: AdvisoryCheckGap,
     pub actionable: Attention,
 }
 

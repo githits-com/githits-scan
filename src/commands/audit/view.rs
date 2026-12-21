@@ -1,5 +1,6 @@
 //! Focused command results shared by human and JSON output, without wire telemetry.
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU64;
 
 use serde::Serialize;
 
@@ -236,6 +237,8 @@ pub(super) struct Issue {
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub advisories: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub unnamed_advisory_count: Option<NonZeroU64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub package_count: Option<usize>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub registries: BTreeSet<String>,
@@ -334,6 +337,13 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     group.status = issue.status;
     group.reason = issue.reason;
     group.advisories = issue.advisories;
+    if let Some(count) = issue.unnamed_advisory_count {
+        group.unnamed_advisory_count = Some(
+            group
+                .unnamed_advisory_count
+                .map_or(count, |total| total.saturating_add(count.get())),
+        );
+    }
     group.registries.append(&mut issue.registries);
     group.packages.append(&mut issue.packages);
     group.files.append(&mut issue.files);
