@@ -131,6 +131,36 @@ fn audit_json(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).expect("audit JSON")
 }
 
+fn assert_legacy_issue_presentation(archive: &Path, mut saved: Value) {
+    let legacy = archive.with_file_name("before-structured-gaps.json");
+    for unknown in saved["producer_report"]["unknowns"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("vulnerability unknowns")
+    {
+        unknown
+            .as_object_mut()
+            .expect("unknown row")
+            .remove("coverage_gaps");
+    }
+    fs::write(&legacy, saved.to_string()).expect("legacy analysis");
+    for flags in [&["--no-color"][..], &["--details", "--no-color"][..]] {
+        let output = offline(archive, flags);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let reference = offline(&legacy, flags);
+        assert_eq!(reference.status.code(), Some(1), "{}", stderr(&reference));
+        let human = stdout(&output);
+        assert_eq!(human, stdout(&reference));
+        assert_eq!(human.matches("Vulnerability coverage: the service did not assess the release's source for related advisories").count(), 2);
+        assert!(prose(&human).contains("advisories: GHSA-legacy, GHSA-overlap"));
+    }
+    let notices = |path: &Path| {
+        audit_json(&offline(path, &["--sarif"]))["runs"][0]["invocations"][0]
+            ["toolExecutionNotifications"]
+            .clone()
+    };
+    assert_eq!(notices(archive), notices(&legacy));
+}
+
 #[test]
 fn audit_open_advisories_survive_live_save_and_replay() {
     let mut report = clean();
@@ -209,19 +239,14 @@ fn audit_open_advisories_survive_live_save_and_replay() {
     replay.as_object_mut().expect("report").remove("analysis");
     assert_eq!(replay, live);
 
-    let human = offline(&archive, &["--details", "--no-color"]);
-    assert_eq!(human.status.code(), Some(1), "{}", stderr(&human));
-    let human = prose(&stdout(&human));
-    assert!(human.contains("Vulnerability coverage: the service did not assess the release's source for related advisories"));
-    assert!(human.contains(
-        "advisory IDs (partial): GHSA-complete, GHSA-legacy, GHSA-overlap, GHSA-sample, GHSA-source"
+    let presentation = audit_json(&offline(&archive, &["--presentation-json"]));
+    assert_eq!(presentation["audit"]["issues"], live["issues"]);
+    let explanation = audit_json(&offline(
+        &archive,
+        &["--explain", "npm:demo@1.0.0", "--json"],
     ));
-    assert!(!human.contains("unnamed_advisory_count") && !human.contains("GHSA-prose"));
-    let sarif = audit_json(&offline(&archive, &["--sarif"]));
-    let notices = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"].to_string();
-    assert!(
-        notices.contains("advisory IDs (partial)") && !notices.contains("unnamed_advisory_count")
-    );
+    assert_eq!(explanation["audit_issues"], live["issues"]);
+    assert_legacy_issue_presentation(&archive, saved);
 }
 
 #[test]

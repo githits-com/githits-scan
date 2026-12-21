@@ -2,6 +2,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 
+use super::super::Format;
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
     View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
@@ -11,7 +12,7 @@ use crate::api::audit::wire::Coordinate;
 use crate::audit::Assessment;
 use crate::coverage::{self, Attention};
 
-pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
+pub(super) fn populate(view: &mut View, r: &Data) {
     for f in &r.findings.vulnerabilities {
         let mut item = finding(&f.coordinate, &f.paths);
         item.advisory = Some(f.advisory_id.clone());
@@ -74,10 +75,6 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
-    view.issues = issues(view, r, a)
-        .into_values()
-        .map(compact_issue)
-        .collect();
 }
 
 fn requester(r: &Requester) -> String {
@@ -96,11 +93,11 @@ fn finding(c: &Coordinate, paths: &[String]) -> Finding {
     }
 }
 
-fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
+pub(super) fn issues(view: &View, r: &Data, a: &Assessment, format: Format) -> Vec<Issue> {
     let mut groups = Issues::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
-        add_issue(&mut groups, vulnerability_issue(g));
+        add_issue(&mut groups, vulnerability_issue(g, format));
     }
     for g in &r.unknowns.metadata {
         add_issue(
@@ -171,13 +168,19 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
         &r.coverage.outdated,
         &mut groups,
     );
-    groups
+    groups.into_values().map(compact_issue).collect()
 }
 
-fn vulnerability_issue(g: &VulnerabilityGap) -> Issue {
+fn vulnerability_issue(g: &VulnerabilityGap, format: Format) -> Issue {
     let mut advisories: BTreeSet<_> = g.advisory_ids.iter().cloned().collect();
     let mut unnamed_advisory_count = 0_u64;
-    for gap in &g.coverage_gaps {
+    // Keep text and SARIF grouping based on the original issue-level IDs.
+    let coverage_gaps = if format.includes_fact_json() {
+        g.coverage_gaps.as_slice()
+    } else {
+        &[]
+    };
+    for gap in coverage_gaps {
         let named: BTreeSet<_> = gap
             .advisory_id
             .iter()

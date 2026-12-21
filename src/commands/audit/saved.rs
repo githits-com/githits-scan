@@ -3,7 +3,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::Path;
 
-use super::{Error, Outcome, ReplayMode, ReplayRequest, view};
+use super::{Error, Format, Outcome, ReplayMode, ReplayRequest, view};
 use crate::api::audit::Report;
 use crate::audit::{explain, saved};
 use crate::style::Palette;
@@ -76,11 +76,17 @@ pub(super) fn replay(
                 .into(),
         });
     }
+    let format = match request.mode {
+        ReplayMode::Report(format) => format,
+        ReplayMode::Explain { json: true, .. } => Format::Json,
+        ReplayMode::Explain { json: false, .. } => Format::Text,
+    };
     let (mut result, outcome) = super::project(
         &analysis.report,
         analysis.selected_manifests.into_iter().collect(),
         &analysis.audit_policy,
         analysis.skipped_components,
+        format,
     );
     match request.mode {
         ReplayMode::Explain { package, json } => {

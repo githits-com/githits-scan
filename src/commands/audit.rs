@@ -29,6 +29,12 @@ pub enum Format {
     Sarif,
 }
 
+impl Format {
+    const fn includes_fact_json(self) -> bool {
+        matches!(self, Self::Json | Self::PresentationJson)
+    }
+}
+
 /// Offline selection; focused explanations keep their established text/JSON contract.
 #[derive(Debug, Clone, Copy)]
 pub enum ReplayMode<'a> {
@@ -194,7 +200,7 @@ pub fn run(
             &locations,
         )?;
     }
-    let (mut view, outcome) = project(&report, manifests, &policy, skipped);
+    let (mut view, outcome) = project(&report, manifests, &policy, skipped, request.format);
     view.locations = locations;
     write_result(
         view,
@@ -301,6 +307,7 @@ fn project(
     manifests: Vec<String>,
     policy: &crate::config::Audit,
     skipped: Option<Vec<Skipped>>,
+    format: Format,
 ) -> (view::View, Outcome) {
     let mut assessment = crate::audit::assess(report, policy);
     assessment.incomplete |= skipped.as_ref().is_some_and(|entries| !entries.is_empty());
@@ -311,7 +318,7 @@ fn project(
         .any(|entry| entry.reason.actionable());
     assessment.actionable_incomplete |= actionable;
     let attention = assessment.attention || actionable;
-    let mut view = view::View::new(report, &assessment, manifests, policy);
+    let mut view = view::View::new(report, &assessment, manifests, policy, format);
     view.skipped_components = skipped;
     (
         view,
@@ -332,7 +339,7 @@ fn write_result(
     stdout: &mut dyn Write,
     palette: Palette,
 ) -> Result<(), Error> {
-    if matches!(format, Format::Json | Format::PresentationJson) {
+    if format.includes_fact_json() {
         result.attach_dependency_context(&report.data);
     }
     if format == Format::Sarif || (format == Format::Text && !details) {

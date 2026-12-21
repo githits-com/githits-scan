@@ -17,7 +17,14 @@ fn input() -> Value {
 fn project(input: &Value) -> View {
     let report = crate::api::audit::Report::from_bytes(&serde_json::to_vec(input).expect("bytes"))
         .expect("report");
-    audit::project(&report, Vec::new(), &crate::config::Audit::default(), None).0
+    audit::project(
+        &report,
+        Vec::new(),
+        &crate::config::Audit::default(),
+        None,
+        audit::Format::PresentationJson,
+    )
+    .0
 }
 fn plan(view: &View) -> Plan {
     let data = match &view.remediation {

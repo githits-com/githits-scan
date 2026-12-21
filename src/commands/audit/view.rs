@@ -4,6 +4,7 @@ use std::num::NonZeroU64;
 
 use serde::Serialize;
 
+use super::Format;
 use crate::api::audit::report::{
     Deprecated, DeprecationCoverage, ManifestLockMismatch, NativeConditions,
 };
@@ -371,6 +372,7 @@ impl View {
         a: &Assessment,
         manifests: Vec<String>,
         policy: &crate::config::Audit,
+        format: Format,
     ) -> Self {
         let s = &a.summary;
         let mut view = Self {
@@ -422,7 +424,8 @@ impl View {
             limitations: coverage_notices(report),
             remediation: remediation::State::Unavailable,
         };
-        report::populate(&mut view, &report.data, a);
+        report::populate(&mut view, &report.data);
+        view.issues = report::issues(&view, &report.data, a, format);
         for finding in &mut view.vulnerabilities {
             finding.ignore = finding
                 .advisory
