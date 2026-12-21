@@ -338,13 +338,6 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     group.status = issue.status;
     group.reason = issue.reason;
     group.advisories = issue.advisories;
-    if let Some(count) = issue.unnamed_advisory_count {
-        group.unnamed_advisory_count = Some(
-            group
-                .unnamed_advisory_count
-                .map_or(count, |total| total.saturating_add(count.get())),
-        );
-    }
     group.registries.append(&mut issue.registries);
     group.packages.append(&mut issue.packages);
     group.files.append(&mut issue.files);

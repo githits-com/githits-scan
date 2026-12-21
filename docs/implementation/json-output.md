@@ -146,10 +146,13 @@ deduplicated IDs the service supplied for open checks. This includes IDs on the
 unknown row, individual coverage gaps and grouped gap samples. Confirmed findings
 remain in `vulnerabilities`. An issue omits `advisories` when the service named
 none. For each grouped gap, Scan subtracts the number of distinct IDs supplied
-in that gap from its advisory count, with a minimum of zero. It sums the
-remaining slots across the issue's packages in `unnamed_advisory_count` and
-omits the field when the sum is zero. Slots can overlap across gaps or packages.
-Text and SARIF group coverage messages using the original issue-level IDs.
+in that gap from its advisory count, with a minimum of zero. When there are
+unnamed IDs, the issue has one package coordinate and
+`unnamed_advisory_count` applies only to that package. The service supplies
+too few IDs to determine overlap between packages. Issues with a zero
+remainder omit the field and still group across packages with matching
+coverage details. Text and SARIF group coverage messages using the original
+issue-level IDs.
 
 Newly saved analyses retain the structured gap evidence for replay. Older
 analyses without it still report the IDs originally retained on unknown rows.
