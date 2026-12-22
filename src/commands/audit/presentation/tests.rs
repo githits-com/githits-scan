@@ -857,5 +857,23 @@ fn repeated_limit_explanations_keep_first_appearance_and_all_raw_codes() {
     assert_eq!(document["audit"]["remediation"]["limits"]["reasons"], codes);
 }
 
+#[test]
+fn missing_version_catalog_limits_upgrade_advice_without_dismissing_removal() {
+    let mut report = input();
+    let record = &mut report["remediation"]["recommendations"][0];
+    record["outcome"] = "indeterminate".into();
+    record["changes"] = json!([]);
+    record["limitations"] = json!(["catalog_not_held"]);
+    let plan = plan(&project(&report));
+    assert_eq!(
+        plan.outcome.as_deref(),
+        Some("The service could not identify an upgrade.")
+    );
+    assert_eq!(
+        plan.limitations,
+        ["limit: no version catalog was available"]
+    );
+}
+
 mod joint;
 mod search;
