@@ -82,7 +82,7 @@ impl State {
 }
 
 #[derive(Serialize)]
-pub(in crate::commands::audit) struct Remediation<R = Record, P = PathExplanation> {
+pub(in crate::commands::audit) struct Remediation<R = Record, P = PathExplanation, S = ScopeCause> {
     // Positions address the unchanged advisory finding order; never export them.
     #[serde(skip)]
     problem_indices: BTreeSet<usize>,
@@ -93,7 +93,7 @@ pub(in crate::commands::audit) struct Remediation<R = Record, P = PathExplanatio
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub path_explanations: Vec<P>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub scope_causes: Vec<ScopeCause>,
+    pub scope_causes: Vec<S>,
     pub trace_status: String,
     pub limits: wire::Limits,
 }

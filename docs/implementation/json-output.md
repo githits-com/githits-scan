@@ -317,7 +317,17 @@ summaries omit native lifecycle counts.
 
 ### Remediation causes in whole-report JSON
 
-In `audit --json`, a cause under `path_explanations` or `recommendations`
+In `audit --json`, `path_explanations` and `scope_causes` name each finding
+set once. A `path_explanations` row carries `findings` and up to three
+`candidates`, each with `changes`, `state`, `causes` and optional
+`project_verification` but no `findings`. Candidates that are not blocked come
+first; the rest keep the producer's order, which lists the nearest candidates
+first. `omitted_candidates`, present when positive, counts the candidates left
+out of the row. A `scope_causes` row carries `scope`, `findings` when scoped to
+a subset, and `causes` for every retained cause with that scope. `limits`
+still reports only what the producer omitted.
+
+A cause under a candidate or under `recommendations`
 can carry `count` in place of `witness`. The count is the number of retained
 producer records summarized within this candidate or recommendation. Native
 applicability gaps without a supplied witness and specific search limits with
