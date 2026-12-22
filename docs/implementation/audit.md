@@ -176,7 +176,16 @@ GitHub advisory evidence remain visible when they are the only gap and
 exit 0. Findings, gaps and usage counts remain separate from package totals.
 
 Human audit output shows component findings (including ignored ones) and gaps
-first. For the remaining rows it previews the first five in report
+first. A finding can have positive evidence from one check while another
+check remains inconclusive. The text report separates those checks from the
+findings. For a component with more than five incomplete checks, default
+text groups known commit, release and module limitations by explanation.
+It lists affected advisory IDs together when no fixed version could be
+verified. It never adds counts across checks. Other checks and scheduled
+retries keep their individual messages. Focused explanations and `--details` show every check and
+its next step. Repeated source links appear once per finding.
+
+For the remaining rows it previews the first five in report
 order per group, with the full count. Component-only output lets the groups
 summarize the returned rows when there are no findings or gaps that need a
 heading. `--details` expands each group in place. The report points to it when

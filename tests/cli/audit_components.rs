@@ -1290,3 +1290,93 @@ fn audit_triage_component_does_not_offer_affected_release() {
         );
     }
 }
+
+#[test]
+fn component_preview_separates_findings_from_incomplete_checks_without_losing_evidence() {
+    let mut report = components_only();
+    with_finding(&mut report);
+    let components = &mut report["components"];
+    let row = &mut components["rows"][0];
+    row["target"] = "github:example/service".into();
+    let mut checks: Vec<_> = (0..5).map(|i| json!({
+        "check":"repository_ancestry","reason":"diverged_git_fix_boundary",
+        "message":format!("Could not verify branch {i}."), "next_step":"Check the release notes.",
+        "advisory_id":format!("GHSA-branch-{i}"), "retry_at":null
+    })).collect();
+    checks.push(json!({"check":"repository_release","reason":"invalid_range",
+        "message":"The advisory does not give a usable version range.", "advisory_id":"GHSA-example",
+        "next_step":"Review affected versions.", "retry_at":null}));
+    checks.push(json!({"check":"repository_release","reason":"future_check",
+        "message":"The publisher withdrew the release notes.", "next_step":"Check the archive.", "retry_at":null}));
+    row["incomplete_checks"] = checks.into();
+    components["summary"]["gaps"] = 7.into();
+
+    for flags in [vec![], vec!["--details"]] {
+        let output = replay_components(&report, &flags);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let text = stdout(&output);
+        let (findings, checks) = text
+            .split_once("Incomplete checks")
+            .expect("separate section");
+        assert!(findings.contains("GHSA-example (CVSS 7.2)"), "{text}");
+        assert!(
+            checks.contains("The publisher withdrew the release notes.")
+                && checks.contains("Check the archive."),
+            "{text}"
+        );
+        assert!(!checks.contains("diverged_git_fix_boundary") && !checks.contains("future_check"));
+        if flags.is_empty() {
+            assert_eq!(checks.matches("commit history").count(), 1, "{text}");
+            assert!(
+                checks.contains("affected versions") && checks.contains("--details"),
+                "{text}"
+            );
+            assert!(!checks.contains("GHSA-branch-"), "{text}");
+        } else {
+            assert_eq!(checks.matches("Could not verify branch").count(), 5);
+            assert!(
+                checks
+                    .contains("GHSA-example — The advisory does not give a usable version range.")
+            );
+        }
+    }
+}
+
+#[test]
+fn component_preview_groups_only_above_five_and_preserves_retry_times_and_fix_ids() {
+    let mut report = components_only();
+    with_gap(
+        &mut report,
+        "repository_release",
+        "go_module_tags_not_checked",
+    );
+    let gap = report["components"]["rows"][0]["incomplete_checks"][0].clone();
+    for count in [5, 6] {
+        let mut gaps = vec![gap.clone(); count];
+        gaps[0]["retry_at"] = "2026-10-10T12:00:00Z".into();
+        gaps[0]["message"] = "Waiting for a tag lookup.".into();
+        gaps[1]["check"] = "publisher_fix".into();
+        gaps[1]["reason"] = "publisher_product_fix_boundary_unproved".into();
+        gaps[1]["advisory_id"] = "GHSA-patch".into();
+        report["components"]["rows"][0]["incomplete_checks"] = gaps.into();
+        report["components"]["summary"]["gaps"] = count.into();
+        let output = replay_components(&report, &[]);
+        let text = stdout(&output);
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        assert!(
+            text.contains("Waiting for a tag lookup.") && text.contains("2026-10-10T12:00:00Z")
+        );
+        assert_eq!(text.contains("Use --details"), count > 5, "{text}");
+        assert_eq!(
+            text.contains("Go module checks are incomplete"),
+            count > 5,
+            "{text}"
+        );
+        assert_eq!(
+            text.contains("could not verify a fixed version for GHSA-patch"),
+            count > 5,
+            "{text}"
+        );
+        assert!(text.contains("GHSA-patch") && !text.contains("another found a match"));
+    }
+}

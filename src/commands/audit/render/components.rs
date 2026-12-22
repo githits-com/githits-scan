@@ -35,10 +35,11 @@ pub(super) fn write(
             results.rows.len()
         )?;
     }
-    for row in attention {
-        write_usage(row, sbom, details, out)?;
-    }
     let mut has_details = false;
+    for row in attention {
+        write_findings(row, sbom, details, out)?;
+        has_details |= write_checks(row, details, out)?;
+    }
     let remaining = results.rows.iter().filter(|row| !has_findings_or_gaps(row));
     for (identified, heading) in [
         (false, "Supplied component identities"),
@@ -222,16 +223,104 @@ pub(in crate::commands::audit) fn write_usage(
     details: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    // Focused explanations and SARIF notices keep individual checks.
+    write_findings(row, sbom, details, out)?;
+    write_checks(row, true, out)?;
+    Ok(())
+}
+
+fn write_findings(row: &Row, sbom: bool, details: bool, out: &mut dyn Write) -> io::Result<()> {
     usage_label(row, sbom, out)?;
     let mut shown = BTreeSet::new();
     for finding in &row.findings {
         let notes = finding.support.iter().filter(|note| shown.insert(*note));
         write_finding(finding, &hints(row, finding), notes, details, out)?;
     }
+    Ok(())
+}
+
+fn write_checks(row: &Row, details: bool, out: &mut dyn Write) -> io::Result<bool> {
+    if row.incomplete_checks.is_empty() {
+        return Ok(false);
+    }
+    if row.findings.is_empty() {
+        writeln!(out, "    Incomplete checks")?;
+    } else {
+        writeln!(
+            out,
+            "    Incomplete checks — one check can be inconclusive even when another found a match"
+        )?;
+    }
+    let compact = !details && row.incomplete_checks.len() > PREVIEW;
+    let mut summaries = BTreeSet::new();
+    let mut missing_fixes = BTreeSet::new();
     for gap in &row.incomplete_checks {
+        let facts = &gap.facts.evidence;
+        if !compact || facts.retry_at.is_some() {
+            write_gap(gap, out)?;
+            continue;
+        }
+        if facts.check == "publisher_fix"
+            && facts.reason == "publisher_product_fix_boundary_unproved"
+            && let Some(id) = &facts.advisory_id
+        {
+            missing_fixes.insert(id);
+            continue;
+        }
+        if let Some(summary) = check_summary(gap) {
+            summaries.insert(summary);
+            continue;
+        }
         write_gap(gap, out)?;
     }
-    Ok(())
+    for summary in &summaries {
+        super::remediation::line(summary, "      ", out)?;
+    }
+    let shortened = !summaries.is_empty() || !missing_fixes.is_empty();
+    if !missing_fixes.is_empty() {
+        let ids = list(missing_fixes);
+        super::remediation::line(
+            &format!(
+                "Scan could not verify a fixed version for {ids}. Check the release notes before upgrading."
+            ),
+            "      ",
+            out,
+        )?;
+    }
+    Ok(shortened)
+}
+
+// A single advisory can have several independent checks. Summarize the
+// limitation once per usage without adding overlapping advisory counts.
+fn check_summary(gap: &Gap) -> Option<&'static str> {
+    let facts = &gap.facts.evidence;
+    Some(match (facts.check.as_str(), facts.reason.as_str()) {
+        ("repository_ancestry", "diverged_git_fix_boundary" | "release_range_unresolved") => {
+            "The commit history is inconclusive. Check release notes for backported fixes."
+        }
+        ("repository_ancestry", "release_tag_unproved") => {
+            "Some release tags could not be verified. Compare the upstream tags with their commits."
+        }
+        (
+            "repository_ancestry",
+            "ambiguous_last_affected"
+            | "incomparable_git_boundaries"
+            | "point_git_unknown"
+            | "invalid_events",
+        ) => {
+            "Some commit ranges are unclear. Check which releases the publisher lists as affected."
+        }
+        (
+            "repository_release",
+            "invalid_range" | "product_range_unsupported" | "unqualified_package",
+        ) => {
+            "Some version ranges are unclear. Compare this release with the publisher’s affected versions."
+        }
+        ("repository_release", "go_module_tags_not_checked") => {
+            "Go module checks are incomplete. Compare module tags with the publisher’s advisory."
+        }
+        _ => return None,
+    })
 }
 
 pub(in crate::commands::audit) fn usage_label(
@@ -320,8 +409,11 @@ pub(in crate::commands::audit) fn write_finding<'a>(
     if !details {
         return Ok(());
     }
+    let mut sources = BTreeSet::new();
     for evidence in &facts.evidence {
-        if let Some(url) = &evidence.advisory_url {
+        if let Some(url) = &evidence.advisory_url
+            && sources.insert(url)
+        {
             writeln!(out, "      Advisory source: {}", safe(url))?;
         }
         if let Some(commits) = evidence
@@ -360,9 +452,13 @@ pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> i
         _ => &facts.message,
     };
     if let Some(id) = &facts.advisory_id {
-        writeln!(out, "    {} — {}", safe(id), safe(explanation))?;
+        let explanation = explanation
+            .strip_prefix(id)
+            .and_then(|rest| rest.strip_prefix(" — "))
+            .unwrap_or(explanation);
+        writeln!(out, "      {} — {}", safe(id), safe(explanation))?;
     } else {
-        writeln!(out, "    {}", safe(explanation))?;
+        writeln!(out, "      {}", safe(explanation))?;
     }
     match facts.next_step.trim() {
         "" => {}
@@ -370,15 +466,15 @@ pub(in crate::commands::audit) fn write_gap(gap: &Gap, out: &mut dyn Write) -> i
         {
             writeln!(
                 out,
-                "      Compare the action or workflow path with the affected paths in the publisher's advisory."
+                "        Compare the action or workflow path with the affected paths in the publisher's advisory."
             )?;
         }
-        _ => writeln!(out, "      {}", safe(&facts.next_step))?,
+        _ => writeln!(out, "        {}", safe(&facts.next_step))?,
     }
     if let Some(retry) = &facts.retry_at {
         writeln!(
             out,
-            "      The service supplied a retry time of {}.",
+            "        The service supplied a retry time of {}.",
             safe(retry)
         )?;
     }
