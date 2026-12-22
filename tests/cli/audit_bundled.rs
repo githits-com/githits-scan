@@ -849,6 +849,11 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
     alias["witness"]["dependency_name"] = "other-alias".into();
     let mut conditional = second.clone();
     conditional["witness"]["context"] = json!({"request":{"condition_type":"platform"}});
+    let mut optional = second.clone();
+    optional["witness"]["context"] =
+        json!({"request":{"lifecycle":"optional","selection_mode":"additive"}});
+    let mut other_optional = optional.clone();
+    other_optional["witness"]["dependency_name"] = "other-optional".into();
     let mut project = first.clone();
     project["reason"] = "project_request_change".into();
     project["witness"]["owner_role"] = "project".into();
@@ -864,10 +869,14 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
         project,
         future,
         limit,
-        limit
+        limit,
+        optional,
+        other_optional
     ]);
     data["path_explanations"][0]["causes"] = full.clone();
-    data["path_explanations"][1]["causes"] = json!([limit]);
+    let added = json!({"kind":"stopped","operation":"selection","reason":"added_requirement_limit",
+        "next_action":"none_available","witness":{"source":{"path":"package-lock.json"}}});
+    data["path_explanations"][1]["causes"] = json!([limit, added, added]);
     data["limits"]["reasons"] = json!(["lookup_limit"]);
     data["recommendations"][0]["causes"] = json!([first, first, second]);
 
@@ -935,20 +944,40 @@ fn assert_compact_candidate_causes(paths: &Value, future: &Value) {
     assert_eq!(paths[0]["changes"][0]["target_version"], "2.0.0");
     assert_eq!(paths[0]["findings"][0]["package"], "npm:demo@1.0.0");
     assert_eq!(causes.len(), 6);
-    assert_eq!(causes[0]["count"], 2);
+    // Upstream requests on one lockfile group per candidate and name each dependency.
+    assert_eq!(causes[0]["count"], 3);
     assert_eq!(causes[0]["example"]["owner"]["name"], "example-parent");
     assert_eq!(causes[0]["example"]["requested_requirement"], "<2");
     assert!(causes[0]["example"].get("declaration_ref").is_none());
+    let names = causes[0]["dependency_names"].as_array().expect("names");
+    assert_eq!(names.len(), 2);
+    assert!(names.contains(&json!("other-alias")));
+    // A qualifying context never hides behind another request's example.
+    assert_eq!(causes[1]["count"], 1);
     assert_eq!(
-        causes[1]["witness"]["context"]["request"]["condition_type"],
+        causes[1]["example"]["context"]["request"]["condition_type"],
         "platform"
     );
-    assert_eq!(causes[2]["example"]["dependency_name"], "other-alias");
-    assert_eq!(causes[3]["witness"]["owner_role"], "project");
-    assert_eq!(&causes[4], future);
+    assert!(causes[1].get("dependency_names").is_none());
+    assert_eq!(causes[2]["witness"]["owner_role"], "project");
+    assert_eq!(&causes[3], future);
+    assert_eq!(causes[4]["count"], 2);
+    assert!(causes[4].get("witness").is_none());
     assert_eq!(causes[5]["count"], 2);
-    assert!(causes[5].get("witness").is_none());
+    assert_eq!(
+        causes[5]["example"]["context"]["request"]["lifecycle"],
+        "optional"
+    );
+    assert!(
+        causes[5]["dependency_names"]
+            .as_array()
+            .expect("optional names")
+            .contains(&json!("other-optional"))
+    );
     assert_eq!(paths[1]["causes"][0]["count"], 1);
+    assert_eq!(paths[1]["causes"][1]["reason"], "added_requirement_limit");
+    assert_eq!(paths[1]["causes"][1]["count"], 2);
+    assert!(paths[1]["causes"][1].get("witness").is_none());
 }
 
 #[test]
@@ -991,4 +1020,5 @@ fn audit_compact_json_uses_an_identifiable_upstream_example() {
     assert_eq!(causes[0]["witness"]["owner"], json!({}));
     assert_eq!(causes[1]["count"], 2);
     assert_eq!(causes[1]["example"]["owner"]["name"], "example-parent");
+    assert!(causes[1].get("dependency_names").is_none());
 }

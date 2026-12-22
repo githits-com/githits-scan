@@ -1,5 +1,5 @@
 //! Group decisive evidence within one candidate or recommendation.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -23,8 +23,15 @@ pub(in crate::commands::audit) struct CauseSummary {
     reason: String,
     next_action: String,
     count: usize,
+    /// Every dependency the grouped requests constrain, when there is more than one.
+    #[serde(skip_serializing_if = "single")]
+    dependency_names: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     example: Option<Map<String, Value>>,
+}
+
+fn single(names: &BTreeSet<String>) -> bool {
+    names.len() < 2
 }
 
 #[derive(Clone, Copy)]
@@ -35,14 +42,17 @@ enum Decision {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
+    // One candidate's upstream requests on one lockfile. A request qualified by
+    // non-routine context groups only with requests carrying the same context.
     UpstreamConflict {
         path: String,
-        dependency_name: String,
         next_action: String,
+        context: Option<String>,
     },
     NativeApplicability,
     ClosureRequestLimit,
     InventoryLookupLimit,
+    AddedRequirementLimit,
 }
 
 /// The same report fields with the compact treatment of recommendation and path causes.
@@ -109,11 +119,17 @@ fn group_causes(causes: Vec<Cause>, decision: Decision) -> Vec<CompactCause> {
         let curated = direct || curate_applicability(&mut cause);
         if let Some(key) = group(&cause, decision, direct) {
             let include_example = matches!(key, Group::UpstreamConflict { .. });
-            groups
+            let dependency_name = cause
+                .witness
+                .get("dependency_name")
+                .and_then(Value::as_str)
+                .filter(|_| include_example)
+                .map(str::to_owned);
+            let (_, summary) = groups
                 .entry(key)
-                .or_insert_with(|| (index, CauseSummary::new(cause, include_example)))
-                .1
-                .count += 1;
+                .or_insert_with(|| (index, CauseSummary::new(cause, include_example)));
+            summary.count += 1;
+            summary.dependency_names.extend(dependency_name);
             continue;
         }
         let cause = CompactCause::Exact(cause);
@@ -138,6 +154,7 @@ impl CauseSummary {
             reason: cause.reason,
             next_action: cause.next_action,
             count: 0,
+            dependency_names: BTreeSet::new(),
             example: include_example.then_some(cause.witness),
         }
     }
@@ -162,6 +179,9 @@ fn group(cause: &Cause, decision: Decision, direct: bool) -> Option<Group> {
         ("stopped", "inventory", "lookup_limit", "none_available") => {
             Some(Group::InventoryLookupLimit)
         }
+        ("stopped", "selection", "added_requirement_limit", "none_available") => {
+            Some(Group::AddedRequirementLimit)
+        }
         (
             "blocker",
             "request",
@@ -179,14 +199,14 @@ fn group(cause: &Cause, decision: Decision, direct: bool) -> Option<Group> {
 
 fn upstream_conflict(cause: &Cause) -> Option<Group> {
     let path = cause.witness.get("path")?.as_str()?;
-    let dependency_name = cause.witness.get("dependency_name")?.as_str()?;
+    cause.witness.get("dependency_name")?.as_str()?;
     if cause.witness.contains_key("other_target_versions") {
         return None;
     }
     Some(Group::UpstreamConflict {
         path: path.into(),
-        dependency_name: dependency_name.into(),
         next_action: cause.next_action.clone(),
+        context: cause.witness.get("context").map(Value::to_string),
     })
 }
 
@@ -260,6 +280,8 @@ fn curate_request(cause: &mut Cause) -> bool {
                     | "requirement_status"
                     | "basis"
                     | "other_target_versions"
+                    // Non-routine context stays with the request and keys its group.
+                    | "context"
             )
         })
 }

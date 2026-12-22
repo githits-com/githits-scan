@@ -322,9 +322,11 @@ can carry `count` in place of `witness`. The count is the number of retained
 producer records summarized within this candidate or recommendation. Native
 applicability gaps without a supplied witness and specific search limits with
 no next action can use this form. A recorded applicability witness retains the
-request and its conditions using the same clause fields as recommendation checks. A known upstream requirement that excludes a rejected target carries
-one `example` request for the affected input path, authored dependency and
-next action. Each candidate keeps its exact changes, disposition and project
+request and its conditions using the same clause fields as recommendation checks. Known upstream requirements that exclude a rejected target are
+summarized per candidate, input path, next action and any non-routine request
+context. The summary carries one `example` request with that context and, when
+the requests constrain more than one dependency, the sorted
+`dependency_names`. Each candidate keeps its exact changes, disposition and project
 verification. Project edits, material qualifications, and individual request
 conflicts on a selected recommendation stay attached to their decision. For
 known direct request causes, Scan omits routine context and redundant
