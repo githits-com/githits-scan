@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::wire::{Additional, nullable, optional};
+use super::wire::{Additional, AdvisoryCheckGap, nullable, optional};
 
 use crate::api::{ApiError, UploadError, UploadFile, UploadSet};
 use crate::audit::inventory::{Observation as Entry, Scope};
@@ -127,26 +127,14 @@ pub(crate) struct Finding {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Gap {
-    #[serde(flatten, skip_serializing)]
-    _additional: Additional,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advisory_count: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advisory_id: Option<String>,
-    pub check: String,
+    #[serde(flatten)]
+    pub evidence: AdvisoryCheckGap,
     #[serde(
         default,
         deserialize_with = "optional",
         skip_serializing_if = "Option::is_none"
     )]
     diverged_fix_boundary: Option<DivergedFixBoundary>,
-    pub message: String,
-    pub next_step: String,
-    pub reason: String,
-    #[serde(deserialize_with = "nullable")]
-    pub retry_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sample_advisory_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

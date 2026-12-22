@@ -1,8 +1,10 @@
 //! Focused command results shared by human and JSON output, without wire telemetry.
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU64;
 
 use serde::Serialize;
 
+use super::Format;
 use crate::api::audit::report::{
     Deprecated, DeprecationCoverage, ManifestLockMismatch, NativeConditions,
 };
@@ -46,6 +48,8 @@ pub(super) struct View {
     pub vulnerabilities: Vec<Finding>,
     #[serde(skip)]
     pub coverage_notes: BTreeMap<String, Vec<String>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bundled: Option<Bundled>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +149,8 @@ pub(super) struct Finding {
     pub package: String,
     pub files: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) coordinate: Option<Coordinate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ignored: bool,
@@ -233,6 +239,8 @@ pub(super) struct Issue {
     pub missing_requests: Vec<MissingRequest>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub advisories: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unnamed_advisory_count: Option<NonZeroU64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_count: Option<usize>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -339,11 +347,27 @@ fn add_issue(groups: &mut Issues, mut issue: Issue) {
     group.missing_requests.append(&mut issue.missing_requests);
 }
 impl View {
+    pub(super) fn attach_dependency_context(&mut self, data: &crate::api::audit::report::Data) {
+        self.schema_version = 3;
+        let context = crate::audit::dependency_context::for_findings(data);
+        self.dependency_copies = context.rows;
+        // The view preserves producer order when building vulnerability findings.
+        for (finding, fact) in self
+            .vulnerabilities
+            .iter_mut()
+            .zip(&data.findings.vulnerabilities)
+            .filter(|(finding, _)| context.ambiguous_labels.contains(&finding.package))
+        {
+            finding.coordinate = Some(fact.coordinate.clone());
+        }
+    }
+
     pub(super) fn new(
         report: &Report,
         a: &Assessment,
         manifests: Vec<String>,
         policy: &crate::config::Audit,
+        format: Format,
     ) -> Self {
         let s = &a.summary;
         let mut view = Self {
@@ -374,6 +398,7 @@ impl View {
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
             coverage_notes: BTreeMap::new(),
+            dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report
                 .data
@@ -395,7 +420,11 @@ impl View {
             limitations: coverage_notices(report),
             remediation: remediation::State::Unavailable,
         };
-        report::populate(&mut view, &report.data, a);
+        report::populate(&mut view, &report.data);
+        if matches!(format, Format::Text) {
+            report::attach_coverage_notes(&mut view, &report.data);
+        }
+        view.issues = report::issues(&view, &report.data, a, format);
         for finding in &mut view.vulnerabilities {
             finding.ignore = finding
                 .advisory

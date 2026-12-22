@@ -108,16 +108,16 @@ fn assert_saved_case(path: &Path, case: &Case, covered: bool) {
         assert!(output.stderr.is_empty(), "{}", stderr(&output));
         assert_label(&stdout(&output), case.2);
     }
-    for (args, field) in [
-        (vec!["--json"], "vulnerabilities"),
-        (vec!["--explain", "npm:demo@1.0.0", "--json"], "problems"),
+    for (args, field, schema) in [
+        (vec!["--json"], "vulnerabilities", 3),
+        (vec!["--explain", "npm:demo@1.0.0", "--json"], "problems", 2),
     ] {
         let output = offline(path, &args);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         assert!(output.stderr.is_empty(), "{}", stderr(&output));
         let view: Value = serde_json::from_slice(&output.stdout).expect("view JSON");
         assert_facts(&view[field][0], case);
-        assert_eq!(view["schema_version"], 2, "{view}");
+        assert_eq!(view["schema_version"], schema, "{view}");
     }
     assert_eq!(fs::read(path).expect("unchanged archive"), bytes);
 }
@@ -344,7 +344,12 @@ fn audit_presentation_coverage_advice_matches_the_exact_vulnerable_package_once(
     });
     let mut other = row.clone();
     other["coordinate"]["version"] = "2.0.0".into();
-    other["coverage_gaps"] = json!([{"message":"Other version.", "next_step":"Other advice."}]);
+    other["coverage_gaps"][0]["message"] = "Other version.".into();
+    other["coverage_gaps"][0]["next_step"] = "Other advice.".into();
+    other["coverage_gaps"]
+        .as_array_mut()
+        .expect("gaps")
+        .truncate(1);
     report["unknowns"]["vulnerabilities"] = json!([other, row]);
     for covered in [true, false] {
         let report = &mut input["producer_report"];
@@ -393,6 +398,55 @@ fn audit_presentation_coverage_advice_matches_the_exact_vulnerable_package_once(
             assert!(text.contains(r"\nDo not reinstall."), "{text}");
             assert!(
                 !text.contains("Other advice.") && !text.contains("version_not_listed"),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_presentation_distinguishes_a_malicious_pin_from_an_unlisted_version() {
+    let root = repo();
+    let path = root.path().join("removed.json");
+    let mut input = archive();
+    let report = &mut input["producer_report"];
+    report["unknowns"]["vulnerabilities"] = json!([{
+        "coordinate": report["findings"]["vulnerabilities"][0]["coordinate"],
+        "paths": ["package-lock.json"], "check": "vulnerabilities",
+        "status": "affected", "reasons": ["source_unavailable"], "advisory_ids": [],
+        "coverage_gaps": [{
+            "message": "A malware advisory affects demo 1.0.0. npm does not list demo 1.0.0.",
+            "next_step": "Check your lockfile and cached copies.",
+            "check": "release_metadata", "reason": "version_not_listed", "retry_at": null
+        }]
+    }]);
+    for malicious in [true, false] {
+        input["producer_report"]["findings"]["vulnerabilities"][0]["malicious"] = malicious.into();
+        fs::write(&path, input.to_string()).expect("write archive");
+        for args in [
+            vec![],
+            vec!["--details"],
+            vec!["--explain", "npm:demo@1.0.0"],
+        ] {
+            let output = offline(&path, &args);
+            assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+            let text = stdout(&output)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                text.contains("Your lockfile still pins demo 1.0.0"),
+                malicious,
+                "{text}"
+            );
+            assert_eq!(
+                text.contains("Remove cached copies of this version before reinstalling."),
+                malicious,
+                "{text}"
+            );
+            assert_eq!(
+                text.contains("Check your lockfile and cached copies."),
+                !malicious,
                 "{text}"
             );
         }

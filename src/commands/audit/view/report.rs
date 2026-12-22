@@ -1,16 +1,18 @@
 //! Native compact report projection; only useful evidence enters the shared output.
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU64;
 
+use super::super::Format;
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
     View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
 };
-use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap};
-use crate::api::audit::wire::Coordinate;
+use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap, VulnerabilityGap};
+use crate::api::audit::wire::{AdvisoryCheckGap, Coordinate};
 use crate::audit::Assessment;
 use crate::coverage::{self, Attention};
 
-pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
+pub(super) fn populate(view: &mut View, r: &Data) {
     for f in &r.findings.vulnerabilities {
         let mut item = finding(&f.coordinate, &f.paths);
         item.advisory = Some(f.advisory_id.clone());
@@ -73,14 +75,9 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
-    attach_coverage_notes(view, r);
-    view.issues = issues(view, r, a)
-        .into_values()
-        .map(compact_issue)
-        .collect();
 }
 
-fn attach_coverage_notes(view: &mut View, report: &Data) {
+pub(super) fn attach_coverage_notes(view: &mut View, report: &Data) {
     let mut matched = BTreeMap::new();
     for row in &report.unknowns.vulnerabilities {
         for gap in &row.coverage_gaps {
@@ -90,20 +87,51 @@ fn attach_coverage_notes(view: &mut View, report: &Data) {
                 .push(gap);
         }
     }
+    let malicious: BTreeSet<_> = report
+        .findings
+        .vulnerabilities
+        .iter()
+        .filter(|f| f.malicious)
+        .map(|f| &f.coordinate)
+        .collect();
     for finding in &report.findings.vulnerabilities {
         let Some(gaps) = matched.remove(&finding.coordinate) else {
             continue;
         };
+        let pin = malicious.contains(&finding.coordinate);
         let mut seen = BTreeSet::new();
         let notes = gaps
             .into_iter()
-            .flat_map(|gap| [gap.message.trim(), gap.next_step.trim()])
-            .filter(|text| !text.is_empty() && seen.insert(*text))
-            .map(crate::commands::safe)
+            .flat_map(|gap| coverage_advice(&finding.coordinate, gap, pin))
+            .filter(|text| !text.is_empty() && seen.insert(text.clone()))
             .collect();
         view.coverage_notes
             .insert(coordinate(&finding.coordinate), notes);
     }
+}
+
+fn coverage_advice(c: &Coordinate, gap: &AdvisoryCheckGap, malicious: bool) -> [String; 2] {
+    use crate::commands::safe;
+    let message = gap.message.trim();
+    let action = gap.next_step.trim();
+    // Only expand the generic npm advice. Preserve specific replacement guidance.
+    if malicious
+        && c.registry == "npm"
+        && gap.check == "release_metadata"
+        && gap.reason == "version_not_listed"
+        && action == "Check your lockfile and cached copies."
+        && message
+            == format!(
+                "A malware advisory affects {0} {1}. npm does not list {0} {1}.",
+                c.name, c.version
+            )
+    {
+        return [
+            format!("Your lockfile still pins {} {}. npm no longer lists this version, but cached copies may still contain malware.", safe(&c.name), safe(&c.version)),
+            "Replace the affected version and regenerate the lockfile. Remove cached copies of this version before reinstalling.".into()
+        ];
+    }
+    [safe(message), safe(action)]
 }
 
 fn requester(r: &Requester) -> String {
@@ -122,23 +150,18 @@ fn finding(c: &Coordinate, paths: &[String]) -> Finding {
     }
 }
 
-fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
+pub(super) fn issues(view: &View, r: &Data, a: &Assessment, format: Format) -> Vec<Issue> {
     let mut groups = Issues::new();
+    let mut counted_vulnerability_issues = Vec::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
-        add_issue(
-            &mut groups,
-            Issue {
-                check: g.check.clone(),
-                status: g.status.clone(),
-                reason: reasons(&g.reasons),
-                packages: BTreeSet::from([coordinate(&g.coordinate)]),
-                registries: BTreeSet::from([g.coordinate.registry.clone()]),
-                files: g.paths.iter().cloned().collect(),
-                advisories: g.advisory_ids.iter().cloned().collect(),
-                ..Issue::default()
-            },
-        );
+        let issue = vulnerability_issue(g, format);
+        // Matching samples do not establish that the unnamed IDs overlap.
+        if issue.unnamed_advisory_count.is_some() {
+            counted_vulnerability_issues.push(issue);
+        } else {
+            add_issue(&mut groups, issue);
+        }
     }
     for g in &r.unknowns.metadata {
         add_issue(
@@ -210,6 +233,46 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
         &mut groups,
     );
     groups
+        .into_values()
+        .map(compact_issue)
+        .chain(counted_vulnerability_issues)
+        .collect()
+}
+
+fn vulnerability_issue(g: &VulnerabilityGap, format: Format) -> Issue {
+    let mut advisories: BTreeSet<_> = g.advisory_ids.iter().cloned().collect();
+    let mut unnamed_advisory_count = 0_u64;
+    // Keep text and SARIF grouping based on the original issue-level IDs.
+    let coverage_gaps = if format.includes_fact_json() {
+        g.coverage_gaps.as_slice()
+    } else {
+        &[]
+    };
+    for gap in coverage_gaps {
+        let named: BTreeSet<_> = gap
+            .advisory_id
+            .iter()
+            .chain(gap.sample_advisory_ids.iter().flatten())
+            .collect();
+        // The producer count applies to this gap alone. IDs can overlap across gaps.
+        let unnamed = gap
+            .advisory_count
+            .unwrap_or_default()
+            .saturating_sub(named.len() as u64);
+        unnamed_advisory_count = unnamed_advisory_count.saturating_add(unnamed);
+        advisories.extend(named.into_iter().cloned());
+    }
+    Issue {
+        check: g.check.clone(),
+        status: g.status.clone(),
+        reason: reasons(&g.reasons),
+        packages: BTreeSet::from([coordinate(&g.coordinate)]),
+        registries: BTreeSet::from([g.coordinate.registry.clone()]),
+        files: g.paths.iter().cloned().collect(),
+        advisories,
+        unnamed_advisory_count: NonZeroU64::new(unnamed_advisory_count),
+        ..Issue::default()
+    }
 }
 
 fn resolution_issue(view: &View, r: &Data, g: &ResolutionGap) -> Issue {
