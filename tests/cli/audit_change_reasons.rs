@@ -624,7 +624,13 @@ fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
     let mut unchecked = routine.clone();
     unchecked["result"] = "unchecked".into();
     let checks = json!([routine, joint, qualified, targeted, older, unchecked]);
-    input["remediation"]["recommendations"][0]["request_checks"] = checks.clone();
+    let recommendations = input["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("recommendations");
+    recommendations[0]["request_checks"] = checks.clone();
+    let mut routine_only = recommendations[0].clone();
+    routine_only["request_checks"] = json!([routine]);
+    recommendations.push(routine_only);
 
     let compact = execute_report(&input, &["--json"]);
     assert_eq!(compact.status.code(), Some(1), "{}", stderr(&compact));
@@ -634,8 +640,11 @@ fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
         compact.pointer(pointer),
         Some(&json!([joint, qualified, targeted, older, unchecked]))
     );
+    let routine_pointer = "/remediation/recommendations/1/request_checks";
+    assert_eq!(compact.pointer(routine_pointer), Some(&json!([])));
 
     let focused = explain(&input, true);
     let focused: Value = serde_json::from_slice(&focused.stdout).expect("focused JSON");
     assert_eq!(focused.pointer(pointer), Some(&checks));
+    assert_eq!(focused.pointer(routine_pointer), Some(&json!([routine])));
 }
