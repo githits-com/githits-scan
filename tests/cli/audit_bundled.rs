@@ -878,7 +878,10 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
         "next_action":"none_available","witness":{"source":{"path":"package-lock.json"}}});
     data["path_explanations"][1]["causes"] = json!([limit, added, added]);
     data["limits"]["reasons"] = json!(["lookup_limit"]);
-    data["recommendations"][0]["causes"] = json!([first, first, second]);
+    let mut target = conditional.clone();
+    target["witness"]["context"] = json!({"request":{"condition_type":"target"}});
+    data["recommendations"][0]["causes"] =
+        json!([first, first, second, conditional, conditional, target]);
 
     let root = repo();
     let archive_path = root.path().join("analysis.json");
@@ -908,12 +911,7 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
         4
     );
 
-    let selected = compact["remediation"]["recommendations"][0]["causes"]
-        .as_array()
-        .expect("recommendation causes");
-    assert_eq!(selected.len(), 2);
-    assert_eq!(selected[0]["witness"]["owner"]["name"], "example-parent");
-    assert_eq!(selected[1]["witness"]["owner"]["name"], "another-parent");
+    assert_compact_recommendation_causes(&compact["remediation"]["recommendations"][0]["causes"]);
 
     let archived: Value =
         serde_json::from_slice(&std::fs::read(&archive_path).expect("file")).expect("analysis");
@@ -935,6 +933,22 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
     assert_eq!(
         presented["audit"]["remediation"]["path_explanations"][0]["causes"],
         full
+    );
+}
+
+// Identical causes collapse; differently qualified ones stay separate.
+fn assert_compact_recommendation_causes(causes: &Value) {
+    let selected = causes.as_array().expect("recommendation causes");
+    assert_eq!(selected.len(), 4);
+    assert_eq!(selected[0]["witness"]["owner"]["name"], "example-parent");
+    assert_eq!(selected[1]["witness"]["owner"]["name"], "another-parent");
+    assert_eq!(
+        selected[2]["witness"]["context"]["request"]["condition_type"],
+        "platform"
+    );
+    assert_eq!(
+        selected[3]["witness"]["context"]["request"]["condition_type"],
+        "target"
     );
 }
 
