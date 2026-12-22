@@ -320,8 +320,9 @@ summaries omit native lifecycle counts.
 In `audit --json`, a cause under `path_explanations` or `recommendations`
 can carry `count` in place of `witness`. The count is the number of retained
 producer records summarized within this candidate or recommendation. Native
-applicability gaps and specific search limits with no next action can use this
-form. A known upstream requirement that excludes a rejected target carries
+applicability gaps without a supplied witness and specific search limits with
+no next action can use this form. A recorded applicability witness retains the
+request and its conditions using the same clause fields as recommendation checks. A known upstream requirement that excludes a rejected target carries
 one `example` request for the affected input path, authored dependency and
 next action. Each candidate keeps its exact changes, disposition and project
 verification. Project edits, material qualifications, and individual request
@@ -397,16 +398,19 @@ directive edit in the action summary.
 `remediation.recommendations[].request_checks` is optional. Whole-report
 `audit --json` retains non-matched checks, qualified clauses within a matched
 check, and matched clauses proving a requirement between two proposed releases
-in the same action and file. Routine passing clauses on unchanged requirements
-are available in focused `audit_explanation`, presentation JSON's `audit` and
+in the same action and file. A passing clause stays when it carries conditional
+evidence or an older archive does not establish whether there were conditions.
+Routine passing clauses on unchanged requirements are available in focused `audit_explanation`, presentation JSON's `audit` and
 the saved producer report. In whole-report JSON a present empty array means
 there are no retained clauses relevant to the action. An absent array means
 no checks were supplied.
 
 Each check carries `owner`, `path`, nullable `dependency_name`, the canonical
 `target`, open `result` and its `clauses`. The consumed clause contains `request`,
-`participation.status`, `effective_membership` and optional `binding` and
-`declaration_capture`. Older archives can omit those last two fields on
+`participation.status`, `effective_membership` and optional `binding`,
+`declaration_capture` and `conditions`. An explicit empty `conditions` array
+records that no conditions were supplied for the clause. Older archives can
+omit `conditions` and can omit `binding` and `declaration_capture` on
 search-witness clauses. Open values stay in facts. Recommendation checks and
 search-witness checks keep their separate scope and original order.
 

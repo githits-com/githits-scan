@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::{Cause, PathExplanation, Record, Remediation, State, request_checks};
+use crate::api::audit::remediation::request_checks::decode;
 
 /// Either an exact cause or a count of recurring evidence in the same decision.
 #[derive(Serialize, PartialEq, Eq)]
@@ -105,6 +106,7 @@ fn group_causes(causes: Vec<Cause>, decision: Decision) -> Vec<CompactCause> {
     let mut groups = BTreeMap::<Group, (usize, CauseSummary)>::new();
     for (index, mut cause) in causes.into_iter().enumerate() {
         let direct = curate_request(&mut cause);
+        let curated = direct || curate_applicability(&mut cause);
         if let Some(key) = group(&cause, decision, direct) {
             let include_example = matches!(key, Group::UpstreamConflict { .. });
             groups
@@ -115,7 +117,7 @@ fn group_causes(causes: Vec<Cause>, decision: Decision) -> Vec<CompactCause> {
             continue;
         }
         let cause = CompactCause::Exact(cause);
-        if !direct || !exact.iter().any(|(_, existing)| existing == &cause) {
+        if !curated || !exact.iter().any(|(_, existing)| existing == &cause) {
             exact.push((index, cause));
         }
     }
@@ -149,7 +151,9 @@ fn group(cause: &Cause, decision: Decision, direct: bool) -> Option<Group> {
         cause.reason.as_str(),
         next_action,
     ) {
-        ("unavailable", "membership", "native_applicability_not_checked", "none_available") => {
+        ("unavailable", "membership", "native_applicability_not_checked", "none_available")
+            if cause.witness.is_empty() =>
+        {
             Some(Group::NativeApplicability)
         }
         ("stopped", "closure", "closure_request_limit", "none_available") => {
@@ -234,7 +238,11 @@ fn curate_request(cause: &mut Cause) -> bool {
     }
     // A qualifying condition or new witness field must not disappear behind
     // an example from another request.
-    evidence.get("owner").is_some_and(Value::is_object)
+    evidence
+        .get("owner")
+        .and_then(|owner| owner.get("name"))
+        .and_then(Value::as_str)
+        .is_some_and(|name| !name.trim().is_empty())
         && evidence
             .get("requested_requirement")
             .and_then(Value::as_str)
@@ -254,6 +262,35 @@ fn curate_request(cause: &mut Cause) -> bool {
                     | "other_target_versions"
             )
         })
+}
+
+// The verdict alone does not identify a conditional requirement. Use the same
+// request-check facts as the rest of the report and retain its enclosing scope.
+fn curate_applicability(cause: &mut Cause) -> bool {
+    if (
+        cause.kind.as_str(),
+        cause.operation.as_str(),
+        cause.reason.as_str(),
+        cause.next_action.as_str(),
+    ) != (
+        "unavailable",
+        "membership",
+        "native_applicability_not_checked",
+        "none_available",
+    ) {
+        return false;
+    }
+    let Some(raw) = cause.witness.get("request_checks") else {
+        return false;
+    };
+    let Ok(Some(checks)) = decode(raw) else {
+        return false;
+    };
+    let Ok(projected) = serde_json::to_value(checks) else {
+        return false;
+    };
+    cause.witness.insert("request_checks".into(), projected);
+    true
 }
 
 fn routine_reference(reference: &Value, path: Option<&Value>) -> bool {

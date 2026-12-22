@@ -606,15 +606,24 @@ fn audit_change_reason_advisory_only_joint_changes_keep_request_relationship() {
 #[test]
 fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
     let mut input = graph();
-    let joint = joint_request_check();
+    let mut joint = joint_request_check();
+    joint["clauses"][0]["conditions"] = json!([]);
     let mut routine = joint.clone();
     routine["owner"]["name"] = "unchanged-parent".into();
     routine["clauses"][0]["request"]["owner"]["name"] = "unchanged-parent".into();
     let mut qualified = routine.clone();
     qualified["clauses"][0]["participation"]["status"] = "conditional".into();
+    let mut targeted = routine.clone();
+    targeted["clauses"][0]["conditions"] =
+        json!([{"kind":"target","status":"captured","expression":"cfg(unix)"}]);
+    let mut older = routine.clone();
+    older["clauses"][0]
+        .as_object_mut()
+        .expect("clause")
+        .remove("conditions");
     let mut unchecked = routine.clone();
     unchecked["result"] = "unchecked".into();
-    let checks = json!([routine, joint, qualified, unchecked]);
+    let checks = json!([routine, joint, qualified, targeted, older, unchecked]);
     input["remediation"]["recommendations"][0]["request_checks"] = checks.clone();
 
     let compact = execute_report(&input, &["--json"]);
@@ -623,7 +632,7 @@ fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
     let pointer = "/remediation/recommendations/0/request_checks";
     assert_eq!(
         compact.pointer(pointer),
-        Some(&json!([joint, qualified, unchecked]))
+        Some(&json!([joint, qualified, targeted, older, unchecked]))
     );
 
     let focused = explain(&input, true);

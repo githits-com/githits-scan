@@ -21,6 +21,7 @@ pub(super) fn retained(checks: Vec<RequestCheck>, changes: &[Change]) -> Vec<Req
                 .filter(|clause| {
                     qualified(clause)
                         || clause.effective_membership.reason.is_some()
+                        || !matches!(clause.conditions.as_deref(), Some([]))
                         || (joint && replacement(&check, clause).is_some())
                 })
                 .collect();

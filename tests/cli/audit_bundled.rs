@@ -950,3 +950,45 @@ fn assert_compact_candidate_causes(paths: &Value, future: &Value) {
     assert!(causes[5].get("witness").is_none());
     assert_eq!(paths[1]["causes"][0]["count"], 1);
 }
+
+#[test]
+fn audit_compact_json_names_the_unchecked_conditional_requirement() {
+    let mut report = combined_decisions();
+    let mut check: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/audit/joint-request-check.json"))
+            .expect("request check");
+    check["result"] = "unchecked".into();
+    check["clauses"][0]["conditions"] =
+        json!([{"kind":"target","status":"captured","expression":"cfg(unix)"}]);
+    check["clauses"][0]["participation"]["status"] = "conditional".into();
+    check["clauses"][0]["ordinal"] = 1.into();
+    report["remediation"]["path_explanations"][1]["causes"] = json!([{
+        "kind":"unavailable","operation":"membership","reason":"native_applicability_not_checked",
+        "next_action":"none_available","witness":{"request_checks":[check]},
+    }]);
+    let compact = document(&show(&report, &["--json"]), 1);
+    let cause = &compact["remediation"]["path_explanations"][1]["causes"][0];
+    let request = &cause["witness"]["request_checks"][0];
+    assert_eq!(request["dependency_name"], "alias");
+    assert_eq!(request["path"], "package-lock.json");
+    assert_eq!(
+        request["clauses"][0]["conditions"][0]["expression"],
+        "cfg(unix)"
+    );
+    assert!(request["clauses"][0].get("ordinal").is_none());
+}
+
+#[test]
+fn audit_compact_json_uses_an_identifiable_upstream_example() {
+    let mut report = combined_decisions();
+    let path = &mut report["remediation"]["path_explanations"][0];
+    let named = path["causes"][0].clone();
+    let mut unnamed = named.clone();
+    unnamed["witness"]["owner"] = json!({});
+    path["causes"] = json!([unnamed, named, named]);
+    let compact = document(&show(&report, &["--json"]), 1);
+    let causes = &compact["remediation"]["path_explanations"][0]["causes"];
+    assert_eq!(causes[0]["witness"]["owner"], json!({}));
+    assert_eq!(causes[1]["count"], 2);
+    assert_eq!(causes[1]["example"]["owner"]["name"], "example-parent");
+}
