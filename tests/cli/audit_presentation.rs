@@ -1,4 +1,4 @@
-//! Severity facts and readable labels through saved and online binary paths.
+//! Finding labels and coverage advice through saved and online binary paths.
 use super::*;
 use serde_json::{Value, json};
 
@@ -322,5 +322,133 @@ fn audit_presentation_distinguishes_outdated_findings_from_vulnerabilities() {
         assert_eq!(json["outdated"][0]["change"], change);
         assert_eq!(json["summary"]["vulnerabilities"], 0);
         assert_eq!(mock.requests().len(), 3);
+    }
+}
+
+#[test]
+fn audit_presentation_coverage_advice_matches_the_exact_vulnerable_package_once() {
+    let root = repo();
+    let path = root.path().join("gaps.json");
+    let mut input = archive();
+    let report = &mut input["producer_report"];
+    let gap = json!({
+        "message": "npm does not list demo 1.0.0.",
+        "next_step": "Check your lockfile and cached copies.\nDo not reinstall.",
+        "check": "registry", "reason": "version_not_listed", "retry_at": null
+    });
+    let row = json!({
+        "coordinate": report["findings"]["vulnerabilities"][0]["coordinate"],
+        "paths": ["package-lock.json"], "check": "vulnerabilities",
+        "status": "affected", "reasons": ["source_unavailable"], "advisory_ids": [],
+        "coverage_gaps": [gap, gap]
+    });
+    let mut other = row.clone();
+    other["coordinate"]["version"] = "2.0.0".into();
+    other["coverage_gaps"][0]["message"] = "Other version.".into();
+    other["coverage_gaps"][0]["next_step"] = "Other advice.".into();
+    other["coverage_gaps"]
+        .as_array_mut()
+        .expect("gaps")
+        .truncate(1);
+    report["unknowns"]["vulnerabilities"] = json!([other, row]);
+    for covered in [true, false] {
+        let report = &mut input["producer_report"];
+        if covered {
+            let mock = server(&serde_json::to_vec(report).expect("report"));
+            let online = run(
+                root.path(),
+                Some(&mock.origin()),
+                &["--details", "--save-analysis", path.to_str().expect("path")],
+            );
+            assert_eq!(online.status.code(), Some(1), "{}", stderr(&online));
+            assert!(stdout(&online).contains("npm does not list demo 1.0.0."));
+        } else {
+            report
+                .as_object_mut()
+                .expect("report")
+                .remove("remediation");
+            let mut second = report["findings"]["vulnerabilities"][0].clone();
+            second["advisory_id"] = "GHSA-second".into();
+            report["findings"]["vulnerabilities"]
+                .as_array_mut()
+                .expect("findings")
+                .push(second);
+            report["summary"]["vulnerabilities"] = 2.into();
+            fs::write(&path, input.to_string()).expect("write archive");
+        }
+        for args in [
+            vec![],
+            vec!["--details"],
+            vec!["--explain", "npm:demo@1.0.0"],
+        ] {
+            let output = offline(&path, &args);
+            assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+            let text = stdout(&output);
+            assert_eq!(
+                text.matches("npm does not list demo 1.0.0.").count(),
+                1,
+                "{text}"
+            );
+            assert_eq!(
+                text.matches("Check your lockfile and cached copies.")
+                    .count(),
+                1,
+                "{text}"
+            );
+            assert!(text.contains(r"\nDo not reinstall."), "{text}");
+            assert!(
+                !text.contains("Other advice.") && !text.contains("version_not_listed"),
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_presentation_distinguishes_a_malicious_pin_from_an_unlisted_version() {
+    let root = repo();
+    let path = root.path().join("removed.json");
+    let mut input = archive();
+    let report = &mut input["producer_report"];
+    report["unknowns"]["vulnerabilities"] = json!([{
+        "coordinate": report["findings"]["vulnerabilities"][0]["coordinate"],
+        "paths": ["package-lock.json"], "check": "vulnerabilities",
+        "status": "affected", "reasons": ["source_unavailable"], "advisory_ids": [],
+        "coverage_gaps": [{
+            "message": "A malware advisory affects demo 1.0.0. npm does not list demo 1.0.0.",
+            "next_step": "Check your lockfile and cached copies.",
+            "check": "release_metadata", "reason": "version_not_listed", "retry_at": null
+        }]
+    }]);
+    for malicious in [true, false] {
+        input["producer_report"]["findings"]["vulnerabilities"][0]["malicious"] = malicious.into();
+        fs::write(&path, input.to_string()).expect("write archive");
+        for args in [
+            vec![],
+            vec!["--details"],
+            vec!["--explain", "npm:demo@1.0.0"],
+        ] {
+            let output = offline(&path, &args);
+            assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+            let text = stdout(&output)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                text.contains("Your lockfile still pins demo 1.0.0"),
+                malicious,
+                "{text}"
+            );
+            assert_eq!(
+                text.contains("Remove cached copies of this version before reinstalling."),
+                malicious,
+                "{text}"
+            );
+            assert_eq!(
+                text.contains("Check your lockfile and cached copies."),
+                !malicious,
+                "{text}"
+            );
+        }
     }
 }

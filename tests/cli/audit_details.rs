@@ -141,13 +141,20 @@ fn assert_legacy_issue_presentation(archive: &Path, mut saved: Value) {
             .remove("coverage_gaps");
     }
     fs::write(&legacy, saved.to_string()).expect("legacy analysis");
+    let without_note = |text: &str| {
+        assert_eq!(text.matches("An advisory check was incomplete.").count(), 1);
+        text.lines()
+            .filter(|line| line.trim() != "An advisory check was incomplete.")
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     for flags in [&["--no-color"][..], &["--details", "--no-color"][..]] {
         let output = offline(archive, flags);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let reference = offline(&legacy, flags);
         assert_eq!(reference.status.code(), Some(1), "{}", stderr(&reference));
         let human = stdout(&output);
-        assert_eq!(human, stdout(&reference));
+        assert_eq!(without_note(&human), stdout(&reference).trim_end());
         assert_eq!(human.matches("Vulnerability coverage: the service did not assess the release's source for related advisories").count(), 2);
         assert!(prose(&human).contains("advisories: GHSA-legacy, GHSA-overlap"));
     }
@@ -156,7 +163,7 @@ fn assert_legacy_issue_presentation(archive: &Path, mut saved: Value) {
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         stdout(&output)
     };
-    assert_eq!(explain(archive), explain(&legacy));
+    assert_eq!(without_note(&explain(archive)), explain(&legacy).trim_end());
     let notices = |path: &Path| {
         audit_json(&offline(path, &["--sarif"]))["runs"][0]["invocations"][0]
             ["toolExecutionNotifications"]

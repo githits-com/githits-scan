@@ -2,17 +2,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
-use super::super::{FixHints, file_list, fix_hints, paths, safe};
+use super::super::{FindingNotes, FixHints, file_list, fix_hints, paths, safe};
 use crate::commands::audit::{
     presentation::{
         Plan,
         context::{Context, facts},
         remediation::{Qualification, go_choices, terminal},
     },
-    view::{
-        View,
-        remediation::{Finding, Record, Remediation},
-    },
+    view::remediation::{Finding, Record, Remediation},
 };
 use crate::style::Palette;
 
@@ -43,7 +40,7 @@ impl Alternative<'_> {
 }
 
 pub(super) fn write(
-    view: &View,
+    notes: &mut FindingNotes<'_>,
     data: &Remediation,
     details: bool,
     out: &mut dyn Write,
@@ -71,7 +68,7 @@ pub(super) fn write(
         let support = data.support_by_subject.get(subject);
         if details {
             let context = Context::new(displayed.iter().copied());
-            write_problem(subject, &displayed, out)?;
+            write_problem(notes, subject, &displayed, out)?;
             write_support(support, out)?;
             super::lines(
                 &go_choices(group.alternatives.iter().map(|a| a.record)),
@@ -90,7 +87,7 @@ pub(super) fn write(
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
         compact_group(
-            view,
+            notes,
             subject,
             &group,
             data,
@@ -178,7 +175,7 @@ fn detailed_alternatives(
 }
 
 fn compact_group(
-    view: &View,
+    notes: &mut FindingNotes<'_>,
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
@@ -195,7 +192,9 @@ fn compact_group(
     let leading_advisory = findings.first().copied().filter(|finding| {
         findings.len() == 1
             && finding.title.is_some()
-            && !view.tentative_composer_finding(&finding.files, finding.malicious)
+            && !notes
+                .view
+                .tentative_composer_finding(&finding.files, finding.malicious)
             && group
                 .alternatives
                 .iter()
@@ -205,7 +204,7 @@ fn compact_group(
             })
     });
     if leading_advisory.is_some() {
-        compact_advisories(view, subject, findings, true, out)?;
+        compact_advisories(notes, subject, findings, true, out)?;
     }
     let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
@@ -229,13 +228,13 @@ fn compact_group(
         super::line(limit, "    ", out)?;
     }
     if leading_advisory.is_none() {
-        compact_advisories(view, subject, findings, false, out)?;
+        compact_advisories(notes, subject, findings, false, out)?;
     }
     Ok(())
 }
 
 fn compact_advisories(
-    view: &View,
+    notes: &mut FindingNotes<'_>,
     subject: &str,
     findings: &[&Finding],
     include_title: bool,
@@ -249,16 +248,19 @@ fn compact_advisories(
             .push(*finding);
     }
     for ((package, files), advisories) in evidence {
-        let package = if package == subject {
+        let label = if package == subject {
             String::new()
         } else {
             format!(" {}", safe(package))
         };
         let source = paths(files);
-        if view.tentative_composer_finding(files, advisories.iter().any(|f| f.malicious)) {
+        if notes
+            .view
+            .tentative_composer_finding(files, advisories.iter().any(|f| f.malicious))
+        {
             writeln!(
                 out,
-                "    {} on a candidate{package} retained after Composer selection failed{source}.",
+                "    {} on a candidate{label} retained after Composer selection failed{source}.",
                 crate::commands::plural(advisories.len(), "finding")
             )?;
             continue;
@@ -268,11 +270,8 @@ fn compact_advisories(
             .map(|finding| compact_advisory(finding, include_title))
             .collect::<Vec<_>>()
             .join(", ");
-        super::line(
-            &format!("Advisories{package}{source}: {labels}"),
-            "    ",
-            out,
-        )?;
+        super::line(&format!("Advisories{label}{source}: {labels}"), "    ", out)?;
+        notes.write(package, "      ", out)?;
         for message in advisories.into_iter().filter_map(conflict_note) {
             super::line(&message, "      ", out)?;
         }
@@ -301,29 +300,40 @@ fn compact_advisory(finding: &Finding, include_title: bool) -> String {
     label
 }
 
-fn write_problem(subject: &str, findings: &[&Finding], out: &mut dyn Write) -> io::Result<()> {
+fn write_problem(
+    notes: &mut FindingNotes<'_>,
+    subject: &str,
+    findings: &[&Finding],
+    out: &mut dyn Write,
+) -> io::Result<()> {
     let mut groups: BTreeMap<&str, BTreeSet<&Finding>> = BTreeMap::new();
     for finding in findings {
         groups.entry(&finding.package).or_default().insert(finding);
     }
     if let Some(findings) = groups.remove(subject) {
-        component(subject, &findings, out)?;
+        component(notes, subject, &findings, out)?;
     } else {
         writeln!(out, "  {}", safe(subject))?;
     }
     for (package, findings) in groups {
-        component(package, &findings, out)?;
+        component(notes, package, &findings, out)?;
     }
     Ok(())
 }
 
-fn component(package: &str, findings: &BTreeSet<&Finding>, out: &mut dyn Write) -> io::Result<()> {
+fn component(
+    notes: &mut FindingNotes<'_>,
+    package: &str,
+    findings: &BTreeSet<&Finding>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     writeln!(out, "  {} — vulnerable", safe(package))?;
     let mut files = BTreeSet::new();
     for finding in findings {
         advisory_line(finding, out)?;
         files.extend(finding.files.iter().cloned());
     }
+    notes.write(package, "    ", out)?;
     file_list("Found in", &files, "    ", out)
 }
 

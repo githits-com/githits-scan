@@ -1,5 +1,5 @@
 //! Native compact report projection; only useful evidence enters the shared output.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
 use super::super::Format;
@@ -8,7 +8,7 @@ use super::{
     View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
 };
 use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap, VulnerabilityGap};
-use crate::api::audit::wire::Coordinate;
+use crate::api::audit::wire::{AdvisoryCheckGap, Coordinate};
 use crate::audit::Assessment;
 use crate::coverage::{self, Attention};
 
@@ -75,6 +75,63 @@ pub(super) fn populate(view: &mut View, r: &Data) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
+}
+
+pub(super) fn attach_coverage_notes(view: &mut View, report: &Data) {
+    let mut matched = BTreeMap::new();
+    for row in &report.unknowns.vulnerabilities {
+        for gap in &row.coverage_gaps {
+            matched
+                .entry(&row.coordinate)
+                .or_insert_with(Vec::new)
+                .push(gap);
+        }
+    }
+    let malicious: BTreeSet<_> = report
+        .findings
+        .vulnerabilities
+        .iter()
+        .filter(|f| f.malicious)
+        .map(|f| &f.coordinate)
+        .collect();
+    for finding in &report.findings.vulnerabilities {
+        let Some(gaps) = matched.remove(&finding.coordinate) else {
+            continue;
+        };
+        let pin = malicious.contains(&finding.coordinate);
+        let mut seen = BTreeSet::new();
+        let notes = gaps
+            .into_iter()
+            .flat_map(|gap| coverage_advice(&finding.coordinate, gap, pin))
+            .filter(|text| !text.is_empty() && seen.insert(text.clone()))
+            .collect();
+        view.coverage_notes
+            .insert(coordinate(&finding.coordinate), notes);
+    }
+}
+
+fn coverage_advice(c: &Coordinate, gap: &AdvisoryCheckGap, malicious: bool) -> [String; 2] {
+    use crate::commands::safe;
+    let message = gap.message.trim();
+    let action = gap.next_step.trim();
+    // Only expand the generic npm advice. Preserve specific replacement guidance.
+    if malicious
+        && c.registry == "npm"
+        && gap.check == "release_metadata"
+        && gap.reason == "version_not_listed"
+        && action == "Check your lockfile and cached copies."
+        && message
+            == format!(
+                "A malware advisory affects {0} {1}. npm does not list {0} {1}.",
+                c.name, c.version
+            )
+    {
+        return [
+            format!("Your lockfile still pins {} {}. npm no longer lists this version, but cached copies may still contain malware.", safe(&c.name), safe(&c.version)),
+            "Replace the affected version and regenerate the lockfile. Remove cached copies of this version before reinstalling.".into()
+        ];
+    }
+    [safe(message), safe(action)]
 }
 
 fn requester(r: &Requester) -> String {

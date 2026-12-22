@@ -305,6 +305,17 @@ share one explanation. When a missing Gradle JAR checksum calls for verification
 metadata, the upload instruction applies to the Audit API. Scan does not collect
 that file. Advisory lookups and archive inspection are outside Scan's command flow.
 
+Lockfile audits retain the message and next step from each optional
+`unknowns.vulnerabilities[].coverage_gaps` entry in saved analyses. The audit
+view matches registry, package name and version before presenting these notes.
+Text reports show each distinct line once per affected package alongside its
+advisories, including in fix guidance and offline explanations. When a malicious
+npm pin is no longer listed, Scan expands the generic cache check to explain
+why the pin still matters and how to replace it. Specific service guidance
+takes precedence. A gap alone
+does not create a finding. Coverage status, exit codes and compact JSON remain
+independent of this prose.
+
 Human reports use one severity formatter across vulnerability lists, mitigation
 cards, explanations and SARIF messages. Known CVSS sources show `CVSS 7.4`.
 Scores derived from publisher labels show `estimated severity 8`. An unspecified

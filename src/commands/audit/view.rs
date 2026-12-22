@@ -46,6 +46,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip)]
+    pub coverage_notes: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -396,6 +398,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            coverage_notes: BTreeMap::new(),
             dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report
@@ -419,6 +422,9 @@ impl View {
             remediation: remediation::State::Unavailable,
         };
         report::populate(&mut view, &report.data);
+        if matches!(format, Format::Text) {
+            report::attach_coverage_notes(&mut view, &report.data);
+        }
         view.issues = report::issues(&view, &report.data, a, format);
         for finding in &mut view.vulnerabilities {
             finding.ignore = finding
