@@ -217,7 +217,7 @@ fn audit_native_save_replay_preserves_observations() {
     assert_exit(&saved, 1);
 
     let initial = json_view(&saved);
-    assert_eq!(initial["schema_version"], 2);
+    assert_eq!(initial["schema_version"], 3);
     assert_eq!(initial["incomplete"], false);
     assert_eq!(initial["summary"]["lifecycle"], 1);
     assert_package_event(&initial["lifecycle"]["findings"][0], &expected_event);

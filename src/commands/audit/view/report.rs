@@ -1,16 +1,18 @@
 //! Native compact report projection; only useful evidence enters the shared output.
 use std::collections::BTreeSet;
+use std::num::NonZeroU64;
 
+use super::super::Format;
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
     View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
 };
-use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap};
+use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap, VulnerabilityGap};
 use crate::api::audit::wire::Coordinate;
 use crate::audit::Assessment;
 use crate::coverage::{self, Attention};
 
-pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
+pub(super) fn populate(view: &mut View, r: &Data) {
     for f in &r.findings.vulnerabilities {
         let mut item = finding(&f.coordinate, &f.paths);
         item.advisory = Some(f.advisory_id.clone());
@@ -73,10 +75,6 @@ pub(super) fn populate(view: &mut View, r: &Data, a: &Assessment) {
         .clone_from(&r.findings.manifest_lock_mismatches);
     view.summary.manifest_lock_mismatches =
         (!view.manifest_lock_mismatches.is_empty()).then_some(view.manifest_lock_mismatches.len());
-    view.issues = issues(view, r, a)
-        .into_values()
-        .map(compact_issue)
-        .collect();
 }
 
 fn requester(r: &Requester) -> String {
@@ -95,23 +93,18 @@ fn finding(c: &Coordinate, paths: &[String]) -> Finding {
     }
 }
 
-fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
+pub(super) fn issues(view: &View, r: &Data, a: &Assessment, format: Format) -> Vec<Issue> {
     let mut groups = Issues::new();
+    let mut counted_vulnerability_issues = Vec::new();
     report_issues(a, &mut groups);
     for g in &r.unknowns.vulnerabilities {
-        add_issue(
-            &mut groups,
-            Issue {
-                check: g.check.clone(),
-                status: g.status.clone(),
-                reason: reasons(&g.reasons),
-                packages: BTreeSet::from([coordinate(&g.coordinate)]),
-                registries: BTreeSet::from([g.coordinate.registry.clone()]),
-                files: g.paths.iter().cloned().collect(),
-                advisories: g.advisory_ids.iter().cloned().collect(),
-                ..Issue::default()
-            },
-        );
+        let issue = vulnerability_issue(g, format);
+        // Matching samples do not establish that the unnamed IDs overlap.
+        if issue.unnamed_advisory_count.is_some() {
+            counted_vulnerability_issues.push(issue);
+        } else {
+            add_issue(&mut groups, issue);
+        }
     }
     for g in &r.unknowns.metadata {
         add_issue(
@@ -183,6 +176,46 @@ fn issues(view: &View, r: &Data, a: &Assessment) -> Issues {
         &mut groups,
     );
     groups
+        .into_values()
+        .map(compact_issue)
+        .chain(counted_vulnerability_issues)
+        .collect()
+}
+
+fn vulnerability_issue(g: &VulnerabilityGap, format: Format) -> Issue {
+    let mut advisories: BTreeSet<_> = g.advisory_ids.iter().cloned().collect();
+    let mut unnamed_advisory_count = 0_u64;
+    // Keep text and SARIF grouping based on the original issue-level IDs.
+    let coverage_gaps = if format.includes_fact_json() {
+        g.coverage_gaps.as_slice()
+    } else {
+        &[]
+    };
+    for gap in coverage_gaps {
+        let named: BTreeSet<_> = gap
+            .advisory_id
+            .iter()
+            .chain(gap.sample_advisory_ids.iter().flatten())
+            .collect();
+        // The producer count applies to this gap alone. IDs can overlap across gaps.
+        let unnamed = gap
+            .advisory_count
+            .unwrap_or_default()
+            .saturating_sub(named.len() as u64);
+        unnamed_advisory_count = unnamed_advisory_count.saturating_add(unnamed);
+        advisories.extend(named.into_iter().cloned());
+    }
+    Issue {
+        check: g.check.clone(),
+        status: g.status.clone(),
+        reason: reasons(&g.reasons),
+        packages: BTreeSet::from([coordinate(&g.coordinate)]),
+        registries: BTreeSet::from([g.coordinate.registry.clone()]),
+        files: g.paths.iter().cloned().collect(),
+        advisories,
+        unnamed_advisory_count: NonZeroU64::new(unnamed_advisory_count),
+        ..Issue::default()
+    }
 }
 
 fn resolution_issue(view: &View, r: &Data, g: &ResolutionGap) -> Issue {

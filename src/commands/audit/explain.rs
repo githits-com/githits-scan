@@ -423,8 +423,13 @@ mod tests {
             "../../../tests/fixtures/audit/native-findings.json"
         ))
         .expect("report");
-        let (mut view, _) =
-            super::super::project(&report, Vec::new(), &crate::config::Audit::default(), None);
+        let (mut view, _) = super::super::project(
+            &report,
+            Vec::new(),
+            &crate::config::Audit::default(),
+            None,
+            super::super::Format::Text,
+        );
         view.vulnerabilities = packages
             .iter()
             .map(|package| view::Finding {

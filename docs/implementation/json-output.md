@@ -6,7 +6,9 @@ local upload preparation fails (exit 2/3, null `upload_paths` and `upload_error`
 Errors are text on stderr. `--quiet` and
 `--details` do not remove JSON evidence. Files overwrite an existing destination,
 including when it is also a replay input: choose a separate output to retain it.
-Additive fields keep a schema version; removing or renaming fields increments it.
+Additive fields normally keep a schema version. A version bump lets a consumer
+require a new capability such as per-copy audit context. Removing or renaming
+released fields increments the version.
 Consumers should ignore unfamiliar additive fields. Human text is presentation.
 
 ## Detect (schema 2)
@@ -76,7 +78,7 @@ come from the catalog. Arrays retain discovery's deterministic path order.
 These are policy results, not a replay input or a license inventory. See
 [license check](license-check.md) for evaluator semantics.
 
-## Audit and saved explanations (schema 2)
+## Audit (schema 3) and saved explanations (schema 2)
 
 Optional `components` contains independent `summary` counts and per-usage
 `rows`. Rows retain the observed target/version, scoped findings and
@@ -129,15 +131,32 @@ service gaps in `audit_component_gaps`, and the same local `skipped_components`.
 
 ### Dependency facts
 
-Native audit JSON has `schema_version: 2`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
+Native `audit --json` has `schema_version: 3`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
 provenance, required `summary`, and useful common groups:
-`vulnerabilities`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
+`vulnerabilities`, `dependency_copies`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
 omitted. Version 3, 5 and 6 producer reports include `lifecycle`. Version 4 reports
 carry their original `deprecated` findings and `deprecation_coverage` in place
 of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
+
+For `issues` with `check: "vulnerabilities"`, `advisories` contains the sorted,
+deduplicated IDs the service supplied for open checks. This includes IDs on the
+unknown row, individual coverage gaps and grouped gap samples. Confirmed findings
+remain in `vulnerabilities`. An issue omits `advisories` when the service named
+none. For each grouped gap, Scan subtracts the number of distinct IDs supplied
+in that gap from its advisory count, with a minimum of zero. When there are
+unnamed IDs, the issue has one package coordinate and
+`unnamed_advisory_count` applies only to that package. The service supplies
+too few IDs to determine overlap between packages. Issues with a zero
+remainder omit the field and still group across packages with matching
+coverage details. Text and SARIF group coverage messages using the original
+issue-level IDs.
+
+Newly saved analyses retain the structured gap evidence for replay. Older
+analyses without it still report the IDs originally retained on unknown rows.
+The compact JSON and saved analysis schema versions stay the same.
 
 For v6 the required `lifecycle.upstream_support` array groups selected
 versions, paths, component IDs and target versions by package or repository
@@ -158,7 +177,7 @@ and Deno coverage limits retain `incomplete: true` with
 Each issue has an `actionable` boolean; original status, explanation and
 attribution remain present. Mixed causes produce separate attention classes.
 Independent findings can still require exit 1 with `actionable_incomplete: false`.
-Older schema-2 readers can ignore these additive fields; consumers lacking them
+Older readers can ignore additive fields; consumers lacking them
 must not guess that a partial report is informational. See
 [audit interpretation](audit.md#wire-and-interpretation-boundaries).
 
@@ -166,6 +185,102 @@ Advisory ignores remain exact-ID. Findings retain `ignored: true` and their reas
 summary vulnerability totals stay raw, with optional ignored counts. The archive
 stores an explicit nonempty policy when supplied and replay applies it without
 reading repository configuration.
+
+### Dependency copies
+
+Schema 3 keeps `vulnerabilities[].files` and adds the top-level
+`dependency_copies` map when there are dependency findings. Use the finding's
+`package` as the map key and its `files` to select the relevant rows. The map
+lists the union of copies across advisories for that coordinate. Within a
+report, the package, `file` and `occurrence` identify a retained copy.
+`coordinate` with `registry`, `name` and `version` appears on findings and
+copy rows whose package label is shared by distinct coordinates. Match the
+exact coordinate as well as the file when joining those rows.
+`occurrence` is the one-based order of matching occurrences within a source.
+It is local to the report. An entry with `occurrence: null` records a source
+whose copy count could not be established. One row with `file: null` records
+that at least one finding for the coordinate supplied no paths.
+
+An absent `scope_qualifiers`, `limitations` or `service_reasons` key means an
+empty list. An absent `requested_by[].file` means the request was recorded in
+the copy's `file`.
+
+```json
+{
+  "dependency_copies": {
+    "npm:flatted@3.3.1": [
+      {
+        "file": "bun.lock",
+        "occurrence": 1,
+        "projects": [{"name": "web", "version": "1.0.0", "file": "package.json"}],
+        "relationship": "transitive",
+        "scope": "development",
+        "requested_by": [
+          {"name": "flat-cache", "version": "4.0.1", "requirement": "^3.3.1", "kind": "runtime", "role": "third_party"}
+        ],
+        "shortest_path": [
+          {"name": "web", "version": "1.0.0"},
+          {"name": "flat-cache", "version": "4.0.1"},
+          {"name": "flatted", "version": "3.3.1"}
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `projects` lists the observed roots that reach the copy through recorded
+  edges. A project's `file` is its recorded manifest path when the requesting
+  root can be attributed to one manifest. Nullable versions retain missing
+  source values.
+- `relationship` is `direct` when a project root requests the copy, or
+  `transitive` when a recorded project path exists and root evidence excludes
+  a direct request. `undetermined` preserves missing or inconclusive evidence.
+- `scope` is `production` when at least one path starts with a runtime,
+  optional or peer request. A path entering through a development request
+  stays development through further requests. `development` requires a
+  development path and enough evidence to exclude any production path.
+  `undetermined` preserves unresolved scope. `scope_qualifiers` records
+  `optional` and `peer` on observed paths for the reported scope. A qualifier
+  does not establish that all paths have that qualifier.
+- `requested_by` lists retained immediate request owners. It preserves
+  recorded request kinds and roles, nullable requirements and versions, and
+  each request's file. The request `kind` uses lowercase producer spelling,
+  such as `runtime` or `optional_peer`. It can include a requester whose graph
+  endpoint was not exported. Go `// indirect` requirements are included as
+  project-authored version selectors and do not establish directness. A pip pin
+  that limits an existing dependency request does not create another requester.
+  `shortest_path` is one shortest
+  retained path from project to copy, including both endpoints. The path can
+  start with a development request even when a longer path establishes
+  production scope. It is null when no path was established.
+- `limitations` provides a Scan `reason` and any stated `service_reasons`.
+  Known routes and requesters remain visible alongside trace or
+  source omissions. A source-wide gap does not identify which dependency's
+  relationships are missing. Trace limitations include the remediation's
+  report-level reasons. The service does not attribute those reasons to copies.
+
+| `limitations[].reason` | Meaning |
+|---|---|
+| `source_unavailable` | The vulnerability finding has no input path. |
+| `trace_unavailable` | The report did not retain the relationship trace. |
+| `occurrence_unavailable` | The retained trace has no matching copy at this input path. |
+| `trace_incomplete` | The trace reports omitted occurrences or relations. |
+| `project_path_unavailable` | Recorded evidence could not establish a path from any project. |
+| `request_context_unavailable` | Missing Python context prevents composing recorded edges into paths. |
+| `root_request_kind_unclassified` | A project path starts with an absent or unclassifiable request kind. For example, Go's module request kind does not distinguish development from production. |
+| `request_details_unavailable` | An incoming relation did not retain a dependency request. |
+| `dependency_coverage_incomplete` | At least one retained occurrence or the whole source has incomplete dependency evidence. |
+| `relation_refs_unverified` | A relation in this input file points outside the retained occurrence list. |
+| `relation_source_unverified` | A relation involving this input file and one of its endpoints identify different source files. |
+| `relation_endpoint_unavailable` | A relation in this input file lacks a retained endpoint for ancestry. |
+
+Consumers that only use existing fields can accept schema 3 alongside schema
+2. Consumers that require per-copy context should require schema 3 and handle
+`undetermined` and null occurrences. Existing saved analyses can be replayed
+with either binary version that supported their archive format. Presentation
+JSON schema 1 embeds the same schema-3 facts under `audit`. Focused explanation
+JSON remains schema 2.
 
 The optional `bundled` object in whole-report JSON and presentation JSON's `audit`
 contains the archive-bound `groups` and their `coverage`. Each group preserves the
@@ -205,7 +320,7 @@ to recommendations. Remediation-level `decision_explanations` each provide a
 
 ### Routine update guidance
 
-Audit schema 2 exposes the optional `minimum_release_age_days` recorded by the
+Audit JSON exposes the optional `minimum_release_age_days` recorded by the
 service. This field is also part of `audit` in presentation JSON. Archived
 producer reports keep this value and the routine update facts for replay.
 
@@ -224,7 +339,7 @@ the guidance.
 
 ### Reasons for remediation changes
 
-Both audit and `audit_explanation` schema 2 use the same optional
+Both audit JSON and `audit_explanation` use the same optional
 `remediation.recommendations[].changes[].reasons` array. Absence stays omitted;
 order and multiple effects are preserved. Known entries are:
 
@@ -255,7 +370,7 @@ directive edit in the action summary.
 
 ### Checked requests in recommendations
 
-Audit and `audit_explanation` schema 2 expose the optional
+Audit JSON and `audit_explanation` expose the optional
 `remediation.recommendations[].request_checks` array. The same facts are in
 `audit` in presentation JSON and in the consumed producer report in a saved
 analysis. A supplied empty array stays empty and an absent array stays omitted.
@@ -337,7 +452,7 @@ saved analyses and byte-exact diff exports retain their contracts. Online export
 and `--save-analysis` use the same completed job; replay requires no credentials,
 repository discovery, token acquisition or network.
 
-`audit` is the complete existing schema-2 fact report, including incompleteness,
+`audit` is the complete schema-3 fact report, including incompleteness,
 actionability, ignores, lifecycle evidence and optional saved provenance. These
 facts and the process exit code remain authoritative for policy. Presentation
 strings must never be parsed for gating, safety or machine classification.
@@ -579,7 +694,7 @@ version. The `coordinates` array retains advisory status and IDs for each exact
 selected version. The `issues` array retains the operation, reason and supplied
 evidence, including failed coordinates or requests, HTTP status, conflicting
 requirements and versions, and Cargo feature or Python extra activation inputs.
-Scan preserves these facts in schema-2 output and saved analysis. Presentation
+Scan preserves these facts in audit JSON and saved analysis. Presentation
 JSON supplies the same readable explanations as native audit output in the owning
 change's `details` and the matching `search_explanations` entry.
 `registry_resolution` describes the supplied registry branch. The first such
@@ -593,7 +708,7 @@ backend job. A missing/uninterpretable reason is stated explicitly rather than
 invented. Search-retention and legacy-absence notes without a detail index live in
 `limitations`; global omission notes live in `limits`.
 
-These fields are additive within fact schema 2 and presentation schema 1; saved
-analysis format 2 and producer report version 3 stay supported. No new CLI flag or
-migration is required. Older Scan versions ignore new evidence; new Scan versions
-can replay archives without the fields, but cannot reconstruct discarded search evidence.
+These fields are also present in the schema-3 facts embedded in presentation
+schema 1. Scan continues to support saved analysis format 2 and producer
+report version 3. Replay can use archives without the fields and preserves
+the limits of their retained evidence.

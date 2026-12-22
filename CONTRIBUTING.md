@@ -22,7 +22,7 @@ scripts/check.sh          # release audit, format, Clippy, tests, docs, package,
 scripts/check.sh --fast   # same without cargo-deny
 ```
 
-CI runs the same commands on Linux, plus `cargo test` on macOS and Windows,
+CI runs the same commands on Linux, plus nextest on macOS 26 and Windows,
 cargo-deny, gitleaks, actionlint, and zizmor. Every third-party action is
 SHA-pinned; keep it that way.
 

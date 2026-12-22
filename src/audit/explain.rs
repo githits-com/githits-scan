@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::Serialize;
 
-use crate::api::audit::{Report, remediation::Trace, trace};
+use crate::api::audit::{Report, remediation::Trace, trace, trace::relation_issue};
 
 mod current;
 pub(crate) use current::{RecordedRequest, Requesters};
@@ -470,18 +470,6 @@ fn populate_edges<'a>(
         }
     }
     positive
-}
-
-fn relation_issue(trace: &Trace, r: &trace::Relation) -> Option<&'static str> {
-    for index in [r.from_ref, r.to_ref].into_iter().flatten() {
-        let Some(node) = trace.occurrences.get(index) else {
-            return Some("relation_refs_unverified");
-        };
-        if node.path != r.path {
-            return Some("relation_source_unverified");
-        }
-    }
-    None
 }
 
 fn has_cycle(nodes: &BTreeSet<usize>, edges: &[(usize, usize)]) -> bool {

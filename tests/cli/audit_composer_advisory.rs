@@ -181,7 +181,7 @@ fn assert_human(text: &str, file: &Path, control: &Value) {
 }
 
 fn assert_compact(compact: &Value, control: &Value) {
-    assert_eq!(compact["schema_version"], 2);
+    assert_eq!(compact["schema_version"], 3);
     assert_eq!(compact["summary"]["dependencies"], 8);
     assert_eq!(compact["summary"]["vulnerabilities"], 26);
     let selection = &compact["composer_advisory_selection"];

@@ -1,0 +1,8 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "dependencies": {"runtime-b": "^3.0.0"},
+  "devDependencies": {"flat-cache": "^4.0.1", "vite": "^5.4.0"},
+  "peerDependencies": {"runtime-a": "^2.0.0"},
+  "peerDependenciesMeta": {"runtime-a": {"optional": true}}
+}

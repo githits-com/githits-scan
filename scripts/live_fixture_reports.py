@@ -582,8 +582,8 @@ def audit_gaps(issues):
 
 
 def audit(document, code, expected):
-    if document.get("schema_version") != 2:
-        raise BadReport("Expected audit report schema 2")
+    if document.get("schema_version") not in (2, 3):
+        raise BadReport("Expected audit report schema 2 or 3")
     expect(strings(document, "manifests", optional=True) == sorted(expected["manifests"]),
            "Audit manifest attribution changed")
     summary = typed(document, "summary", dict)

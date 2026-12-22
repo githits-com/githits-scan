@@ -142,7 +142,7 @@ fn context<'a>(run: &mut Run<'_>, row: &'a Row) -> io::Result<Context<'a>> {
         } else {
             "note"
         };
-        let id = gap.facts.advisory_id.as_deref();
+        let id = gap.facts.evidence.advisory_id.as_deref();
         let text = format!(
             "{}{}",
             String::from_utf8_lossy(&label),

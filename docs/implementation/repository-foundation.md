@@ -43,7 +43,7 @@ Add a license only when a locked dependency needs it and record the reason.
 
 ### Quality gate
 
-`scripts/check.sh` runs format check, strict Clippy, nextest, doctests, rustdoc with `-Dwarnings`, release metadata audit, source-package verification, and `cargo deny check`. Lint/test/doc commands cover the whole workspace. CI (`.github/workflows/ci.yml`) runs the same on Linux, `cargo test` on macOS and Windows because the tool ships to developer machines, `cargo-deny`, gitleaks over history, and actionlint plus zizmor for workflow hygiene. Every third-party action is SHA-pinned and every downloaded tool is SHA-256 verified. Dependabot updates Cargo and Actions weekly with a seven-day cooldown.
+`scripts/check.sh` runs format check, strict Clippy, nextest, doctests, rustdoc with `-Dwarnings`, release metadata audit, source-package verification, and `cargo deny check`. Lint/test/doc commands cover the whole workspace. CI (`.github/workflows/ci.yml`) runs the same on Linux, nextest on macOS 26 and Windows because the tool ships to developer machines, `cargo-deny`, gitleaks over history, and actionlint plus zizmor for workflow hygiene. Test reports are collected on Avrea; see [CI test reports](ci-test-reports.md). Release builds retain the macOS 15 baseline. Every third-party action is SHA-pinned and every downloaded tool is SHA-256 verified. Dependabot updates Cargo and Actions weekly with a seven-day cooldown.
 
 Pin `dtolnay/rust-toolchain` to a commit in its `master` history and select Rust
 with `toolchain: 1.99.1`. Its generated version branches are rewritten; pins
