@@ -972,3 +972,38 @@ fn audit_search_budget_scope_stays_in_facts_without_routine_notes() {
         );
     }
 }
+
+#[test]
+fn audit_search_names_registry_and_workspace_limits_in_checks_and_summaries() {
+    for (reason, wording) in [
+        ("catalog_not_held", "no version catalog was available"),
+        ("security_removed", "registry withdrew"),
+        ("version_not_found", "requested release could not be found"),
+        (
+            "cargo_workspace_policy_unsupported",
+            "could not reproduce the Cargo workspace settings",
+        ),
+        ("source_not_assessed", "did not assess the release's source"),
+    ] {
+        let mut report = with_search(
+            "retained",
+            json!([{
+                "kind":"unavailable", "operation":"release", "reasons":[reason],
+                "witness":{"coordinate":coordinate("example-parent", "3.0.0")}
+            }]),
+        );
+        report["remediation"]["limits"]["reasons"] = json!([reason]);
+        report["remediation"]["recommendations"][0]["limitations"] = json!([reason]);
+        let doc = blocks(&report);
+        let plan = &doc["remediation"];
+        for message in [
+            &plan["limits"][0],
+            &plan["recommendations"][0]["limitations"][0],
+            &plan["recommendations"][0]["search_explanations"][0]["summary"],
+        ] {
+            let text = message.as_str().expect("check explanation");
+            assert!(text.contains(wording) && !text.contains(reason), "{text}");
+        }
+        assert_eq!(doc["audit"]["remediation"]["limits"]["reasons"][0], reason);
+    }
+}

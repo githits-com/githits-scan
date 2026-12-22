@@ -532,10 +532,6 @@ fn cause(issue: &Issue) -> &'static str {
     match issue.reason.as_str() {
         "package_not_found" => "the registry did not find the package",
         "not_found" => "the registry did not find the requested metadata",
-        "security_removed" | "registry_removed" => {
-            "the registry withdrew the requested package or release"
-        }
-        "catalog_observation_missing" | "catalog_not_held" => "no version catalog was available",
         "registry_http_error" => "the registry returned an HTTP error",
         "registry_returned_unclassified_error" => "the registry returned an unclassified error",
         "transport_error" => "the registry connection failed",
@@ -549,9 +545,6 @@ fn cause(issue: &Issue) -> &'static str {
         "unknown_dist_tag" => "the registry did not have the requested distribution tag",
         "no_versions_found" => "the registry supplied no versions",
         "no_supported_versions" => "the registry supplied no supported versions",
-        "selected_release_not_found" | "version_not_found" => {
-            "the requested release could not be found"
-        }
         "selected_release_row_missing" => "no metadata was returned for the selected release",
         "dependency_list_unavailable" => {
             "the dependency list was unavailable, so its dependencies could not be fully checked"

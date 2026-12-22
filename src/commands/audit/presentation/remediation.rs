@@ -1213,6 +1213,9 @@ fn outcome(r: &Record, planning_known: bool, has_details: bool) -> String {
         "indeterminate" if !has_details => {
             "The service could not determine a mitigation; no further reason was supplied.".into()
         }
+        "indeterminate" if r.limitations.iter().any(|reason| matches!(reason.as_str(), "catalog_not_held" | "catalog_observation_missing")) => {
+            "The service could not identify an upgrade.".into()
+        }
         "indeterminate" => "The service could not determine a mitigation.".into(),
         "no_upgrade_path" if !planning_known || !known_checks(&r.checks) => {
             "The planning or check evidence is unfamiliar, so no conclusion about an upgrade path can be drawn.".into()
@@ -1337,7 +1340,7 @@ fn check_text(value: &str) -> String {
 
 fn explanation(value: &str) -> String {
     if let Some(cause) =
-        super::search::request_cause(value).or_else(|| super::search::planning_cause(value))
+        super::search::request_cause(value).or_else(|| super::search::upgrade_cause(value))
     {
         return cause.into();
     }

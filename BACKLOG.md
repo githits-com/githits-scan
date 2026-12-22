@@ -55,3 +55,18 @@ language directly so other clients and future wording changes do not expose
 codes. Verify both a new report and a saved report explain what happened,
 when it was recorded and why current availability remains unverified.
 Retire the translation only when supported saved reports no longer need it.
+
+## Repeated upgrade attempts in audit reports
+
+Default and focused text can repeat the same failed project check across
+many combinations of candidate changes. The compact search view currently
+groups identical edits and checks. Different edits can share a blocker while
+requiring different actions. Group those attempts by the affected dependency
+and decision, retaining the versions, blockers and next steps that change the
+choice. Keep candidate-only advisories separate from installed findings.
+Preserve each attempted combination in `--details` and presentation JSON.
+
+Verify a Cargo workspace with several concurrent changes, a candidate with
+distinct project edits and a search containing both applicable and rejected
+upgrades. Check that the summary never implies a combination was verified
+when only individual versions were checked.
