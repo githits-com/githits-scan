@@ -1009,6 +1009,11 @@ fn audit_compact_json_groups_candidates_and_scope_causes_by_finding_set() {
         later["changes"][0]["target_version"] = target.into();
         candidates.push(later);
     }
+    // A retry is a next step too; among candidates with one, unblocked goes first.
+    candidates[3]["state"] = "unverified".into();
+    candidates[3]["causes"] = json!([{"kind":"unavailable","operation":"release",
+        "reason":"registry_unavailable","next_action":"retry_after_provider_recovers",
+        "witness":{"paths":["package-lock.json"]}}]);
     data["path_explanations"] = Value::Array(candidates);
     let mut stop = data["scope_causes"][0].clone();
     stop["cause"]["reason"] = "parent_candidate_limit".into();
@@ -1041,7 +1046,7 @@ fn audit_compact_json_groups_candidates_and_scope_causes_by_finding_set() {
         .map(|c| c["changes"][0]["target_version"].clone())
         .collect();
     // Candidates naming a next step outrank an unverified one with none.
-    assert_eq!(kept, [json!("2.0.0"), json!("2.1.0"), json!("2.2.0")]);
+    assert_eq!(kept, [json!("2.2.0"), json!("2.0.0"), json!("2.1.0")]);
     assert_eq!(groups[0]["omitted_candidates"], 2);
 
     let scopes = compact["remediation"]["scope_causes"]
@@ -1116,6 +1121,7 @@ fn audit_compact_json_treats_reordered_references_as_one_finding_set() {
     scope["scope"] = json!({"finding_refs":[0, 1]});
     let mut reversed_scope = scope.clone();
     reversed_scope["scope"] = json!({"finding_refs":[1, 0]});
+    reversed_scope["cause"]["witness"]["used"] = 5.into();
     data["scope_causes"] = json!([scope, reversed_scope]);
 
     let compact = document(&show(&report, &["--json"]), 1);
@@ -1123,14 +1129,41 @@ fn audit_compact_json_treats_reordered_references_as_one_finding_set() {
         .as_array()
         .expect("candidate groups");
     assert_eq!(groups.len(), 2);
-    assert_eq!(groups[0]["findings"].as_array().expect("pair").len(), 2);
-    assert_eq!(groups[0]["candidates"].as_array().expect("pair").len(), 2);
-    assert_eq!(groups[1]["findings"].as_array().expect("single").len(), 1);
+    let advisories = |findings: &Value| -> Vec<Value> {
+        findings
+            .as_array()
+            .expect("findings")
+            .iter()
+            .map(|f| f["advisory"].clone())
+            .collect()
+    };
+    assert_eq!(
+        advisories(&groups[0]["findings"]),
+        [json!("GHSA-demo"), json!("GHSA-second")]
+    );
+    let targets: Vec<_> = groups[0]["candidates"]
+        .as_array()
+        .expect("pair")
+        .iter()
+        .map(|c| c["changes"][0]["target_version"].clone())
+        .collect();
+    assert_eq!(targets, [json!("2.0.0"), json!("2.1.0")]);
+    assert_eq!(advisories(&groups[1]["findings"]), [json!("GHSA-demo")]);
     let scopes = compact["remediation"]["scope_causes"]
         .as_array()
         .expect("scope groups");
     assert_eq!(scopes.len(), 1);
-    assert_eq!(scopes[0]["causes"].as_array().expect("causes").len(), 2);
+    assert_eq!(
+        advisories(&scopes[0]["findings"]),
+        [json!("GHSA-demo"), json!("GHSA-second")]
+    );
+    let used: Vec<_> = scopes[0]["causes"]
+        .as_array()
+        .expect("causes")
+        .iter()
+        .map(|c| c["witness"]["used"].clone())
+        .collect();
+    assert_eq!(used, [json!(4), json!(5)]);
 }
 
 #[test]
