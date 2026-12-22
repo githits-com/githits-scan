@@ -592,8 +592,8 @@ compact reports omit this inspection-only field.
 
 The pure audit layer owns the archive format and evidence selection; command
 handlers own explicit file I/O and presentation. The API DTOs retain the service
-facts. The command's compact change serializer excludes archive-only occurrence
-references, so ordinary live JSON remains unchanged.
+facts. The command's change serializer excludes archive-only occurrence references.
+Compact whole-report JSON is projected only when writing that output.
 
 Human guidance groups blocker explanations within each alternative, with sorted
 unique owner/requirement/path details. Unscoped other-target versions stay in fact
@@ -973,21 +973,23 @@ recommendation or a new exit condition.
 withdrawal. The service excludes withdrawn advisories and known withdrawn release
 targets before mitigation planning; Scan does not reclassify advisory eligibility.
 
-Audit JSON includes optional `remediation`: status, recommendations,
-trace_status and the useful omission limits/reasons. Records retain subject,
-outcome, changes, blockers, every independent check, resolved findings,
-addressed_findings, remaining_findings, limitations, detail_status and an optional
-search_domain. Finding references become package/advisory/files; no report-local
-indices, trace inventories, declaration refs or search counters are exported.
-Selected change/check/blocker projections retain their typed facts for the command;
-their explicit field lists exclude ignored producer data. This avoids parallel
-definitions of identical facts while keeping the whole wire report private.
+Audit JSON includes optional `remediation` with status, recommendations,
+trace status, omission limits, and candidate and scope explanations. Records
+retain subjects, outcomes, changes, independent check verdicts, resolved,
+addressed and remaining findings, limitations and the supplied search domain.
+Finding references become package/advisory/files identities. The standalone
+JSON projection groups known recurring causes within a decision and filters
+routine passing request clauses. It preserves specific project edits and
+selected blockers. The audit command owns this projection so live and offline
+whole reports use the same grouping. See the [JSON contract](json-output.md#remediation-causes-in-whole-report-json).
 
-Blocker context is structurally retained as the contract's open JSON object,
-including future keys; key order/whitespace are not preserved. Human output uses
-the blocker's named owner, optional dependency name, requirement, path and reason fields rather than dumping
-this object. Neither context nor returned paths are opened or executed.
-Optional change flags preserve absence separately from false.
+The open cause witness can include report-local declaration references, search
+counters, and fields that Scan does not interpret. Compact JSON strips
+redundant declaration references on known direct request causes. Legacy blocker
+context and other retained open witnesses can carry future keys. Human output
+uses the owner, authored dependency, requirement, path and reason supplied for
+the check. Scan treats context and returned paths as evidence and never opens
+or executes them. Optional change flags preserve absence separately from false.
 
 Consumed structures/types are strict, with open string vocabularies. A malformed
 consumed type is a protocol error (exit 3) and leaves an existing output file

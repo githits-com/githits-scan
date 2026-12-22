@@ -602,3 +602,49 @@ fn audit_change_reason_advisory_only_joint_changes_keep_request_relationship() {
         }
     }
 }
+
+#[test]
+fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
+    let mut input = graph();
+    let mut joint = joint_request_check();
+    joint["clauses"][0]["conditions"] = json!([]);
+    let mut routine = joint.clone();
+    routine["owner"]["name"] = "unchanged-parent".into();
+    routine["clauses"][0]["request"]["owner"]["name"] = "unchanged-parent".into();
+    let mut qualified = routine.clone();
+    qualified["clauses"][0]["participation"]["status"] = "conditional".into();
+    let mut targeted = routine.clone();
+    targeted["clauses"][0]["conditions"] =
+        json!([{"kind":"target","status":"captured","expression":"cfg(unix)"}]);
+    let mut older = routine.clone();
+    older["clauses"][0]
+        .as_object_mut()
+        .expect("clause")
+        .remove("conditions");
+    let mut unchecked = routine.clone();
+    unchecked["result"] = "unchecked".into();
+    let checks = json!([routine, joint, qualified, targeted, older, unchecked]);
+    let recommendations = input["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("recommendations");
+    recommendations[0]["request_checks"] = checks.clone();
+    let mut routine_only = recommendations[0].clone();
+    routine_only["request_checks"] = json!([routine]);
+    recommendations.push(routine_only);
+
+    let compact = execute_report(&input, &["--json"]);
+    assert_eq!(compact.status.code(), Some(1), "{}", stderr(&compact));
+    let compact: Value = serde_json::from_slice(&compact.stdout).expect("audit JSON");
+    let pointer = "/remediation/recommendations/0/request_checks";
+    assert_eq!(
+        compact.pointer(pointer),
+        Some(&json!([joint, qualified, targeted, older, unchecked]))
+    );
+    let routine_pointer = "/remediation/recommendations/1/request_checks";
+    assert_eq!(compact.pointer(routine_pointer), Some(&json!([])));
+
+    let focused = explain(&input, true);
+    let focused: Value = serde_json::from_slice(&focused.stdout).expect("focused JSON");
+    assert_eq!(focused.pointer(pointer), Some(&checks));
+    assert_eq!(focused.pointer(routine_pointer), Some(&json!([routine])));
+}

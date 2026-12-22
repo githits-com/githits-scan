@@ -44,6 +44,21 @@ pub(crate) struct RequestCheck {
     pub(crate) clauses: Vec<Clause>,
 }
 
+/// A recorded condition on a dependency request.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub(crate) struct Condition {
+    /// Fields outside Scan's consumed subset.
+    #[serde(flatten, skip_serializing)]
+    pub(crate) _additional: Additional,
+    /// The kind of condition.
+    pub(crate) kind: String,
+    /// The condition capture status.
+    pub(crate) status: String,
+    /// The condition expression, which may be explicitly unavailable.
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) expression: Option<String>,
+}
+
 /// A clause and its membership and participation results.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Clause {
@@ -66,6 +81,13 @@ pub(crate) struct Clause {
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) declaration_capture: Option<String>,
+    /// Recorded conditions. Older analyses do not establish whether there were any.
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) conditions: Option<Vec<Condition>>,
     /// Membership result for the request.
     pub(crate) effective_membership: EffectiveMembership,
     /// Participation result for the request.

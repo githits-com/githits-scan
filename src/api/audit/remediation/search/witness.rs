@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{
     reasons::Request,
-    request_checks::{self, RequestCheck},
+    request_checks::{self, Condition, RequestCheck},
 };
 use crate::api::audit::wire::{Additional, Coordinate, nullable, optional, present_nullable};
 
@@ -203,21 +203,6 @@ pub(crate) struct Qualification {
     pub(crate) conditions: Vec<Condition>,
     /// Reasons supplied for the policy state.
     pub(crate) policy_reasons: Vec<String>,
-}
-
-/// A condition attached to a qualification.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct Condition {
-    /// Fields outside Scan's consumed subset.
-    #[serde(flatten, skip_serializing)]
-    pub(crate) _additional: Additional,
-    /// The kind of condition.
-    pub(crate) kind: String,
-    /// The condition capture status.
-    pub(crate) status: String,
-    /// The condition expression, which may be explicitly unavailable.
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) expression: Option<String>,
 }
 
 /// Coverage state for a dependency search.

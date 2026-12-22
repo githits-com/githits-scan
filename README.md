@@ -326,7 +326,10 @@ analyses retain findings independently of human presentation. Audit JSON keeps f
 changes when the service supplies them; it does not edit dependencies.
 Compact `audit --json` uses Scan schema 3. The `dependency_copies` map reports
 each retained vulnerable copy's file, projects, scope and immediate requesters.
-Missing evidence is explicit. Focused explanation JSON uses schema 2.
+Missing evidence is explicit. Repeated remediation checks are summarized in
+whole-report JSON. Use `--presentation-json` for report-wide evidence or save an
+analysis and use `--explain PACKAGE --json` for detailed findings on one
+dependency. Focused explanation JSON uses schema 2.
 `--from-analysis` accepts Scan format-2 and format-3 archives with producer report 3 through 6 and raw version
 4 through 6 job results. Scan uses archive format 3 for observed component evidence.
 Use the recorded Scan writer for older archive formats. Unsupported service

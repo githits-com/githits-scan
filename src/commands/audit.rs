@@ -21,7 +21,7 @@ mod view;
 pub enum Format {
     /// Native human report.
     Text,
-    /// Existing curated fact JSON.
+    /// Compact whole-report fact JSON.
     Json,
     /// Versioned facts and shared remediation explanations.
     PresentationJson,
@@ -345,17 +345,17 @@ fn write_result(
     if format == Format::Sarif || (format == Format::Text && !details) {
         presentation::remediation::group_actions(&mut result.remediation);
     }
-    let view = &result;
     let write = |out: &mut dyn Write, palette| -> std::io::Result<()> {
         match format {
-            Format::Text => render::write(view, details, out, palette)?,
-            Format::Sarif => sarif::write(view, out)?,
+            Format::Text => render::write(&result, details, out, palette)?,
+            Format::Sarif => sarif::write(&result, out)?,
             Format::Json => {
-                serde_json::to_writer_pretty(&mut *out, view).map_err(std::io::Error::other)?;
+                serde_json::to_writer(&mut *out, &result.compact())
+                    .map_err(std::io::Error::other)?;
                 writeln!(out)?;
             }
             Format::PresentationJson => {
-                serde_json::to_writer_pretty(&mut *out, &presentation::Document::new(view))
+                serde_json::to_writer_pretty(&mut *out, &presentation::Document::new(&result))
                     .map_err(std::io::Error::other)?;
                 writeln!(out)?;
             }
