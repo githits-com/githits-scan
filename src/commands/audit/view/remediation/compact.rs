@@ -137,15 +137,17 @@ fn record(mut record: Record) -> DecisionEvidence<Record> {
     }
 }
 
-// Group by the producer's finding references, in first-appearance order. The
-// producer lists the nearest candidates first; a candidate that is not blocked
-// can still work, so it goes ahead of blocked ones.
+// Group by the producer's finding set, in first-appearance order. The producer
+// lists the nearest candidates first. A candidate whose checks name a next step
+// goes ahead of one with none, and a candidate that is not blocked can still
+// work, so it goes ahead of blocked ones.
 fn candidate_groups(paths: Vec<PathExplanation>) -> Vec<CandidateGroup> {
-    let mut order = Vec::<Vec<usize>>::new();
-    let mut groups = BTreeMap::<Vec<usize>, (Vec<Finding>, Vec<PathExplanation>)>::new();
+    let mut order = Vec::<BTreeSet<usize>>::new();
+    let mut groups = BTreeMap::<BTreeSet<usize>, (Vec<Finding>, Vec<PathExplanation>)>::new();
     for mut path in paths {
-        let entry = groups.entry(path.finding_refs.clone()).or_insert_with(|| {
-            order.push(path.finding_refs.clone());
+        let key: BTreeSet<usize> = path.finding_refs.iter().copied().collect();
+        let entry = groups.entry(key.clone()).or_insert_with(|| {
+            order.push(key);
             (std::mem::take(&mut path.findings), Vec::new())
         });
         entry.1.push(path);
@@ -154,7 +156,7 @@ fn candidate_groups(paths: Vec<PathExplanation>) -> Vec<CandidateGroup> {
         .into_iter()
         .filter_map(|refs| groups.remove(&refs))
         .map(|(findings, mut paths)| {
-            paths.sort_by_key(|path| path.state == "blocked");
+            paths.sort_by_key(|path| (!names_next_step(path), path.state == "blocked"));
             let omitted = paths.len().saturating_sub(CANDIDATES_PER_FINDING_SET);
             paths.truncate(CANDIDATES_PER_FINDING_SET);
             CandidateGroup {
@@ -164,6 +166,12 @@ fn candidate_groups(paths: Vec<PathExplanation>) -> Vec<CandidateGroup> {
             }
         })
         .collect()
+}
+
+fn names_next_step(path: &PathExplanation) -> bool {
+    path.causes
+        .iter()
+        .any(|cause| cause.next_action != "none_available")
 }
 
 fn candidate(path: PathExplanation) -> Candidate {
@@ -176,9 +184,11 @@ fn candidate(path: PathExplanation) -> Candidate {
 }
 
 fn scope_groups(scopes: Vec<ScopeCause>) -> Vec<ScopeGroup> {
-    let mut groups: Vec<(Option<Vec<usize>>, ScopeGroup)> = Vec::new();
+    let mut groups: Vec<(Option<BTreeSet<usize>>, ScopeGroup)> = Vec::new();
     for scoped in scopes {
-        let key = scoped.finding_refs;
+        let key = scoped
+            .finding_refs
+            .map(|refs| refs.into_iter().collect::<BTreeSet<_>>());
         match groups
             .iter_mut()
             .find(|(refs, group)| *refs == key && group.scope == scoped.scope)
