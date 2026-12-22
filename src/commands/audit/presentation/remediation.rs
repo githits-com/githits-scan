@@ -1,6 +1,7 @@
 //! One computation of qualification, impact and the explanations beside changes.
 use super::{
-    added::CompactAddition, context::Context, list, project_verification, requirement_status, safe,
+    added::CompactAddition, capitalize, context::Context, list, project_verification,
+    requirement_status, safe,
 };
 use crate::api::audit::remediation::{Blocker, Checks};
 use crate::api::audit::remediation::{project_verification::Outcome, search::Detail};
@@ -592,13 +593,6 @@ fn file_role(path: &str) -> Option<Role> {
 fn sentence(mut text: String) -> String {
     if !text.ends_with('.') {
         text.push('.');
-    }
-    text
-}
-
-pub(super) fn capitalize(mut text: String) -> String {
-    if let Some(initial) = text.get_mut(..1) {
-        initial.make_ascii_uppercase();
     }
     text
 }

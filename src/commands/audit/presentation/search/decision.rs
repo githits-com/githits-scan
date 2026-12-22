@@ -330,9 +330,8 @@ fn collect<'a>(
 // A retained candidate must explain its own rejection, even in a standalone SARIF notice.
 fn inline_checks(local: Groups<'_>) -> impl Iterator<Item = Decision> {
     local.into_keys().map(|(reason, advisory)| Decision {
-        summary: advisory.unwrap_or_else(|| {
-            format!("{}.", super::super::remediation::capitalize(reason.into()))
-        }),
+        summary: advisory
+            .unwrap_or_else(|| format!("{}.", super::super::capitalize(reason.into()))),
         details: Vec::new(),
     })
 }
@@ -428,7 +427,7 @@ fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
             .map(|((reason, packages), checks)| Section {
                 summary: format!(
                     "{} — {}.",
-                    super::super::remediation::capitalize(reason.into()),
+                    super::super::capitalize(reason.into()),
                     packages
                         .into_iter()
                         .map(safe)

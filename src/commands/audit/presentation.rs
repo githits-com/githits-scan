@@ -14,6 +14,13 @@ mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
 pub(super) use search::{Section, compact_sections, sections as decision_sections};
 
+pub(super) fn capitalize(mut text: String) -> String {
+    if let Some(initial) = text.get_mut(..1) {
+        initial.make_ascii_uppercase();
+    }
+    text
+}
+
 /// Separate presentation contract; facts retain their existing schema and meaning.
 #[derive(Serialize)]
 pub(super) struct Document<'a> {
