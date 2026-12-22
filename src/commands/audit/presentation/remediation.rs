@@ -1213,7 +1213,9 @@ fn outcome(r: &Record, planning_known: bool, has_details: bool) -> String {
         "indeterminate" if !has_details => {
             "The service could not determine a mitigation; no further reason was supplied.".into()
         }
-        "indeterminate" if r.limitations.iter().any(|reason| matches!(reason.as_str(), "catalog_not_held" | "catalog_observation_missing")) => {
+        "indeterminate"
+            if r.limitations.iter().any(|reason| super::search::catalog_unavailable(reason)) =>
+        {
             "The service could not identify an upgrade.".into()
         }
         "indeterminate" => "The service could not determine a mitigation.".into(),

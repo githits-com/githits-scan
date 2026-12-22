@@ -469,11 +469,16 @@ pub(super) fn planning_cause(value: &str) -> Option<&'static str> {
     })
 }
 
+/// Both missing catalog observations and unavailable catalogs prevent version selection.
+pub(super) fn catalog_unavailable(reason: &str) -> bool {
+    matches!(reason, "catalog_observation_missing" | "catalog_not_held")
+}
+
 /// Keep release and workspace failures tied to their specific search witness.
 /// Unlike general planning limits, these cannot be grouped by reason alone.
 pub(super) fn upgrade_cause(value: &str) -> Option<&'static str> {
     Some(match value {
-        "catalog_observation_missing" | "catalog_not_held" => "no version catalog was available",
+        reason if catalog_unavailable(reason) => "no version catalog was available",
         "source_not_assessed" => return crate::commands::evidence::reason(value),
         "cargo_workspace_policy_unsupported" => {
             "the service could not reproduce the Cargo workspace settings"
@@ -481,9 +486,10 @@ pub(super) fn upgrade_cause(value: &str) -> Option<&'static str> {
         "selected_release_not_found" | "version_not_found" => {
             "the requested release could not be found"
         }
-        "security_removed" | "registry_removed" => {
-            "the registry withdrew the requested package or release"
+        "security_removed" => {
+            "the registry withdrew the requested package or release for security reasons"
         }
+        "registry_removed" => "the registry withdrew the requested package or release",
         _ => return planning_cause(value),
     })
 }

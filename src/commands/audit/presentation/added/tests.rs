@@ -216,7 +216,7 @@ fn audit_added_dependencies_explains_catalog_conflicts_and_lookup_failures() {
             json!({"operation":"catalog","reason":"security_removed"}),
             vec![
                 "Registry version catalog lookup for npm:added-root",
-                "the registry withdrew the requested package or release",
+                "the registry withdrew the requested package or release for security reasons",
             ],
         ),
         (

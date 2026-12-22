@@ -857,9 +857,6 @@ fn repeated_limit_explanations_keep_first_appearance_and_all_raw_codes() {
     assert_eq!(document["audit"]["remediation"]["limits"]["reasons"], codes);
 }
 
-mod joint;
-mod search;
-
 #[test]
 fn missing_version_catalog_limits_upgrade_advice_without_dismissing_removal() {
     let mut report = input();
@@ -877,3 +874,6 @@ fn missing_version_catalog_limits_upgrade_advice_without_dismissing_removal() {
         ["limit: no version catalog was available"]
     );
 }
+
+mod joint;
+mod search;

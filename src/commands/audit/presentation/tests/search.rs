@@ -977,7 +977,12 @@ fn audit_search_budget_scope_stays_in_facts_without_routine_notes() {
 fn audit_search_names_registry_and_workspace_limits_in_checks_and_summaries() {
     for (reason, wording) in [
         ("catalog_not_held", "no version catalog was available"),
-        ("security_removed", "registry withdrew"),
+        (
+            "catalog_observation_missing",
+            "no version catalog was available",
+        ),
+        ("security_removed", "for security reasons"),
+        ("registry_removed", "registry withdrew"),
         ("version_not_found", "requested release could not be found"),
         (
             "cargo_workspace_policy_unsupported",
@@ -1003,6 +1008,11 @@ fn audit_search_names_registry_and_workspace_limits_in_checks_and_summaries() {
         ] {
             let text = message.as_str().expect("check explanation");
             assert!(text.contains(wording) && !text.contains(reason), "{text}");
+            assert_eq!(
+                text.contains("for security reasons"),
+                reason == "security_removed",
+                "{text}"
+            );
         }
         assert_eq!(doc["audit"]["remediation"]["limits"]["reasons"][0], reason);
     }
