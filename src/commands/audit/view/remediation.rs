@@ -10,22 +10,29 @@ use super::coordinate;
 use crate::api::audit::{Report, remediation as wire, report::Vulnerability};
 use crate::audit::explain::{RecordedRequest, Requesters};
 use crate::audit::{Assessment, remediation::UNVERIFIED};
+use wire::decisions::Cause;
+
+mod compact;
+pub(in crate::commands::audit) use compact::CompactState;
+pub(in crate::commands::audit) mod request_checks;
 
 #[derive(Serialize)]
 #[serde(untagged)]
-pub(in crate::commands::audit) enum State {
+pub(in crate::commands::audit) enum State<R = Remediation> {
     Unavailable,
     Unverified,
-    Present(Box<Remediation>),
+    Present(Box<R>),
+}
+
+impl<R> State<R> {
+    pub(in crate::commands::audit) const fn omitted(&self) -> bool {
+        !matches!(self, Self::Present(_))
+    }
 }
 
 impl State {
     pub(in crate::commands::audit) fn covers_finding(&self, index: usize) -> bool {
         matches!(self, Self::Present(data) if data.problem_indices.contains(&index))
-    }
-
-    pub(in crate::commands::audit) const fn omitted(&self) -> bool {
-        !matches!(self, Self::Present(_))
     }
 
     pub(super) fn new(report: &Report, assessment: &Assessment) -> Self {
@@ -75,16 +82,16 @@ impl State {
 }
 
 #[derive(Serialize)]
-pub(in crate::commands::audit) struct Remediation {
+pub(in crate::commands::audit) struct Remediation<R = Record, P = PathExplanation> {
     // Positions address the unchanged advisory finding order; never export them.
     #[serde(skip)]
     problem_indices: BTreeSet<usize>,
     pub status: String,
-    pub recommendations: Vec<Record>,
+    pub recommendations: Vec<R>,
     #[serde(skip)]
     pub support_by_subject: BTreeMap<String, BTreeSet<String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub path_explanations: Vec<PathExplanation>,
+    pub path_explanations: Vec<P>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scope_causes: Vec<ScopeCause>,
     pub trace_status: String,
@@ -132,7 +139,8 @@ pub(in crate::commands::audit) struct PathExplanation {
     /// The producer's candidate disposition.
     pub state: String,
     /// The candidate's decisive checks.
-    pub causes: Vec<wire::decisions::Cause>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub causes: Vec<Cause>,
     /// Verification of these candidate changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project_verification: Option<wire::project_verification::Verification>,
@@ -200,7 +208,7 @@ pub(in crate::commands::audit) struct Record {
     #[serde(skip_serializing_if = "Option::is_none")]
     blockers: Option<Vec<wire::Blocker>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub causes: Option<Vec<wire::decisions::Cause>>,
+    pub causes: Option<Vec<Cause>>,
     pub checks: wire::Checks,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_checks: Option<Vec<wire::request_checks::RequestCheck>>,

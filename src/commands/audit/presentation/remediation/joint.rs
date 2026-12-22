@@ -8,6 +8,9 @@ use crate::api::audit::{
     wire::Coordinate,
 };
 use crate::commands::audit::presentation::search;
+use crate::commands::audit::view::remediation::request_checks::{
+    linked_changes, qualified, replacement,
+};
 use std::collections::BTreeSet;
 
 pub(super) struct Proof<'a> {
@@ -47,71 +50,18 @@ pub(super) fn proofs(record: &Record) -> Vec<Proof<'_>> {
         .request_checks
         .iter()
         .flatten()
-        .filter(|check| check.result == "matched" && linked_changes(check, record))
+        .filter(|check| check.result == "matched" && linked_changes(check, &record.changes))
         .flat_map(|check| {
-            check
-                .clauses
-                .iter()
-                .filter_map(|clause| replacement(check, clause))
+            check.clauses.iter().filter_map(|clause| {
+                let (request, range) = replacement(check, clause)?;
+                Some(Proof {
+                    check,
+                    request,
+                    range,
+                })
+            })
         })
         .collect()
-}
-
-fn linked_changes(check: &RequestCheck, record: &Record) -> bool {
-    let Some(owner_version) = check.owner.version.as_deref() else {
-        return false;
-    };
-    let mut changes = record
-        .changes
-        .iter()
-        .map(|change| &change.data)
-        .filter(|change| change.paths.contains(&check.path));
-    let mut requesters = changes
-        .clone()
-        .filter(|change| change.name == check.owner.name && change.target_version == owner_version);
-    let Some(requester) = requesters.next() else {
-        return false;
-    };
-    // The owner has no registry. A second registry would make this match ambiguous.
-    if requesters.any(|other| other.registry != requester.registry) {
-        return false;
-    }
-    let Coordinate {
-        registry,
-        name,
-        version,
-        ..
-    } = &check.target;
-    if &requester.registry == registry
-        && &requester.name == name
-        && &requester.target_version == version
-    {
-        return false;
-    }
-    changes.any(|change| {
-        &change.registry == registry && &change.name == name && &change.target_version == version
-    })
-}
-
-fn replacement<'a>(check: &'a RequestCheck, clause: &'a Clause) -> Option<Proof<'a>> {
-    let request = &clause.request;
-    let range = request.requested_requirement.as_deref()?;
-    (!range.trim().is_empty()
-        && request.basis == "exact_parent"
-        && request.owner_role == "third_party"
-        && request.requirement_status == "recorded"
-        && request.owner == check.owner
-        && request.path == check.path
-        && clause.binding.as_deref() == Some("bound")
-        && clause.declaration_capture.as_deref() == Some("complete")
-        && clause.participation.status == "required"
-        && clause.effective_membership.status == "matched"
-        && clause.effective_membership.strength.as_deref() == Some("required"))
-    .then_some(Proof {
-        check,
-        request,
-        range,
-    })
 }
 
 pub(super) fn lines(proofs: &[Proof<'_>]) -> Vec<String> {
@@ -130,7 +80,7 @@ pub(super) fn details(record: &Record) -> Vec<String> {
         let mut clauses = check
             .clauses
             .iter()
-            .filter(|clause| check.result != "matched" || clause_limits(clause))
+            .filter(|clause| check.result != "matched" || qualified(clause))
             .peekable();
         if clauses.peek().is_none() && (check.result == "matched" || !check.clauses.is_empty()) {
             continue;
@@ -168,17 +118,6 @@ fn qualified_clause_line(clause: &Clause, target: &Coordinate) -> String {
         line.push_str(&super::sentence(super::capitalize(qualification.into())));
     }
     line
-}
-
-fn clause_limits(clause: &Clause) -> bool {
-    clause.effective_membership.status != "matched"
-        || !matches!(
-            clause.effective_membership.strength.as_deref(),
-            Some("required" | "preference")
-        )
-        || clause.participation.status != "required"
-        || binding_limit(clause.binding.as_deref()).is_some()
-        || capture_limit(clause.declaration_capture.as_deref()).is_some()
 }
 
 fn binding_limit(binding: Option<&str>) -> Option<&'static str> {

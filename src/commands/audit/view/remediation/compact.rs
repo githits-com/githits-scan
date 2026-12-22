@@ -1,0 +1,305 @@
+//! Group decisive evidence within one candidate or recommendation.
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use super::{Cause, PathExplanation, Record, Remediation, State, request_checks};
+
+/// Either an exact cause or a count of recurring evidence in the same decision.
+#[derive(Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub(in crate::commands::audit) enum CompactCause {
+    Exact(Cause),
+    Summary(CauseSummary),
+}
+
+/// The first occurrence supplies the labels and, for an upstream conflict, an example.
+#[derive(Serialize, PartialEq, Eq)]
+pub(in crate::commands::audit) struct CauseSummary {
+    kind: String,
+    operation: String,
+    reason: String,
+    next_action: String,
+    count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example: Option<Map<String, Value>>,
+}
+
+#[derive(Clone, Copy)]
+enum Decision {
+    Recommendation,
+    RejectedCandidate,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Group {
+    UpstreamConflict {
+        path: String,
+        dependency_name: String,
+        next_action: String,
+    },
+    NativeApplicability,
+    ClosureRequestLimit,
+    InventoryLookupLimit,
+}
+
+/// The same report fields with the compact treatment of recommendation and path causes.
+pub(in crate::commands::audit) type CompactState =
+    State<Remediation<DecisionEvidence<Record>, DecisionEvidence<PathExplanation>>>;
+
+/// Write decision fields using their original serializer, with a projected cause collection.
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct DecisionEvidence<D> {
+    #[serde(flatten)]
+    decision: D,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    causes: Option<Vec<CompactCause>>,
+}
+
+impl State {
+    pub(in crate::commands::audit) fn compact(self) -> CompactState {
+        match self {
+            Self::Unavailable => State::Unavailable,
+            Self::Unverified => State::Unverified,
+            Self::Present(data) => State::Present(Box::new(Remediation {
+                recommendations: data.recommendations.into_iter().map(record).collect(),
+                path_explanations: data.path_explanations.into_iter().map(path).collect(),
+                problem_indices: data.problem_indices,
+                support_by_subject: data.support_by_subject,
+                status: data.status,
+                scope_causes: data.scope_causes,
+                trace_status: data.trace_status,
+                limits: data.limits,
+            })),
+        }
+    }
+}
+
+fn record(mut record: Record) -> DecisionEvidence<Record> {
+    record.request_checks = record
+        .request_checks
+        .take()
+        .map(|checks| request_checks::retained(checks, &record.changes));
+    DecisionEvidence {
+        causes: record
+            .causes
+            .take()
+            .map(|rows| group_causes(rows, Decision::Recommendation)),
+        decision: record,
+    }
+}
+
+fn path(mut path: PathExplanation) -> DecisionEvidence<PathExplanation> {
+    DecisionEvidence {
+        causes: Some(group_causes(
+            std::mem::take(&mut path.causes),
+            Decision::RejectedCandidate,
+        )),
+        decision: path,
+    }
+}
+
+fn group_causes(causes: Vec<Cause>, decision: Decision) -> Vec<CompactCause> {
+    let mut exact = Vec::new();
+    let mut groups = BTreeMap::<Group, (usize, CauseSummary)>::new();
+    for (index, mut cause) in causes.into_iter().enumerate() {
+        let direct = curate_request(&mut cause);
+        if let Some(key) = group(&cause, decision, direct) {
+            let include_example = matches!(key, Group::UpstreamConflict { .. });
+            groups
+                .entry(key)
+                .or_insert_with(|| (index, CauseSummary::new(cause, include_example)))
+                .1
+                .count += 1;
+            continue;
+        }
+        let cause = CompactCause::Exact(cause);
+        if !direct || !exact.iter().any(|(_, existing)| existing == &cause) {
+            exact.push((index, cause));
+        }
+    }
+    exact.extend(
+        groups
+            .into_values()
+            .map(|(index, summary)| (index, CompactCause::Summary(summary))),
+    );
+    exact.sort_unstable_by_key(|(index, _)| *index);
+    exact.into_iter().map(|(_, cause)| cause).collect()
+}
+
+impl CauseSummary {
+    fn new(cause: Cause, include_example: bool) -> Self {
+        Self {
+            kind: cause.kind,
+            operation: cause.operation,
+            reason: cause.reason,
+            next_action: cause.next_action,
+            count: 0,
+            example: include_example.then_some(cause.witness),
+        }
+    }
+}
+
+fn group(cause: &Cause, decision: Decision, direct: bool) -> Option<Group> {
+    let next_action = cause.next_action.as_str();
+    match (
+        cause.kind.as_str(),
+        cause.operation.as_str(),
+        cause.reason.as_str(),
+        next_action,
+    ) {
+        ("unavailable", "membership", "native_applicability_not_checked", "none_available") => {
+            Some(Group::NativeApplicability)
+        }
+        ("stopped", "closure", "closure_request_limit", "none_available") => {
+            Some(Group::ClosureRequestLimit)
+        }
+        ("stopped", "inventory", "lookup_limit", "none_available") => {
+            Some(Group::InventoryLookupLimit)
+        }
+        (
+            "blocker",
+            "request",
+            "required_request_excludes_target",
+            "review_requirement" | "consider_another_release" | "none_available",
+        ) if matches!(decision, Decision::RejectedCandidate)
+            && direct
+            && cause.witness.get("owner_role").and_then(Value::as_str) == Some("third_party") =>
+        {
+            upstream_conflict(cause)
+        }
+        _ => None,
+    }
+}
+
+fn upstream_conflict(cause: &Cause) -> Option<Group> {
+    let path = cause.witness.get("path")?.as_str()?;
+    let dependency_name = cause.witness.get("dependency_name")?.as_str()?;
+    if cause.witness.contains_key("other_target_versions") {
+        return None;
+    }
+    Some(Group::UpstreamConflict {
+        path: path.into(),
+        dependency_name: dependency_name.into(),
+        next_action: cause.next_action.clone(),
+    })
+}
+
+// Request witnesses can carry declaration indices and duplicate context. Keep any
+// additional evidence when its role cannot be established from the request fields.
+fn curate_request(cause: &mut Cause) -> bool {
+    if !matches!(
+        (
+            cause.kind.as_str(),
+            cause.operation.as_str(),
+            cause.reason.as_str(),
+            cause.next_action.as_str()
+        ),
+        (
+            "blocker",
+            "request",
+            "required_request_excludes_target",
+            "review_requirement" | "consider_another_release" | "none_available"
+        ) | (
+            "blocker",
+            "request",
+            "project_request_change",
+            "review_requirement"
+        ) | (
+            "unavailable",
+            "request",
+            "checked_occurrence_changed_by_other_recommendation",
+            "none_available"
+        )
+    ) {
+        return false;
+    }
+    let evidence = &mut cause.witness;
+    if evidence
+        .get("declaration_ref")
+        .is_some_and(|reference| routine_reference(reference, evidence.get("path")))
+    {
+        evidence.remove("declaration_ref");
+    }
+    if evidence
+        .get("occurrence_refs")
+        .and_then(Value::as_array)
+        .is_some_and(|refs| refs.iter().all(|index| index.as_u64().is_some()))
+    {
+        evidence.remove("occurrence_refs");
+    }
+    if evidence.get("context").is_some_and(routine_context) {
+        evidence.remove("context");
+    }
+    // A qualifying condition or new witness field must not disappear behind
+    // an example from another request.
+    evidence.get("owner").is_some_and(Value::is_object)
+        && evidence
+            .get("requested_requirement")
+            .and_then(Value::as_str)
+            .is_some()
+        && evidence.get("path").and_then(Value::as_str).is_some()
+        && evidence.keys().all(|key| {
+            matches!(
+                key.as_str(),
+                "owner"
+                    | "owner_role"
+                    | "path"
+                    | "dependency_name"
+                    | "kind"
+                    | "requested_requirement"
+                    | "requirement_status"
+                    | "basis"
+                    | "other_target_versions"
+            )
+        })
+}
+
+fn routine_reference(reference: &Value, path: Option<&Value>) -> bool {
+    reference.is_null()
+        || reference.as_object().is_some_and(|fields| {
+            fields.len() == 3
+                && fields.get("kind").and_then(Value::as_str) == Some("legacy")
+                && fields.get("index").and_then(Value::as_u64).is_some()
+                && fields
+                    .get("path")
+                    .is_some_and(|ref_path| Some(ref_path) == path)
+        })
+}
+
+fn routine_context(context: &Value) -> bool {
+    context.as_object().is_some_and(|sections| {
+        sections
+            .iter()
+            .all(|(name, section)| routine_section(name, section))
+    })
+}
+
+fn routine_section(name: &str, section: &Value) -> bool {
+    matches!(name, "relationship" | "request")
+        && section.as_object().is_some_and(|fields| {
+            fields
+                .iter()
+                .all(|(key, value)| routine_field(name, key, value))
+        })
+}
+
+fn routine_field(section: &str, key: &str, value: &Value) -> bool {
+    match (section, key) {
+        ("relationship", "coverage") => {
+            value.as_str()
+                == Some("LOCKFILE_COMPLETENESS_PACKAGE_ENTRIES_AND_RECORDED_RELATIONSHIPS")
+        }
+        ("relationship", "target_status") => {
+            value.as_str() == Some("LOCKED_DEPENDENCY_TARGET_STATUS_PRESENT")
+        }
+        ("relationship", "declaration_basis") => value.as_str() == Some("manifest_lock_agreement"),
+        ("relationship", "disposition") => value.as_str() == Some("standard_dependency"),
+        ("request", "condition_type") => value.as_str() == Some("always"),
+        ("request", "default_enabled") => value.as_bool() == Some(true),
+        ("request", "lifecycle" | "name") => matches!(value.as_str(), Some("runtime" | "peer")),
+        ("request", "selection_mode") => value.as_str() == Some("required"),
+        _ => false,
+    }
+}

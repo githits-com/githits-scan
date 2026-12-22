@@ -75,6 +75,24 @@ pub(super) struct View {
 }
 
 #[derive(Serialize)]
+pub(super) struct CompactView {
+    #[serde(flatten)]
+    audit: View,
+    #[serde(skip_serializing_if = "remediation::State::omitted")]
+    remediation: remediation::CompactState,
+}
+
+impl View {
+    pub(super) fn compact(mut self) -> CompactView {
+        let remediation = std::mem::replace(&mut self.remediation, remediation::State::Unavailable);
+        CompactView {
+            audit: self,
+            remediation: remediation.compact(),
+        }
+    }
+}
+
+#[derive(Serialize)]
 pub(super) struct Bundled {
     pub groups: Vec<BundledMatch>,
     pub coverage: BundledCoverage,

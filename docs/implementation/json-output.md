@@ -131,7 +131,8 @@ service gaps in `audit_component_gaps`, and the same local `skipped_components`.
 
 ### Dependency facts
 
-Native `audit --json` has `schema_version: 3`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
+Whole-report `audit --json` writes one JSON line, including on offline replay.
+It has `schema_version: 3`, `incomplete`, `actionable_incomplete`, optional saved `analysis`
 provenance, required `summary`, and useful common groups:
 `vulnerabilities`, `dependency_copies`, `outdated`, `duplicates`, `manifest_lock_mismatches`, `issues`,
 `manifests`, `limitations` and optional `remediation`. Empty optional groups are
@@ -304,15 +305,38 @@ are preserved. A saved analysis is a separate format with
 `format: githits-scan-analysis`, archive schema 2 or 3, and producer report version 3 through 6. Raw version 4 through 6 results
 can also be replayed. Their provenance includes the producer schema and
 timestamp. Only a Scan archive supplies an archive version and writer.
-Version 3 recommendations carry `blockers`. Version 4 through 6 recommendations carry
-`causes`. A cause carries
-`kind`, `operation`, `reason`, `witness` with its diagnostic data, and `next_action`.
-Each remediation-level `path_explanations` row carries `findings`, the candidate
-`changes` with coordinate, target version and paths, its `state`, and `causes`.
-A `scope_causes` row carries `scope` (`findings`, `vulnerabilities` or `report`),
-`findings` when scoped to a subset, and `cause`. Finding references resolve to the
-same package, advisory and files used by recommendations. Version 4 summaries
-omit native lifecycle counts.
+Producer version 3 recommendations carry `blockers`. Producer versions 4
+through 6 recommendations carry `causes`. An individual cause carries
+`kind`, `operation`, `reason`, `next_action` and a `witness`. Each
+`path_explanations` row carries `findings`, candidate `changes` with
+coordinates, target versions and paths, its `state`, and `causes`. A
+`scope_causes` row carries `scope` (`findings`, `vulnerabilities` or
+`report`), `findings` when scoped to a subset, and `cause`. Finding
+references resolve to the recommendation finding shape. Producer version 4
+summaries omit native lifecycle counts.
+
+### Remediation causes in whole-report JSON
+
+In `audit --json`, a cause under `path_explanations` or `recommendations`
+can carry `count` in place of `witness`. The count is the number of retained
+producer records summarized within this candidate or recommendation. Native
+applicability gaps and specific search limits with no next action can use this
+form. A known upstream requirement that excludes a rejected target carries
+one `example` request for the affected input path, authored dependency and
+next action. Each candidate keeps its exact changes, disposition and project
+verification. Project edits, material qualifications, and individual request
+conflicts on a selected recommendation stay attached to their decision. For
+known direct request causes, Scan omits routine context and redundant
+declaration indices. Unfamiliar evidence and conditions can still carry their
+supplied witness, including declaration references.
+
+Keep `scope_causes` and `limits` together when interpreting incomplete
+searches. A report-wide reason does not replace a candidate- or finding-scoped
+record. Counts describe retained records and do not count unseen checks.
+To read full retained witnesses and passing request clauses, use the `audit`
+member of `--presentation-json`, the saved `producer_report` written by
+`--save-analysis`, or focused `--from-analysis FILE --explain PACKAGE --json`.
+Presentation and focused JSON retain the individual cause shape above.
 
 Presentation JSON adds readable `decision_causes` with `summary` and `details`
 to recommendations. Remediation-level `decision_explanations` each provide a
@@ -370,10 +394,14 @@ directive edit in the action summary.
 
 ### Checked requests in recommendations
 
-Audit JSON and `audit_explanation` expose the optional
-`remediation.recommendations[].request_checks` array. The same facts are in
-`audit` in presentation JSON and in the consumed producer report in a saved
-analysis. A supplied empty array stays empty and an absent array stays omitted.
+`remediation.recommendations[].request_checks` is optional. Whole-report
+`audit --json` retains non-matched checks, qualified clauses within a matched
+check, and matched clauses proving a requirement between two proposed releases
+in the same action and file. Routine passing clauses on unchanged requirements
+are available in focused `audit_explanation`, presentation JSON's `audit` and
+the saved producer report. In whole-report JSON a present empty array means
+there are no retained clauses relevant to the action. An absent array means
+no checks were supplied.
 
 Each check carries `owner`, `path`, nullable `dependency_name`, the canonical
 `target`, open `result` and its `clauses`. The consumed clause contains `request`,
@@ -453,7 +481,8 @@ and `--save-analysis` use the same completed job; replay requires no credentials
 repository discovery, token acquisition or network.
 
 `audit` is the complete schema-3 fact report, including incompleteness,
-actionability, ignores, lifecycle evidence and optional saved provenance. These
+actionability, ignores, lifecycle evidence, full retained remediation witnesses
+and request checks, and optional saved provenance. These
 facts and the process exit code remain authoritative for policy. Presentation
 strings must never be parsed for gating, safety or machine classification.
 

@@ -602,3 +602,31 @@ fn audit_change_reason_advisory_only_joint_changes_keep_request_relationship() {
         }
     }
 }
+
+#[test]
+fn audit_compact_json_keeps_joint_proofs_and_qualified_request_checks() {
+    let mut input = graph();
+    let joint = joint_request_check();
+    let mut routine = joint.clone();
+    routine["owner"]["name"] = "unchanged-parent".into();
+    routine["clauses"][0]["request"]["owner"]["name"] = "unchanged-parent".into();
+    let mut qualified = routine.clone();
+    qualified["clauses"][0]["participation"]["status"] = "conditional".into();
+    let mut unchecked = routine.clone();
+    unchecked["result"] = "unchecked".into();
+    let checks = json!([routine, joint, qualified, unchecked]);
+    input["remediation"]["recommendations"][0]["request_checks"] = checks.clone();
+
+    let compact = execute_report(&input, &["--json"]);
+    assert_eq!(compact.status.code(), Some(1), "{}", stderr(&compact));
+    let compact: Value = serde_json::from_slice(&compact.stdout).expect("audit JSON");
+    let pointer = "/remediation/recommendations/0/request_checks";
+    assert_eq!(
+        compact.pointer(pointer),
+        Some(&json!([joint, qualified, unchecked]))
+    );
+
+    let focused = explain(&input, true);
+    let focused: Value = serde_json::from_slice(&focused.stdout).expect("focused JSON");
+    assert_eq!(focused.pointer(pointer), Some(&checks));
+}

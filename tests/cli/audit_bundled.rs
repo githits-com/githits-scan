@@ -835,3 +835,118 @@ fn audit_triage_rejected_candidate_keeps_blocker_beside_other_checks() {
         "{note}"
     );
 }
+
+#[test]
+fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
+    let mut report = combined_decisions();
+    let data = &mut report["remediation"];
+    let mut first = data["path_explanations"][0]["causes"][0].clone();
+    first["witness"]["declaration_ref"] =
+        json!({"kind":"legacy","path":"package-lock.json","index":1});
+    let mut second = first.clone();
+    second["witness"]["owner"]["name"] = "another-parent".into();
+    let mut alias = second.clone();
+    alias["witness"]["dependency_name"] = "other-alias".into();
+    let mut conditional = second.clone();
+    conditional["witness"]["context"] = json!({"request":{"condition_type":"platform"}});
+    let mut project = first.clone();
+    project["reason"] = "project_request_change".into();
+    project["witness"]["owner_role"] = "project".into();
+    let mut future = first.clone();
+    future["reason"] = "future_request_comparison".into();
+    let limit = json!({"kind":"stopped","operation":"inventory","reason":"lookup_limit",
+        "next_action":"none_available","witness":{"source":{"path":"package-lock.json"}}});
+    let full = json!([
+        first,
+        second,
+        conditional,
+        alias,
+        project,
+        future,
+        limit,
+        limit
+    ]);
+    data["path_explanations"][0]["causes"] = full.clone();
+    data["path_explanations"][1]["causes"] = json!([limit]);
+    data["limits"]["reasons"] = json!(["lookup_limit"]);
+    data["recommendations"][0]["causes"] = json!([first, first, second]);
+
+    let root = repo();
+    let archive_path = root.path().join("analysis.json");
+    let mock = server(&serde_json::to_vec(&report).expect("producer report"));
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &[
+            "--json",
+            "--quiet",
+            "--save-analysis",
+            archive_path.to_str().expect("path"),
+        ],
+    );
+    let compact = document(&output, 1);
+    assert_eq!(mock.requests().len(), 3);
+    assert_eq!(stdout(&output).lines().count(), 1);
+    assert_eq!(compact["schema_version"], 3);
+    let paths = &compact["remediation"]["path_explanations"];
+    assert_compact_candidate_causes(paths, &future);
+    assert_eq!(
+        compact["remediation"]["limits"]["reasons"],
+        json!(["lookup_limit"])
+    );
+    assert_eq!(
+        compact["remediation"]["scope_causes"][0]["cause"]["witness"]["used"],
+        4
+    );
+
+    let selected = compact["remediation"]["recommendations"][0]["causes"]
+        .as_array()
+        .expect("recommendation causes");
+    assert_eq!(selected.len(), 2);
+    assert_eq!(selected[0]["witness"]["owner"]["name"], "example-parent");
+    assert_eq!(selected[1]["witness"]["owner"]["name"], "another-parent");
+
+    let archived: Value =
+        serde_json::from_slice(&std::fs::read(&archive_path).expect("file")).expect("analysis");
+    assert_eq!(
+        archived["producer_report"]["remediation"]["path_explanations"][0]["causes"],
+        full
+    );
+    let replayed = document(&offline(&archive_path, &["--json"]), 1);
+    assert_eq!(replayed["remediation"], compact["remediation"]);
+    let focused = document(
+        &offline(&archive_path, &["--explain", "npm:demo@1.0.0", "--json"]),
+        1,
+    );
+    assert_eq!(
+        focused["remediation"]["path_explanations"][0]["causes"],
+        full
+    );
+    let presented = document(&offline(&archive_path, &["--presentation-json"]), 1);
+    assert_eq!(
+        presented["audit"]["remediation"]["path_explanations"][0]["causes"],
+        full
+    );
+}
+
+fn assert_compact_candidate_causes(paths: &Value, future: &Value) {
+    let causes = paths[0]["causes"].as_array().expect("candidate causes");
+    assert_eq!(paths[0]["state"], "blocked");
+    assert_eq!(paths[0]["changes"][0]["target_version"], "2.0.0");
+    assert_eq!(paths[0]["findings"][0]["package"], "npm:demo@1.0.0");
+    assert_eq!(causes.len(), 6);
+    assert_eq!(causes[0]["count"], 2);
+    assert_eq!(causes[0]["example"]["owner"]["name"], "example-parent");
+    assert_eq!(causes[0]["example"]["requested_requirement"], "<2");
+    assert!(causes[0]["example"].get("declaration_ref").is_none());
+    assert_eq!(
+        causes[1]["witness"]["context"]["request"]["condition_type"],
+        "platform"
+    );
+    assert_eq!(causes[2]["example"]["dependency_name"], "other-alias");
+    assert_eq!(causes[3]["witness"]["owner_role"], "project");
+    assert_eq!(&causes[4], future);
+    assert_eq!(causes[5]["count"], 2);
+    assert!(causes[5].get("witness").is_none());
+    assert_eq!(paths[1]["causes"][0]["count"], 1);
+}
