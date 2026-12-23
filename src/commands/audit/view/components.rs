@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::api::audit::components as wire;
-use crate::audit::{component_attention, ignored};
+use crate::audit::{component_attention, ignored_component};
 use crate::config::{AdvisoryIgnore, Audit};
 use crate::coverage::Attention;
 
@@ -64,7 +64,7 @@ impl Row {
                 .findings
                 .iter()
                 .map(|facts| {
-                    let ignore = ignored(policy, &facts.advisory_id).cloned();
+                    let ignore = ignored_component(policy, facts).cloned();
                     Finding {
                         facts: facts.clone(),
                         support: Vec::new(),

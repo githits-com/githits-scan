@@ -162,7 +162,8 @@ intact. JSON and saved analyses preserve the original messages and
 [grouped advisory counts and samples](json-output.md#component-audits).
 Samples never establish an ignore match or change whether a gap needs attention.
 Publisher fix nominations stay separate from versions checked against a
-specific advisory. Only the exact primary advisory ID selects an ignore.
+specific advisory. [Local advisory policy](#local-advisory-policy) defines which
+IDs select an ignore.
 The service may report that a fix was never published, that it could not
 verify the fix or its version boundary, or that sources disagree about a
 publisher release. These diagnostics remain visible but informational when
@@ -388,9 +389,22 @@ Saved analysis retains the report's guidance and confirmation for offline replay
 ## Local advisory policy
 
 `[[audit.ignore]]` in `githits-scan.toml` accepts `id` and mandatory nonblank
-`reason`. IDs match only the exact case-sensitive reported advisory ID, not an
-alias. Duplicate IDs, whitespace in IDs, unknown keys and blank reasons are
-configuration errors (exit 2). Expiry is not supported.
+`reason`. Matching is exact and case-sensitive. Package and bundled findings match
+only the reported advisory ID, not an alias. Duplicate IDs, whitespace in IDs,
+unknown keys and blank reasons are configuration errors (exit 2). Expiry is not supported.
+
+The service can report the same component finding under another ID, for example
+its CVE instead of a GHSA. A component finding therefore matches an entry equal to:
+
+- `advisory_id`, always. This entry takes precedence.
+- an ID in `aliases` or `related_advisory_ids`, when `advisory_id` and both lists
+  together name at most one CVE.
+
+A finding that names several CVEs can cover more than the entry's author reviewed,
+so only its `advisory_id` matches. `audit::ignored_component` owns this rule for
+every output and the exit code. `ignore.id` in JSON is the ID from the
+configuration, next to the reported `advisory_id`. Text and SARIF notices say
+`ignored through <id>` when the two differ. Evidence IDs never select an ignore.
 
 Raw producer evidence is assessed before local policy. Ignored vulnerabilities
 remain in the same JSON `vulnerabilities` array with `ignored: true` and
@@ -1385,9 +1399,9 @@ New output formats and CI integrations must consume the same curated result,
 escape untrusted text, preserve gaps and exit semantics, and avoid invented file
 line numbers. An HTML report should work without a server or remote assets.
 The attention gate covers unignored findings and actionable gaps. Advisory ignores
-have exact-ID, repository-wide scope with mandatory reasons and no expiry;
-aliases and package/path constraints are not selectors. Any future category or
-severity policy must define missing severity, malicious evidence and incomplete
+have exact-ID, repository-wide scope with mandatory reasons and no expiry.
+Linked IDs select component findings only; package/path constraints are not
+selectors. Any future category or severity policy must define missing severity, malicious evidence and incomplete
 checks explicitly, and cannot erase unrelated gaps. Saved-report comparisons require stable finding identities,
 source scope and coverage comparison: absence from incomplete evidence cannot
 prove resolution or attribute a change to a pull request. Migration explanations

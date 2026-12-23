@@ -49,11 +49,11 @@ pub struct Audit {
     pub ignore: Vec<AdvisoryIgnore>,
 }
 
-/// An explicit decision to ignore one reported advisory ID across packages.
+/// An explicit decision to ignore one advisory across packages and components.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdvisoryIgnore {
-    /// Exact, case-sensitive advisory ID; aliases are not selectors.
+    /// Exact, case-sensitive advisory ID. Only component findings also match linked IDs.
     pub id: String,
     /// Why the advisory is ignored; retained in reports and saved analysis.
     pub reason: String,

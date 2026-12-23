@@ -365,8 +365,12 @@ id = "RUSTSEC-2024-0436"
 reason = "Reviewed for this deployment"
 ```
 
-Use the exact reported advisory ID. Aliases do not select an ignore. Ignored
-findings stay visible with their reason. [Publisher fix limitations and release
+Use the exact reported advisory ID. For findings on
+[observed components](docs/implementation/audit.md#local-advisory-policy), an
+entry also matches a linked ID, so it keeps working when the reported ID changes.
+If a finding names several CVEs, only its reported ID matches. For package and
+bundled findings, aliases do not select an ignore. Ignored findings stay visible
+with their reason. [Publisher fix limitations and release
 disagreements](docs/implementation/audit.md#observed-component-manifests) uniquely
 linked to an ignored component finding also remain visible without failing the
 audit. Maintenance findings and independent actionable gaps still fail.
