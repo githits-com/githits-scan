@@ -1,5 +1,5 @@
 //! Pure interpretation of native audit evidence, never an advisory or upgrade solver.
-use crate::api::audit::components::{Gap, Row};
+use crate::api::audit::components::{Finding, Gap, Row};
 use crate::api::audit::wire::{AdvisoryCheckGap, MetadataCoverage};
 use crate::coverage::Attention;
 use std::collections::BTreeSet;
@@ -25,12 +25,32 @@ pub(crate) struct Summary {
     pub duplicates: u64,
 }
 
-/// Only exact producer advisory IDs select ignores; aliases stay evidence.
+/// Exact, case-sensitive match on a reported main ID.
+/// Package and bundled findings use only this rule; their aliases stay evidence.
 pub(crate) fn ignored<'a>(
     policy: &'a crate::config::Audit,
     id: &str,
 ) -> Option<&'a crate::config::AdvisoryIgnore> {
     policy.ignore.iter().find(|ignore| ignore.id == id)
+}
+
+/// The only ignore rule for component findings. The service can rename a finding,
+/// so an entry also matches a linked ID. When the finding names several CVEs,
+/// only the main ID matches: a linked entry may cover just one of them.
+pub(crate) fn ignored_component<'a>(
+    policy: &'a crate::config::Audit,
+    finding: &Finding,
+) -> Option<&'a crate::config::AdvisoryIgnore> {
+    let exact = ignored(policy, &finding.advisory_id);
+    let linked = || finding.aliases.iter().chain(&finding.related_advisory_ids);
+    let cves: BTreeSet<_> = std::iter::once(&finding.advisory_id)
+        .chain(linked())
+        .filter(|id| id.starts_with("CVE-"))
+        .collect();
+    if exact.is_some() || cves.len() > 1 {
+        return exact;
+    }
+    linked().find_map(|id| ignored(policy, id))
 }
 
 /// Publisher diagnostics inherit an ignore only through one finding in this usage.
@@ -78,7 +98,7 @@ fn linked_to_ignored_finding(
     let Some(finding) = matches.next() else {
         return false;
     };
-    matches.next().is_none() && ignored(policy, &finding.advisory_id).is_some()
+    matches.next().is_none() && ignored_component(policy, finding).is_some()
 }
 
 pub(crate) struct Assessment {

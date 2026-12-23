@@ -2,6 +2,9 @@
 use super::*;
 use serde_json::{Value, json};
 
+#[path = "audit_component_ignores.rs"]
+mod audit_component_ignores;
+
 const PATH: &str = "infra/githits-components.yml";
 const MANIFEST: &str =
     "schema_version: 1\ncomponents:\n  - id: service\n    target: 'npm:example@1.2.3'\n";
@@ -720,7 +723,7 @@ fn component_audit_replays_an_action_with_unproved_artifact_scope() {
 }
 
 #[test]
-fn component_audit_ignores_only_exact_ids_and_preserves_accounting_gaps() {
+fn component_audit_ignores_the_main_id_and_preserves_accounting_gaps() {
     let config = format!(
         "version=1\n[lockfiles]\nmanifests=['{PATH}']\n[[audit.ignore]]\nid='GHSA-example'\nreason='Reviewed for this deployment'\n"
     );

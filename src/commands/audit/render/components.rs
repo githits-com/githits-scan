@@ -381,7 +381,16 @@ pub(in crate::commands::audit) fn write_finding<'a>(
         write!(out, " — {}", safe(summary))?;
     }
     if let Some(ignore) = &finding.ignore {
-        write!(out, " (ignored: {})", safe(&ignore.reason))?;
+        if ignore.id == facts.advisory_id {
+            write!(out, " (ignored: {})", safe(&ignore.reason))?;
+        } else {
+            write!(
+                out,
+                " (ignored through {}: {})",
+                safe(&ignore.id),
+                safe(&ignore.reason)
+            )?;
+        }
     }
     writeln!(out)?;
     if facts.scope == "repository_commit" {

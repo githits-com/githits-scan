@@ -112,7 +112,7 @@ fn components(
         findings |= row
             .findings
             .iter()
-            .any(|finding| super::ignored(policy, &finding.advisory_id).is_none());
+            .any(|finding| super::ignored_component(policy, finding).is_none());
     }
     if facts.rows.is_empty()
         || facts.summary.observations != facts.rows.len() as u64

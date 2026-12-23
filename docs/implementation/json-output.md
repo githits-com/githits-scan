@@ -182,7 +182,10 @@ Older readers can ignore additive fields; consumers lacking them
 must not guess that a partial report is informational. See
 [audit interpretation](audit.md#wire-and-interpretation-boundaries).
 
-Advisory ignores remain exact-ID. Findings retain `ignored: true` and their reason;
+Advisory ignores compare exact IDs. For a component finding, `ignore.id` can be a
+linked ID that differs from `advisory_id`; see
+[local advisory policy](audit.md#local-advisory-policy). Findings retain
+`ignored: true` and their reason;
 summary vulnerability totals stay raw, with optional ignored counts. The archive
 stores an explicit nonempty policy when supplied and replay applies it without
 reading repository configuration.

@@ -71,8 +71,10 @@ upload, as with the existing SPDX allow list and PURL rules.
 
 `[[audit.ignore]]` requires an exact, case-sensitive reported advisory `id` and a
 nonblank `reason`. IDs cannot contain whitespace or repeat. Unknown keys are
-errors; expiry is not supported. Aliases do not match. An ignore applies across
-all packages carrying that advisory ID. Findings remain in JSON/text as ignored,
+errors; expiry is not supported. Component findings also match an entry through
+their linked IDs, unless they name several CVEs. For package and bundled
+findings, aliases do not match. An ignore applies across all packages and
+components carrying that advisory. Findings remain in JSON/text as ignored,
 with the configured reason and raw vulnerability totals intact. Ignored findings
 and [publisher diagnostics uniquely linked to them](audit.md#observed-component-manifests)
 do not trigger exit 1. Maintenance findings, input disagreements, independent
