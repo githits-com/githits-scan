@@ -900,14 +900,19 @@ fn audit_compact_json_keeps_candidate_scope_and_saved_evidence() {
     assert_eq!(mock.requests().len(), 3);
     assert_eq!(stdout(&output).lines().count(), 1);
     assert_eq!(compact["schema_version"], 3);
-    let paths = &compact["remediation"]["path_explanations"];
-    assert_compact_candidate_causes(paths, &future);
+    let group = &compact["remediation"]["path_explanations"][0];
+    assert_eq!(group["findings"][0]["package"], "npm:demo@1.0.0");
+    // A candidate naming a next step goes ahead of one with none.
+    let candidates = &group["candidates"];
+    assert_eq!(candidates[1]["state"], "unverified");
+    assert!(candidates[0].get("findings").is_none());
+    assert_compact_candidate_causes(&candidates[0], &candidates[1], &future);
     assert_eq!(
         compact["remediation"]["limits"]["reasons"],
         json!(["lookup_limit"])
     );
     assert_eq!(
-        compact["remediation"]["scope_causes"][0]["cause"]["witness"]["used"],
+        compact["remediation"]["scope_causes"][0]["causes"][0]["witness"]["used"],
         4
     );
 
@@ -952,11 +957,10 @@ fn assert_compact_recommendation_causes(causes: &Value) {
     );
 }
 
-fn assert_compact_candidate_causes(paths: &Value, future: &Value) {
-    let causes = paths[0]["causes"].as_array().expect("candidate causes");
-    assert_eq!(paths[0]["state"], "blocked");
-    assert_eq!(paths[0]["changes"][0]["target_version"], "2.0.0");
-    assert_eq!(paths[0]["findings"][0]["package"], "npm:demo@1.0.0");
+fn assert_compact_candidate_causes(blocked: &Value, other: &Value, future: &Value) {
+    let causes = blocked["causes"].as_array().expect("candidate causes");
+    assert_eq!(blocked["state"], "blocked");
+    assert_eq!(blocked["changes"][0]["target_version"], "2.0.0");
     assert_eq!(causes.len(), 6);
     // Upstream requests on one lockfile group per candidate and name each dependency.
     assert_eq!(causes[0]["count"], 3);
@@ -988,10 +992,178 @@ fn assert_compact_candidate_causes(paths: &Value, future: &Value) {
             .expect("optional names")
             .contains(&json!("other-optional"))
     );
-    assert_eq!(paths[1]["causes"][0]["count"], 1);
-    assert_eq!(paths[1]["causes"][1]["reason"], "added_requirement_limit");
-    assert_eq!(paths[1]["causes"][1]["count"], 2);
-    assert!(paths[1]["causes"][1].get("witness").is_none());
+    assert_eq!(other["causes"][0]["count"], 1);
+    assert_eq!(other["causes"][1]["reason"], "added_requirement_limit");
+    assert_eq!(other["causes"][1]["count"], 2);
+    assert!(other["causes"][1].get("witness").is_none());
+}
+
+#[test]
+fn audit_compact_json_groups_candidates_and_scope_causes_by_finding_set() {
+    let mut report = combined_decisions();
+    let data = &mut report["remediation"];
+    let blocked = data["path_explanations"][0].clone();
+    let mut candidates = vec![blocked.clone(), data["path_explanations"][1].clone()];
+    for target in ["2.1.0", "2.2.0", "2.3.0"] {
+        let mut later = blocked.clone();
+        later["changes"][0]["target_version"] = target.into();
+        candidates.push(later);
+    }
+    // A retry is a next step too; among candidates with one, unblocked goes first.
+    candidates[3]["state"] = "unverified".into();
+    candidates[3]["causes"] = json!([{"kind":"unavailable","operation":"release",
+        "reason":"registry_unavailable","next_action":"retry_after_provider_recovers",
+        "witness":{"paths":["package-lock.json"]}}]);
+    data["path_explanations"] = Value::Array(candidates);
+    let mut stop = data["scope_causes"][0].clone();
+    stop["cause"]["reason"] = "parent_candidate_limit".into();
+    let mut report_wide = stop.clone();
+    report_wide["scope"] = json!({"report":true});
+    let mut search_wide = stop.clone();
+    search_wide["scope"] = json!({"all_vulnerability_findings":true});
+    data["scope_causes"] = json!([data["scope_causes"][0], report_wide, search_wide, stop]);
+
+    let root = repo();
+    let archive_path = root.path().join("analysis.json");
+    let mock = server(&serde_json::to_vec(&report).expect("producer report"));
+    let archive = archive_path.to_str().expect("path");
+    let output = run(
+        root.path(),
+        Some(&mock.origin()),
+        &["--json", "--save-analysis", archive],
+    );
+    let compact = document(&output, 1);
+    let groups = compact["remediation"]["path_explanations"]
+        .as_array()
+        .expect("candidate groups");
+    assert_eq!(groups.len(), 1);
+    // The finding set is named once; the nearest candidates are kept and the rest counted.
+    assert_eq!(groups[0]["findings"].as_array().expect("findings").len(), 1);
+    let kept: Vec<_> = groups[0]["candidates"]
+        .as_array()
+        .expect("candidates")
+        .iter()
+        .map(|c| c["changes"][0]["target_version"].clone())
+        .collect();
+    // Candidates naming a next step outrank an unverified one with none.
+    assert_eq!(kept, [json!("2.2.0"), json!("2.0.0"), json!("2.1.0")]);
+    assert_eq!(groups[0]["omitted_candidates"], 2);
+
+    let scopes = compact["remediation"]["scope_causes"]
+        .as_array()
+        .expect("scope groups");
+    assert_eq!(scopes.len(), 3);
+    assert_eq!(scopes[0]["findings"][0]["advisory"], "GHSA-demo");
+    let reasons: Vec<_> = scopes[0]["causes"]
+        .as_array()
+        .expect("causes")
+        .iter()
+        .map(|c| c["reason"].clone())
+        .collect();
+    assert_eq!(
+        reasons,
+        [json!("candidate_limit"), json!("parent_candidate_limit")]
+    );
+    assert_eq!(scopes[1]["scope"], "report");
+    assert!(scopes[1].get("findings").is_none());
+    assert_eq!(scopes[2]["scope"], "vulnerabilities");
+    assert_eq!(scopes[2]["causes"].as_array().expect("causes").len(), 1);
+
+    // Presentation JSON and the archive keep every candidate.
+    let presented = document(&offline(&archive_path, &["--presentation-json"]), 1);
+    assert_eq!(
+        presented["audit"]["remediation"]["path_explanations"]
+            .as_array()
+            .expect("presented paths")
+            .len(),
+        5
+    );
+    let archived: Value =
+        serde_json::from_slice(&std::fs::read(&archive_path).expect("file")).expect("analysis");
+    assert_eq!(
+        archived["producer_report"]["remediation"]["path_explanations"],
+        report["remediation"]["path_explanations"]
+    );
+
+    // Focused explanation keeps every candidate in the producer shape.
+    let focused = document(
+        &offline(&archive_path, &["--explain", "npm:demo@1.0.0", "--json"]),
+        1,
+    );
+    assert_eq!(
+        focused["remediation"]["path_explanations"]
+            .as_array()
+            .expect("focused paths")
+            .len(),
+        5
+    );
+}
+
+#[test]
+fn audit_compact_json_treats_reordered_references_as_one_finding_set() {
+    let mut report = combined_decisions();
+    let mut second = report["findings"]["vulnerabilities"][0].clone();
+    second["advisory_id"] = "GHSA-second".into();
+    report["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("vulnerabilities")
+        .push(second);
+    report["summary"]["vulnerabilities"] = 2.into();
+    let data = &mut report["remediation"];
+    let mut forward = data["path_explanations"][0].clone();
+    forward["finding_refs"] = json!([0, 1]);
+    let mut reversed = forward.clone();
+    reversed["finding_refs"] = json!([1, 0]);
+    reversed["changes"][0]["target_version"] = "2.1.0".into();
+    let single = data["path_explanations"][0].clone();
+    data["path_explanations"] = json!([forward, single, reversed]);
+    let mut scope = data["scope_causes"][0].clone();
+    scope["scope"] = json!({"finding_refs":[0, 1]});
+    let mut reversed_scope = scope.clone();
+    reversed_scope["scope"] = json!({"finding_refs":[1, 0]});
+    reversed_scope["cause"]["witness"]["used"] = 5.into();
+    data["scope_causes"] = json!([scope, reversed_scope]);
+
+    let compact = document(&show(&report, &["--json"]), 1);
+    let groups = compact["remediation"]["path_explanations"]
+        .as_array()
+        .expect("candidate groups");
+    assert_eq!(groups.len(), 2);
+    let advisories = |findings: &Value| -> Vec<Value> {
+        findings
+            .as_array()
+            .expect("findings")
+            .iter()
+            .map(|f| f["advisory"].clone())
+            .collect()
+    };
+    assert_eq!(
+        advisories(&groups[0]["findings"]),
+        [json!("GHSA-demo"), json!("GHSA-second")]
+    );
+    let targets: Vec<_> = groups[0]["candidates"]
+        .as_array()
+        .expect("pair")
+        .iter()
+        .map(|c| c["changes"][0]["target_version"].clone())
+        .collect();
+    assert_eq!(targets, [json!("2.0.0"), json!("2.1.0")]);
+    assert_eq!(advisories(&groups[1]["findings"]), [json!("GHSA-demo")]);
+    let scopes = compact["remediation"]["scope_causes"]
+        .as_array()
+        .expect("scope groups");
+    assert_eq!(scopes.len(), 1);
+    assert_eq!(
+        advisories(&scopes[0]["findings"]),
+        [json!("GHSA-demo"), json!("GHSA-second")]
+    );
+    let used: Vec<_> = scopes[0]["causes"]
+        .as_array()
+        .expect("causes")
+        .iter()
+        .map(|c| c["witness"]["used"].clone())
+        .collect();
+    assert_eq!(used, [json!(4), json!(5)]);
 }
 
 #[test]
@@ -1010,7 +1182,9 @@ fn audit_compact_json_names_the_unchecked_conditional_requirement() {
         "next_action":"none_available","witness":{"request_checks":[check]},
     }]);
     let compact = document(&show(&report, &["--json"]), 1);
-    let cause = &compact["remediation"]["path_explanations"][1]["causes"][0];
+    let candidate = &compact["remediation"]["path_explanations"][0]["candidates"][1];
+    assert_eq!(candidate["state"], "unverified");
+    let cause = &candidate["causes"][0];
     let request = &cause["witness"]["request_checks"][0];
     assert_eq!(request["dependency_name"], "alias");
     assert_eq!(request["path"], "package-lock.json");
@@ -1030,7 +1204,9 @@ fn audit_compact_json_uses_an_identifiable_upstream_example() {
     unnamed["witness"]["owner"] = json!({});
     path["causes"] = json!([unnamed, named, named]);
     let compact = document(&show(&report, &["--json"]), 1);
-    let causes = &compact["remediation"]["path_explanations"][0]["causes"];
+    let candidate = &compact["remediation"]["path_explanations"][0]["candidates"][0];
+    assert_eq!(candidate["state"], "blocked");
+    let causes = &candidate["causes"];
     assert_eq!(causes[0]["witness"]["owner"], json!({}));
     assert_eq!(causes[1]["count"], 2);
     assert_eq!(causes[1]["example"]["owner"]["name"], "example-parent");

@@ -280,7 +280,9 @@ Consumers that only use existing fields can accept schema 3 alongside schema
 2. Consumers that require per-copy context should require schema 3 and handle
 `undetermined` and null occurrences. Existing saved analyses can be replayed
 with either binary version that supported their archive format. Presentation
-JSON schema 1 embeds the same schema-3 facts under `audit`. Focused explanation
+JSON schema 1 embeds the schema-3 facts under `audit`, with remediation in the
+full shape rather than the compact one described under "Remediation causes in
+whole-report JSON". Focused explanation
 JSON remains schema 2.
 
 The optional `bundled` object in whole-report JSON and presentation JSON's `audit`
@@ -317,7 +319,19 @@ summaries omit native lifecycle counts.
 
 ### Remediation causes in whole-report JSON
 
-In `audit --json`, a cause under `path_explanations` or `recommendations`
+In `audit --json`, `path_explanations` and `scope_causes` name each finding
+set once. A `path_explanations` row carries `findings` and up to three
+`candidates`, each with `changes`, `state`, `causes` and optional
+`project_verification` but no `findings`. Candidates whose causes name a next
+action other than `none_available` come first, then candidates that are not
+blocked; otherwise the producer's order holds, which lists the nearest
+candidates first. A finding set is the same whatever order its references
+arrive in. `omitted_candidates`, present when positive, counts the candidates left
+out of the row. A `scope_causes` row carries `scope`, `findings` when scoped to
+a subset, and `causes` for every retained cause with that scope. `limits`
+still reports only what the producer omitted.
+
+A cause under a candidate or under `recommendations`
 can carry `count` in place of `witness`. The count is the number of retained
 producer records summarized within this candidate or recommendation. Native
 applicability gaps without a supplied witness and specific search limits with

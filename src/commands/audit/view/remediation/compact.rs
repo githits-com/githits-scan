@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::{Cause, PathExplanation, Record, Remediation, State, request_checks};
+use super::{
+    Cause, Finding, PathExplanation, Record, Remediation, ScopeCause, State, request_checks,
+};
 use crate::api::audit::remediation::request_checks::decode;
 
 /// Either an exact cause or a count of recurring evidence in the same decision.
@@ -55,9 +57,43 @@ enum Group {
     AddedRequirementLimit,
 }
 
+/// Rejected candidates retained per finding set in whole-report JSON. Focused
+/// explanation JSON and the saved analysis keep every candidate.
+const CANDIDATES_PER_FINDING_SET: usize = 3;
+
 /// The same report fields with the compact treatment of recommendation and path causes.
 pub(in crate::commands::audit) type CompactState =
-    State<Remediation<DecisionEvidence<Record>, DecisionEvidence<PathExplanation>>>;
+    State<Remediation<DecisionEvidence<Record>, CandidateGroup, ScopeGroup>>;
+
+/// Rejected candidates for one finding set, nearest first, naming the findings once.
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct CandidateGroup {
+    findings: Vec<Finding>,
+    candidates: Vec<Candidate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    omitted_candidates: Option<usize>,
+}
+
+/// One rejected candidate without its finding set.
+#[derive(Serialize)]
+struct Candidate {
+    changes: Vec<crate::api::audit::remediation::project_verification::PathChange>,
+    state: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    causes: Vec<CompactCause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project_verification:
+        Option<crate::api::audit::remediation::project_verification::Verification>,
+}
+
+/// Search stops and checks recorded for one scope, naming its findings once.
+#[derive(Serialize)]
+pub(in crate::commands::audit) struct ScopeGroup {
+    scope: &'static str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    findings: Vec<Finding>,
+    causes: Vec<Cause>,
+}
 
 /// Write decision fields using their original serializer, with a projected cause collection.
 #[derive(Serialize)]
@@ -75,11 +111,11 @@ impl State {
             Self::Unverified => State::Unverified,
             Self::Present(data) => State::Present(Box::new(Remediation {
                 recommendations: data.recommendations.into_iter().map(record).collect(),
-                path_explanations: data.path_explanations.into_iter().map(path).collect(),
+                path_explanations: candidate_groups(data.path_explanations),
                 problem_indices: data.problem_indices,
                 support_by_subject: data.support_by_subject,
                 status: data.status,
-                scope_causes: data.scope_causes,
+                scope_causes: scope_groups(data.scope_causes),
                 trace_status: data.trace_status,
                 limits: data.limits,
             })),
@@ -101,14 +137,74 @@ fn record(mut record: Record) -> DecisionEvidence<Record> {
     }
 }
 
-fn path(mut path: PathExplanation) -> DecisionEvidence<PathExplanation> {
-    DecisionEvidence {
-        causes: Some(group_causes(
-            std::mem::take(&mut path.causes),
-            Decision::RejectedCandidate,
-        )),
-        decision: path,
+// Group by the producer's finding set, in first-appearance order. The producer
+// lists the nearest candidates first. A candidate whose checks name a next step
+// goes ahead of one with none, and a candidate that is not blocked can still
+// work, so it goes ahead of blocked ones.
+fn candidate_groups(paths: Vec<PathExplanation>) -> Vec<CandidateGroup> {
+    let mut order = Vec::<BTreeSet<usize>>::new();
+    let mut groups = BTreeMap::<BTreeSet<usize>, (Vec<Finding>, Vec<PathExplanation>)>::new();
+    for mut path in paths {
+        let key: BTreeSet<usize> = path.finding_refs.iter().copied().collect();
+        let entry = groups.entry(key.clone()).or_insert_with(|| {
+            order.push(key);
+            (std::mem::take(&mut path.findings), Vec::new())
+        });
+        entry.1.push(path);
     }
+    order
+        .into_iter()
+        .filter_map(|refs| groups.remove(&refs))
+        .map(|(findings, mut paths)| {
+            paths.sort_by_key(|path| (!names_next_step(path), path.state == "blocked"));
+            let omitted = paths.len().saturating_sub(CANDIDATES_PER_FINDING_SET);
+            paths.truncate(CANDIDATES_PER_FINDING_SET);
+            CandidateGroup {
+                findings,
+                candidates: paths.into_iter().map(candidate).collect(),
+                omitted_candidates: (omitted > 0).then_some(omitted),
+            }
+        })
+        .collect()
+}
+
+fn names_next_step(path: &PathExplanation) -> bool {
+    path.causes
+        .iter()
+        .any(|cause| cause.next_action != "none_available")
+}
+
+fn candidate(path: PathExplanation) -> Candidate {
+    Candidate {
+        causes: group_causes(path.causes, Decision::RejectedCandidate),
+        changes: path.changes,
+        state: path.state,
+        project_verification: path.project_verification,
+    }
+}
+
+fn scope_groups(scopes: Vec<ScopeCause>) -> Vec<ScopeGroup> {
+    let mut groups: Vec<(Option<BTreeSet<usize>>, ScopeGroup)> = Vec::new();
+    for scoped in scopes {
+        let key = scoped
+            .finding_refs
+            .map(|refs| refs.into_iter().collect::<BTreeSet<_>>());
+        match groups
+            .iter_mut()
+            .find(|(refs, group)| *refs == key && group.scope == scoped.scope)
+        {
+            Some((_, group)) => group.causes.push(scoped.cause),
+            None => groups.push((
+                key,
+                ScopeGroup {
+                    scope: scoped.scope,
+                    findings: scoped.findings,
+                    causes: vec![scoped.cause],
+                },
+            )),
+        }
+    }
+    groups.into_iter().map(|(_, group)| group).collect()
 }
 
 fn group_causes(causes: Vec<Cause>, decision: Decision) -> Vec<CompactCause> {

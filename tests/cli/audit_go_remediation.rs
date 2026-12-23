@@ -413,7 +413,7 @@ fn audit_go_remediation_v4_replays_exact_scoped_stop_and_competing_fixes() {
     );
     let scope = &facts["remediation"]["scope_causes"][0];
     assert_eq!(scope["findings"][0]["advisory"], "GO-EXAMPLE-NET");
-    assert_eq!(scope["cause"]["witness"]["eligible"], 28);
+    assert_eq!(scope["causes"][0]["witness"]["eligible"], 28);
     let record = &facts["remediation"]["recommendations"][0];
     assert!(record.get("blockers").is_none());
     assert_eq!(
@@ -707,7 +707,7 @@ fn audit_go_remediation_v4_keeps_rejected_verification_with_its_own_changes() {
     let output = replay(&report, &["--json"]);
     let facts: Value = serde_json::from_slice(&output.stdout).expect("audit facts");
     assert_eq!(
-        facts["remediation"]["path_explanations"][0]["project_verification"],
+        facts["remediation"]["path_explanations"][0]["candidates"][0]["project_verification"],
         verification
     );
     report["remediation"]["path_explanations"][0]["project_verification"]["scopes"][0]["change_refs"] =
