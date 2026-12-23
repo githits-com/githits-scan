@@ -107,6 +107,11 @@ the distinct parser inputs for pnpm, Yarn, Poetry, Swift and Conan. The
 catalog's offline test requires a definition and baseline for each lockfile
 rule and each ecosystem.
 
+The [synthetic pylock project](../../tests/fixtures/live/inputs/pylock/)
+records idna in a standalone lock and six in a named lock beside a
+`pyproject.toml`. Both locks supply the public PyPI index so registry
+identity and source attribution can be checked independently for each.
+
 The [synthetic Maven project](../../tests/fixtures/sbom/maven/) supplies a
 parent that imports a local BOM. The child declares JUnit without a version.
 The fixture checks the managed version and transitive Hamcrest attribution

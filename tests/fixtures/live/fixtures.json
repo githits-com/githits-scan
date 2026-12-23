@@ -646,6 +646,67 @@
     }
   },
   {
+    "id": "pylock",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/pylock",
+    "files": {
+      "paired/pylock.dev-test_2.toml": "031a8368d1d8fdc9f34f3ca18c35baa8bcf5a6d8f27e5ec17d04b7b487223240",
+      "paired/pyproject.toml": "01a0b12715f1cf911bfa85f480d627251624835baeeca8156654f2516781e615",
+      "pylock.toml": "1ef4708289641e52ff539f78347a7921acec322a0028ec436819cc55c49aca8a"
+    },
+    "upload_paths": [
+      "paired/pylock.dev-test_2.toml",
+      "paired/pyproject.toml",
+      "pylock.toml"
+    ],
+    "checks": {
+      "sbom": {
+        "completeness": "recorded_lockfile_inventory",
+        "witnesses": [
+          {
+            "name": "six",
+            "version": "1.17.0",
+            "paths": [
+              "paired/pylock.dev-test_2.toml"
+            ]
+          },
+          {
+            "name": "idna",
+            "version": "3.11",
+            "paths": [
+              "pylock.toml"
+            ]
+          }
+        ]
+      },
+      "audit": {
+        "manifests": [
+          "paired/pyproject.toml"
+        ],
+        "locked": true
+      },
+      "license_report": {
+        "completeness": "recorded_lockfile_inventory",
+        "witnesses": [
+          {
+            "name": "six",
+            "version": "1.17.0",
+            "paths": [
+              "paired/pylock.dev-test_2.toml"
+            ]
+          },
+          {
+            "name": "idna",
+            "version": "3.11",
+            "paths": [
+              "pylock.toml"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
     "id": "pipenv",
     "ecosystem": "python",
     "project": {

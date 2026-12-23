@@ -65,7 +65,7 @@ The per-part overhead for the body estimate is the multipart framing the HTTP li
 
 ### Supported families
 
-Cargo, npm, pnpm, Yarn classic and Berry, uv, Poetry, PDM, Pipenv, Swift, Gradle, NuGet, Dart, Composer, Mix, Bundler, Rebar, Conan, and Go dep. Recognition is by filename and contents; renaming a file does not add support. The exact filenames the client uploads are in `package-file-catalog.md`.
+Cargo, npm, pnpm, Yarn classic and Berry, uv, Poetry, PDM, PEP 751 pylock, Pipenv, Swift, Gradle, NuGet, Dart, Composer, Mix, Bundler, Rebar, Conan, and Go dep. Recognition is by filename and contents; renaming a file does not add support. The exact filenames the client uploads are in `package-file-catalog.md`.
 
 Text `bun.lock` is also cataloged and covered by an ignored production API
 fixture test. See [Bun qualification](package-file-catalog.md#bun-text-qualification)
