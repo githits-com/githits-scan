@@ -352,6 +352,17 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
         "{text}"
     );
     assert_eq!(text.matches("Run the resolver.").count(), 1, "{text}");
+
+    input["fix_explanations"][1]["next_step"] = Value::Null;
+    let text = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        !text.contains("Each action below ends with this note"),
+        "{text}"
+    );
+    assert!(
+        text.contains("action: Allow minimist. Run the resolver."),
+        "{text}"
+    );
 }
 
 #[test]
