@@ -267,7 +267,12 @@ need a verified fix keep their advisory IDs and recorded severity. The report
 shares a common lockfile and identical project checks when the scope agrees.
 A missing project input explains matching root request checks. Independent
 requirements and conditions remain attached to their candidates. Compact text
-shows identical blocking requirements once. Candidate advisory lines use the
+compares complete update blocks for duplication. Each keeps its changes,
+requirements, and advisories addressed by that update. Unchecked requests for
+the same dependency share a line with their owners and ranges. An entry without
+a candidate keeps available support notes and shows up to four fix versions
+named in advisories, with a count and a details pointer for any more.
+Candidate advisory lines use the
 exact checks for the displayed action and its added releases. Advisory IDs
 that already appear under Still open are counted rather than repeated. Other
 rejected releases are available in details. An action names its own target when

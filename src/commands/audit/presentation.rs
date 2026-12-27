@@ -13,8 +13,8 @@ pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
 pub(super) use search::{
-    Requirement, Section, actionable_candidates, candidate_advisories, candidate_conflict,
-    compact_sections, requirement_key, scoped_paths, search_reasons, sections as decision_sections,
+    Requirement, Section, actionable_candidates, candidate_advisories, compact_sections,
+    requirement_key, scoped_paths, search_reasons, sections as decision_sections,
     unresolved_reason,
 };
 

@@ -323,8 +323,13 @@ fn audit_project_verification_unchecked_keeps_peer_conflicts_in_both_text_modes(
     }]);
     let peers = "The project already has peer dependency conflicts. example-parent 1.0.0 requires demo ^1, but 2.0.0 is installed.";
     let root = repo();
-    for message in [format!("{LEGACY_UNCHECKED} {peers}"), peers.into()] {
-        let verification = json!({
+    let condition = format!("Existing peer conflicts can stop npm install. {peers}");
+    for (message, structured) in [
+        (format!("{LEGACY_UNCHECKED} {peers}"), false),
+        (peers.into(), false),
+        (LEGACY_UNCHECKED.into(), true),
+    ] {
+        let mut verification = json!({
             "outcome": "not_checked",
             "scopes": [{
                 "paths": ["package-lock.json"], "change_refs": [0, 1], "outcome": "not_checked",
@@ -332,12 +337,18 @@ fn audit_project_verification_unchecked_keeps_peer_conflicts_in_both_text_modes(
                     "next_action": "none_available"}
             }]
         });
+        if structured {
+            verification["scopes"][0]["conditions"] = json!([{
+                "code": "npm_existing_peer_conflicts", "message": condition
+            }]);
+        }
         record(&mut saved)["project_verification"] = verification.clone();
         let path = file(&saved, root.path());
         for args in [&[][..], &["--details"][..]] {
             let text = prose(&stdout(&replay(&path, args)));
             let (_, after) = text.split_once(UNCHECKED).expect("unchecked verdict");
-            assert!(after.contains(peers), "{text}");
+            assert_eq!(after.matches(peers).count(), 1, "{text}");
+            assert_eq!(after.contains(&condition), structured, "{text}");
             assert!(!text.contains("replay"), "{text}");
             assert_eq!(
                 text.contains("GitHits did not check these proposals against the rest of your project unless a candidate shows a project check result."),

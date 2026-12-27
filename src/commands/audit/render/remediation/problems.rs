@@ -3,8 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::{self, Write};
 
-use super::super::{FindingNotes, FixHints, file_list, fix_hints, paths, safe};
-use crate::api::audit::remediation::{Change, reasons::Request};
+use super::super::{FindingNotes, FixHints, file_list, fix_hints, list, paths, safe};
 use crate::commands::audit::{
     presentation::{
         self, Plan,
@@ -20,6 +19,7 @@ use crate::style::Palette;
 
 type Groups<'a> = BTreeMap<&'a str, Group<'a>>;
 type Problems<'a> = BTreeMap<&'a str, BTreeSet<&'a Finding>>;
+const PREVIEW_FIX_VERSIONS: usize = 4;
 
 #[derive(Default)]
 struct Group<'a> {
@@ -478,7 +478,6 @@ pub(super) fn write_compact<'a>(
             (preview, &covered),
             out,
         )?;
-        write_support(data.support_by_subject.get(subject), out)?;
     }
     writeln!(
         out,
@@ -553,8 +552,13 @@ fn write_entry(
         .iter()
         .filter_map(|&i| preview.groups[i].requirement())
         .collect();
-    write_alternatives(view, group, data, scope, &mut advisories, shown, out)?;
+    write_alternatives(view, group, data, scope, &advisories, &shown, out)?;
+    let mut has_candidate = group
+        .alternatives
+        .iter()
+        .any(|a| !a.record.changes.is_empty());
     for candidate in presentation::actionable_candidates(data, view, &group.findings) {
+        has_candidate |= !candidate.changes.is_empty();
         super::decision(candidate, out)?;
     }
     if group
@@ -566,24 +570,34 @@ fn write_entry(
     {
         super::line(&scope.without_common_file(reason), "    ", out)?;
     }
-    for record in data.recommendations.iter().filter(|r| {
-        r.guidance_subject() != subject
-            && r.addressed_indices
+    let fixes: Vec<_> = data
+        .recommendations
+        .iter()
+        .filter(|r| {
+            r.addressed_indices
                 .iter()
                 .any(|i| group.findings.contains(i))
-            && Qualification::new(r, &data.status).suggested()
-    }) {
-        let fixes = format!(
+                && Qualification::new(r, &data.status).suggested()
+        })
+        .collect();
+    for record in fixes.iter().filter(|r| r.guidance_subject() != subject) {
+        let label = format!(
             "Fixes with the update for {}",
             safe(record.guidance_subject())
         );
-        write_advisories(view, &mut advisories, &fixes, Some(record), scope, out)?;
+        super::lines(
+            &advisory_lines(view, &advisories, &label, scope, |i| {
+                record.addressed_indices.contains(&i)
+            }),
+            "    ",
+            out,
+        )?;
     }
-    let records = group
-        .alternatives
-        .iter()
-        .filter(|a| !superseded(a, &group.alternatives))
-        .map(|a| a.record);
+    advisories.retain(|_, rows| {
+        rows.retain(|i| !fixes.iter().any(|r| r.addressed_indices.contains(i)));
+        !rows.is_empty()
+    });
+    let records = group.alternatives.iter().map(|a| a.record);
     let paths = presentation::scoped_paths(data, &group.findings).flat_map(|path| &path.causes);
     super::lines(
         &presentation::candidate_advisories(
@@ -594,8 +608,56 @@ fn write_entry(
         "    ",
         out,
     )?;
-    write_advisories(view, &mut advisories, "Still open", None, scope, out)?;
+    super::lines(
+        &advisory_lines(view, &advisories, "Still open", scope, |_| true),
+        "    ",
+        out,
+    )?;
+    write_finding_context(view, subject, group, data, has_candidate, out)?;
     notes.write(subject, "    ", out)
+}
+
+fn write_finding_context(
+    view: &super::super::View,
+    subject: &str,
+    group: &Group<'_>,
+    data: &Remediation,
+    has_candidate: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let findings = group
+        .findings
+        .iter()
+        .map(|&index| &view.vulnerabilities[index]);
+    let versions: BTreeSet<_> = findings
+        .clone()
+        .filter(|_| !has_candidate)
+        .flat_map(|f| {
+            f.proposed_fixes
+                .iter()
+                .filter(|version| **version != f.version)
+        })
+        .collect();
+    if !versions.is_empty() {
+        let omitted = versions.len().saturating_sub(PREVIEW_FIX_VERSIONS);
+        let versions = list(versions.into_iter().take(PREVIEW_FIX_VERSIONS));
+        let mut note = format!("Advisories name these fixed versions: {versions}");
+        if omitted > 0 {
+            let more = crate::commands::plural(omitted, "more version");
+            let _ = write!(note, " and {more} (see --details)");
+        }
+        note.push('.');
+        super::line(&note, "    ", out)?;
+    }
+    let support: BTreeSet<_> = findings
+        .filter(|_| group.alternatives.is_empty())
+        .flat_map(|f| &f.support)
+        .chain(data.support_by_subject.get(subject).into_iter().flatten())
+        .collect();
+    for note in support {
+        super::line(note, "    ", out)?;
+    }
+    Ok(())
 }
 
 type AdvisoryRows<'a> = BTreeMap<Option<&'a str>, Vec<usize>>;
@@ -605,152 +667,124 @@ fn write_alternatives(
     group: &Group<'_>,
     data: &Remediation,
     scope: &CompactChecks<'_>,
-    advisories: &mut AdvisoryRows<'_>,
-    mut shown: BTreeSet<presentation::Requirement>,
+    advisories: &AdvisoryRows<'_>,
+    shown: &BTreeSet<presentation::Requirement>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let context = Context::new(group.alternatives.iter().flat_map(|a| facts(a.record)));
-    let mut seen = BTreeSet::new();
+    let mut seen: Vec<(Vec<String>, &Record)> = Vec::new();
     let mut suggested = group.suggested;
+    let distinct_fixes = group
+        .alternatives
+        .iter()
+        .filter(|a| a.qualification.suggested())
+        .nth(1)
+        .is_some();
     for a in &group.alternatives {
-        if superseded(a, &group.alternatives) {
-            continue;
-        }
         if suggested && !a.qualification.suggested() {
             writeln!(out, "\n    Blocked or unverified alternatives")?;
             suggested = false;
         }
         let record = a.record;
-        let (lines, limits, edits) = a.plan(&data.status, &context).compact_terminal(
+        let (mut block, limits, edits) = a.plan(&data.status, &context).compact_terminal(
             record,
             scope,
             &data.limits.reasons,
-            &mut shown,
+            &mut shown.clone(),
         );
-        for line in lines
-            .iter()
-            .take(edits)
-            .filter(|line| seen.insert(line.trim().to_owned()))
-        {
-            super::line(line, "    ", out)?;
-        }
         if a.qualification.suggested() {
-            write_advisories(view, advisories, "Fixes", Some(record), scope, out)?;
+            block.splice(
+                edits..edits,
+                update_advisories(view, advisories, scope, record, distinct_fixes),
+            );
         }
-        for line in lines
-            .into_iter()
-            .skip(edits)
-            .chain(limits)
-            .filter(|line| seen.insert(line.trim().to_owned()))
-        {
-            super::line(&line, "    ", out)?;
+        block.extend(limits);
+        if seen.iter().any(|(lines, previous)| {
+            *lines == block
+                && previous
+                    .changes
+                    .iter()
+                    .map(|c| &c.data)
+                    .eq(record.changes.iter().map(|c| &c.data))
+        }) {
+            continue;
         }
+        super::lines(&block, "    ", out)?;
+        seen.push((block, record));
     }
     Ok(())
 }
 
-fn superseded(alternative: &Alternative<'_>, alternatives: &[Alternative<'_>]) -> bool {
-    let record = alternative.record;
-    let [single] = record.changes.as_slice() else {
-        return false;
-    };
-    let single = &single.data;
-    let causes: Vec<_> = record
-        .causes
-        .iter()
-        .flatten()
-        .filter(|cause| cause.reason != "checked_occurrence_changed_by_other_recommendation")
-        .map(presentation::candidate_conflict)
-        .collect();
-    !alternative.qualification.suggested()
-        && record.checks.requirements == "blocked"
-        && record.checks.advisories == "non_affecting"
-        && !record.project_conflicts()
-        && !causes.is_empty()
-        && causes.iter().all(Option::is_some)
-        && alternatives.iter().any(|other| {
-            let joint = other.record;
-            other.qualification.suggested()
-                && joint.changes.len() > 1
-                && record
-                    .finding_indices
-                    .iter()
-                    .all(|i| joint.addressed_indices.contains(i))
-                && joint
-                    .changes
-                    .iter()
-                    .any(|change| same_edit(&change.data, single))
-                && causes
-                    .iter()
-                    .flatten()
-                    .all(|request| joint_checks(request, single, joint))
-        })
-}
-
-fn joint_checks(request: &Request, single: &Change, joint: &Record) -> bool {
-    request.owner.name == single.name
-        && request.owner.version.as_deref() == Some(&single.target_version)
-        && joint.changes.iter().any(|change| {
-            request.dependency_name.as_deref() == Some(&change.data.name)
-                && change.data.paths.contains(&request.path)
-        })
-}
-
-fn same_edit(a: &Change, b: &Change) -> bool {
-    a.registry == b.registry
-        && a.name == b.name
-        && a.from_version == b.from_version
-        && a.target_version == b.target_version
-        && a.paths == b.paths
-        && a.occurrence_refs == b.occurrence_refs
-}
-
-fn write_advisories(
+fn update_advisories(
     view: &super::super::View,
-    by_id: &mut AdvisoryRows<'_>,
-    label: &str,
-    action: Option<&Record>,
+    advisories: &AdvisoryRows<'_>,
     scope: &CompactChecks<'_>,
-    out: &mut dyn Write,
-) -> io::Result<()> {
+    record: &Record,
+    distinct_fixes: bool,
+) -> Vec<String> {
+    let mut lines = advisory_lines(view, advisories, "Fixes", scope, |i| {
+        record.addressed_indices.contains(&i)
+    });
+    if distinct_fixes {
+        lines.extend(advisory_lines(
+            view,
+            advisories,
+            "Still open with this update",
+            scope,
+            |i| record.finding_indices.contains(&i) && !record.addressed_indices.contains(&i),
+        ));
+    }
+    lines
+}
+
+fn advisory_lines(
+    view: &super::super::View,
+    by_id: &AdvisoryRows<'_>,
+    label: &str,
+    scope: &CompactChecks<'_>,
+    include: impl Fn(usize) -> bool,
+) -> Vec<String> {
     let mut findings = Vec::new();
     let mut files = BTreeSet::new();
     let mut tentative = 0;
-    by_id.retain(|_, indices| {
-        if action
-            .is_some_and(|record| !indices.iter().all(|i| record.addressed_indices.contains(i)))
-        {
-            return true;
-        }
-        let rows = indices.iter().map(|i| &view.vulnerabilities[*i]);
+    for indices in by_id.values() {
+        let rows = indices
+            .iter()
+            .copied()
+            .filter(|&i| include(i))
+            .map(|i| &view.vulnerabilities[i]);
         for finding in rows.clone() {
             files.extend(finding.files.iter().cloned());
         }
         let severity = |f: &super::super::Finding| f.severity_score.unwrap_or(-1.0);
-        let Some(finding) = rows.max_by(|a, b| severity(a).total_cmp(&severity(b))) else {
-            return false;
+        let Some(finding) = rows
+            .clone()
+            .max_by(|a, b| severity(a).total_cmp(&severity(b)))
+        else {
+            continue;
         };
         if view.tentative_composer_finding(&finding.files, finding.malicious) {
-            tentative += indices.len();
+            tentative += rows.count();
         } else {
             findings.push(finding);
         }
-        false
-    });
+    }
     let source = if scope.covers(&files) {
         String::new()
     } else {
         paths(&files)
     };
-    if tentative != 0 {
-        writeln!(
-            out,
-            "    {} on a candidate retained after Composer selection failed{source}.",
-            crate::commands::plural(tentative, "finding")
-        )?;
-    }
+    let mut lines: Vec<_> = (tentative != 0)
+        .then(|| {
+            format!(
+                "{} on a candidate retained after Composer selection failed{source}.",
+                crate::commands::plural(tentative, "finding")
+            )
+        })
+        .into_iter()
+        .collect();
     if findings.is_empty() {
-        return Ok(());
+        return lines;
     }
     findings.sort_by(|a, b| {
         b.severity_score
@@ -780,20 +814,14 @@ fn write_advisories(
             text
         })
         .collect();
-    super::line(
-        &format!("{label}{source}: {}", labels.join(", ")),
-        "    ",
-        out,
-    )?;
+    lines.push(format!("{label}{source}: {}", labels.join(", ")));
     for finding in findings {
         let hints = FixHints::new(
             Some(&finding.version),
             &finding.proposed_fixes,
             &finding.verified_advisory_fixes,
         );
-        if let Some(conflict) = hints.conflict {
-            super::line(&conflict, "    ", out)?;
-        }
+        lines.extend(hints.conflict);
     }
-    Ok(())
+    lines
 }

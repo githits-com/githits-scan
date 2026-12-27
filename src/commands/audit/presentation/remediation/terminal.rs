@@ -38,7 +38,10 @@ pub(in crate::commands::audit) fn report_limit(
     if lines.is_empty() {
         return None;
     }
-    if data.status == "limited" && search_summary.is_empty() {
+    if data.status == "limited"
+        && search_summary.is_empty()
+        && !(compact && data.recommendations.is_empty())
+    {
         lines.insert(0, "Fix guidance is incomplete.".into());
     }
     Some(lines.join(" "))

@@ -13,7 +13,7 @@ use crate::api::audit::wire::Coordinate;
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
 use crate::commands::audit::view::remediation::{Finding, PathExplanation, Record, Remediation};
 
-use super::{SearchWitness, context, request_text, safe, stopped, subject, unavailable};
+use super::{SearchWitness, context, owner, request_text, safe, stopped, subject, unavailable};
 
 /// One observed check and the supplied evidence that supports it.
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -210,11 +210,6 @@ fn blocking_request(cause: &Cause) -> Option<Request> {
         .flatten()
 }
 
-/// The candidate itself requires a different version of one of its dependencies.
-pub(in crate::commands::audit) fn candidate_conflict(cause: &Cause) -> Option<Request> {
-    blocking_request(cause).filter(|request| request.basis == "exact_parent")
-}
-
 fn candidate_request(request: &Request, record: &Record) -> Option<String> {
     if request.basis != "exact_parent" {
         return None;
@@ -404,7 +399,7 @@ pub(in crate::commands::audit::presentation) fn native_checks(
         .advisory_checks
         .iter()
         .any(|c| affected(c) && !c.advisory_ids.is_empty());
-    let mut conflicts = BTreeSet::new();
+    let mut unchecked = BTreeMap::<_, BTreeSet<_>>::new();
     let mut selectors = BTreeMap::<_, BTreeSet<_>>::new();
     let causes = record.causes.iter().flatten();
     let evidence: Vec<_> = causes
@@ -452,7 +447,7 @@ pub(in crate::commands::audit::presentation) fn native_checks(
             continue;
         }
         let own = request.as_ref().and_then(|r| candidate_request(r, record));
-        if cause.reason == "native_applicability_not_checked" && !conflicts.insert(&cause.reason) {
+        if group_unchecked(cause, &mut unchecked) {
             continue;
         }
         shown.extend(key.iter().cloned());
@@ -488,7 +483,23 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 details: Vec::new(),
             }),
     );
+    checks.extend(
+        unchecked
+            .into_iter()
+            .map(|(dependency, requests)| unchecked_check(&dependency, requests)),
+    );
     (checks, known_advisories)
+}
+
+fn unchecked_check(dependency: &str, requests: BTreeSet<String>) -> Decision {
+    Decision {
+        summary: format!(
+            "GitHits did not check these {} requirements: {}.",
+            safe(dependency),
+            requests.into_iter().collect::<Vec<_>>().join(", ")
+        ),
+        details: Vec::new(),
+    }
 }
 
 fn compact_request<'a>(
@@ -503,27 +514,41 @@ fn compact_request<'a>(
             safe(target(&request).unwrap_or("the proposed version"))
         ));
     }
-    if cause.reason != "native_applicability_not_checked" {
-        return None;
-    }
-    let witness: SearchWitness =
-        serde_json::from_value(Value::Object(cause.witness.clone())).ok()?;
-    let request = &witness
-        .request_checks?
+    None
+}
+
+fn group_unchecked(cause: &Cause, groups: &mut BTreeMap<String, BTreeSet<String>>) -> bool {
+    let routine =
+        cause.reason == "native_applicability_not_checked" && cause.next_action == "none_available";
+    let mut requests = routine
+        .then(|| {
+            serde_json::from_value::<SearchWitness>(Value::Object(cause.witness.clone()))
+                .ok()?
+                .request_checks
+        })
+        .flatten()
         .into_iter()
+        .flatten()
         .flat_map(|check| check.clauses)
-        .find(|clause| {
+        .filter(|clause| {
             clause.effective_membership.reason.as_deref()
                 == Some("native_applicability_not_checked")
-        })?
-        .request;
-    Some(format!(
-        "GitHits did not check whether {}’s requirement {} {} applies to this project [{}].",
-        safe(&request.owner.name),
-        safe(request.dependency_name.as_deref()?),
-        safe(request.requested_requirement.as_deref()?),
-        safe(&request.path)
-    ))
+        })
+        .filter_map(|clause| {
+            let request = clause.request;
+            let owner = owner(&request.owner.name, request.owner.version.as_deref());
+            let requirement = safe(request.requested_requirement.as_deref()?);
+            Some((
+                request.dependency_name?,
+                format!("{owner} needs {requirement} [{}]", safe(&request.path)),
+            ))
+        })
+        .peekable();
+    let found = requests.peek().is_some();
+    for (dependency, request) in requests {
+        groups.entry(dependency).or_default().insert(request);
+    }
+    found
 }
 
 fn unrecorded_selector(cause: &Cause) -> Option<(String, String, String)> {

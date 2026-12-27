@@ -3,6 +3,9 @@ use super::*;
 use crate::support::audit::{combined_decisions, findings};
 use serde_json::{Value, json};
 
+#[path = "audit_fix_explanations/entry_facts.rs"]
+mod entry_facts;
+
 const REASON: &str = "future_verification_state";
 const MESSAGE: &str = "The project requirements in pyproject.toml could not be checked.";
 const NEXT_STEP: &str = "Include pyproject.toml with the lockfile.";
@@ -230,7 +233,7 @@ fn audit_fix_explanations_separate_required_project_files_from_other_checks() {
 }
 
 #[test]
-fn audit_fix_explanations_keep_the_joint_upgrade_when_it_resolves_a_singleton_blocker() {
+fn audit_fix_explanations_keep_a_blocked_alternative_separate_from_a_joint_upgrade() {
     let mut archive: Value =
         serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
     let input = &mut archive["producer_report"];
@@ -256,9 +259,10 @@ fn audit_fix_explanations_keep_the_joint_upgrade_when_it_resolves_a_singleton_bl
         "{compact}"
     );
     assert!(
-        !compact.contains("Blocked or unverified alternatives"),
+        compact.contains("Blocked or unverified alternatives Candidate: npm:parent 2.0.0 -> 2.1.0"),
         "{compact}"
     );
+    assert!(compact.contains("also needs demo >=1.1.0"), "{compact}");
     let detailed = rendered(&replay_report(&archive, &["--details"]));
     assert!(detailed.contains("requires demo >=1.1.0"), "{detailed}");
 }

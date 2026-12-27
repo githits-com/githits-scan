@@ -97,7 +97,7 @@ pub(super) fn compact<'a>(
         lines(&reasons, "  ", out)?;
         writeln!(out, "  See --details for individual attempts.")?;
     }
-    if !matches!(data.status.as_str(), "completed" | "limited") {
+    if data.recommendations.is_empty() || !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
         }
