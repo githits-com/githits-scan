@@ -37,17 +37,18 @@ pub(super) fn write(
     if data.quiet() && view.vulnerabilities.is_empty() {
         return Ok(());
     }
-    if details || data.recommendations.is_empty() {
+    let guidance = details || data.recommendations.is_empty();
+    if guidance {
         writeln!(out, "\n{}", palette.bold("Fix guidance"))?;
         for message in presentation::messages(view) {
             writeln!(out, "  {message}")?;
         }
-        problems::write(notes, data, details, &covered, out, palette)?;
-        write_decisions(data, (!details).then_some(&covered), out)?;
-        return shared_limits(data, out);
     }
     problems::write(notes, data, details, &covered, out, palette)?;
-    write_decisions(data, Some(&covered), out)?;
+    write_decisions(data, (!details).then_some(&covered), out)?;
+    if guidance {
+        return shared_limits(data, out);
+    }
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;

@@ -27,11 +27,6 @@ struct Alternative<'a> {
     qualification: Qualification,
 }
 
-struct CompactChecks<'a> {
-    shared_verification: bool,
-    covered: &'a BTreeSet<usize>,
-}
-
 impl Alternative<'_> {
     fn plan(&self, status: &str, context: &Context<'_>) -> Plan {
         Plan::with_qualification(
@@ -57,11 +52,8 @@ pub(super) fn write(
     if !details {
         order.sort_by_key(|subject| !groups.get(subject).is_some_and(|group| group.suggested));
     }
-    let checks = CompactChecks {
-        shared_verification: !details && terminal::unchecked_proposals(data),
-        covered,
-    };
-    if checks.shared_verification {
+    let shared_verification = !details && terminal::unchecked_proposals(data);
+    if shared_verification {
         writeln!(
             out,
             "\nThe service did not check whether any proposed update works with the whole project."
@@ -95,7 +87,15 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        compact_group(notes, subject, &group, data, &displayed, &checks, out)?;
+        compact_group(
+            notes,
+            (subject, &group),
+            data,
+            shared_verification,
+            &displayed,
+            covered,
+            out,
+        )?;
         write_support(support, out)?;
     }
     Ok(())
@@ -177,11 +177,11 @@ fn detailed_alternatives(
 
 fn compact_group(
     notes: &mut FindingNotes<'_>,
-    subject: &str,
-    group: &Group<'_>,
+    (subject, group): (&str, &Group<'_>),
     data: &Remediation,
+    shared_verification: bool,
     findings: &[&Finding],
-    checks: &CompactChecks<'_>,
+    covered: &BTreeSet<usize>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
@@ -215,11 +215,11 @@ fn compact_group(
             writeln!(out, "\n    Blocked or unverified alternatives")?;
             suggested = false;
         }
-        let covered = !a.record.finding_indices.is_empty()
-            && a.record.finding_indices.is_subset(checks.covered);
+        let covered =
+            !a.record.finding_indices.is_empty() && a.record.finding_indices.is_subset(covered);
         let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
-            checks.shared_verification,
+            shared_verification,
             &data.limits.reasons,
             leading_advisory,
             covered,

@@ -266,9 +266,9 @@ Individual checks and
 other candidate attempts remain available under `--details` and in existing
 remediation JSON.
 
-The wire report retains the producer’s groups when saving analyses. The pure
-audit layer interprets the section and validates its references against the full
-vulnerability list. Scan withholds a malformed section or one with invalid
+Saved analyses retain the producer’s groups and remember when the optional
+section was malformed. The pure audit layer validates references against the
+full vulnerability list. Scan withholds a malformed section or one with invalid
 references and adds an informational limitation. The findings, remediation and
 exit status retain their existing semantics. The command view preserves finding
 order, including ignored rows,

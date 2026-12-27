@@ -24,8 +24,8 @@ pub(super) mod remediation;
 mod report;
 pub(super) mod support;
 
-pub(super) const UNBOUND_FIX_EXPLANATIONS: &str =
-    "Scan could not link the fix explanations to findings in this report.";
+pub(super) const INVALID_FIX_EXPLANATIONS: &str =
+    "The report contains invalid fix explanation data, so Scan withheld the explanations.";
 
 #[derive(Serialize)]
 pub(super) struct View {
@@ -463,7 +463,7 @@ impl View {
         view.summary.ignored_vulnerabilities = (ignored != 0).then_some(ignored as u64);
         match crate::audit::remediation::fix_explanations(&report.data) {
             Ok(rows) => view.fix_explanations = rows,
-            Err(()) => view.limitations.push(UNBOUND_FIX_EXPLANATIONS.into()),
+            Err(()) => view.limitations.push(INVALID_FIX_EXPLANATIONS.into()),
         }
         view.remediation = remediation::State::new(report, a);
         support::attach(&mut view, &report.data);

@@ -4,7 +4,7 @@ use std::{cmp::Reverse, collections::BTreeSet};
 
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
-use crate::commands::audit::view::{Finding, UNBOUND_FIX_EXPLANATIONS};
+use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
 use crate::style::Palette;
 
@@ -14,6 +14,13 @@ const PREVIEW_PACKAGES: usize = 4;
 struct Group<'a> {
     row: &'a FixExplanation,
     findings: Vec<&'a Finding>,
+}
+
+impl Group<'_> {
+    fn action(&self) -> Option<&str> {
+        let step = self.row.next_step.as_deref()?;
+        (!step.trim().is_empty()).then_some(step)
+    }
 }
 
 fn groups(view: &View, include_ignored: bool) -> impl Iterator<Item = Group<'_>> {
@@ -59,12 +66,12 @@ pub(super) fn write(
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<BTreeSet<usize>> {
-    let unbound = view
+    let invalid = view
         .limitations
         .iter()
-        .any(|note| note == UNBOUND_FIX_EXPLANATIONS);
-    if !details && unbound {
-        writeln!(out, "\n{UNBOUND_FIX_EXPLANATIONS}")?;
+        .any(|note| note == INVALID_FIX_EXPLANATIONS);
+    if !details && invalid {
+        writeln!(out, "\n{INVALID_FIX_EXPLANATIONS}")?;
     }
     let mut groups: Vec<_> = groups(view, details).collect();
     if groups.is_empty() {
@@ -73,20 +80,20 @@ pub(super) fn write(
     let shown = if details {
         groups.len()
     } else {
-        groups.sort_by_key(|group| (group.row.next_step.is_none(), Reverse(group.findings.len())));
+        groups.sort_by_key(|group| (group.action().is_none(), Reverse(group.findings.len())));
         groups.len().min(PREVIEW_GROUPS)
     };
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
     for group in &groups[..shown] {
         let count = plural(group.findings.len(), "finding");
-        if details {
-            writeln!(out, "  {count}")?;
+        let label = if details {
+            count
         } else {
-            let label = format!("{count} on {}", packages(group, PREVIEW_PACKAGES));
-            super::line(&label, "  ", out)?;
-        }
+            format!("{count} on {}", packages(group, PREVIEW_PACKAGES))
+        };
+        super::line(&label, "  ", out)?;
         super::line(&safe(&group.row.message), "    ", out)?;
-        if let Some(step) = &group.row.next_step {
+        if let Some(step) = group.action() {
             super::line(&format!("action: {}", safe(step)), "    ", out)?;
         }
         if details {
@@ -97,11 +104,9 @@ pub(super) fn write(
         let omitted = plural(groups.len() - shown, "more explanation");
         writeln!(out, "  Use --details to see {omitted}.")?;
     }
-    if details {
-        return Ok(BTreeSet::new());
-    }
     Ok(groups[..shown]
         .iter()
+        .filter(|_| !details)
         .flat_map(|group| group.row.finding_refs.iter().copied())
         .filter(|&index| !view.vulnerabilities[index].ignored)
         .collect())
@@ -120,12 +125,10 @@ fn write_finding_labels(findings: &[&Finding], out: &mut dyn Write) -> io::Resul
 /// Keep grouped guidance available in SARIF without creating an alert or location.
 pub(in crate::commands::audit) fn sarif_notes(view: &View) -> impl Iterator<Item = String> {
     groups(view, false).map(|group| {
-        let mut text = format!(
-            "{}: {}",
-            packages(&group, usize::MAX),
-            safe(&group.row.message)
-        );
-        if let Some(step) = &group.row.next_step {
+        let packages = packages(&group, usize::MAX);
+        let message = safe(&group.row.message);
+        let mut text = format!("{packages}: {message}");
+        if let Some(step) = group.action() {
             text.push_str(" action: ");
             text.push_str(&safe(step));
         }

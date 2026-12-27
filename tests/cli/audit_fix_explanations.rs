@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 const REASON: &str = "future_verification_state";
 const MESSAGE: &str = "The project requirements in pyproject.toml could not be checked.";
 const NEXT_STEP: &str = "Include pyproject.toml with the lockfile.";
+const INVALID_SECTION: &str =
+    "The report contains invalid fix explanation data, so Scan withheld the explanations.";
 
 fn explanation(refs: &[usize], message: &str) -> Value {
     json!({
@@ -184,7 +186,7 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         "axios",
     ]);
     let without_action = |mut row: Value| {
-        row["next_step"] = Value::Null;
+        row["next_step"] = json!(" \t ");
         row
     };
     let first = without_action(explanation(&[0, 1, 2, 3, 4], MESSAGE));
@@ -210,6 +212,7 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         .find("Verification check 6 was missing.")
         .expect("second tied group");
     assert!(action < broad && broad < five && five < six, "{compact}");
+    assert_eq!(compact.matches("action:").count(), 1, "{compact}");
     assert!(
         !compact.contains("Verification check 11 was missing."),
         "{compact}"
@@ -288,6 +291,7 @@ fn audit_fix_explanations_isolate_bad_references() {
     ]));
     cases.push(Value::Null);
     cases.push(json!({"message":"Expected an array of explanations."}));
+    cases.push(json!([[[0], REASON, MESSAGE, NEXT_STEP, {}]]));
     let mut malformed = explanation(&[1], "Missing message.");
     malformed.as_object_mut().expect("row").remove("message");
     cases.push(json!([explanation(&[0], MESSAGE), malformed]));
@@ -301,9 +305,7 @@ fn audit_fix_explanations_isolate_bad_references() {
             json["limitations"]
                 .as_array()
                 .expect("limitations")
-                .contains(&json!(
-                    "Scan could not link the fix explanations to findings in this report."
-                ))
+                .contains(&json!(INVALID_SECTION))
         );
         for existing in [
             "vulnerabilities",
@@ -314,9 +316,7 @@ fn audit_fix_explanations_isolate_bad_references() {
             assert_eq!(json[existing], baseline[existing], "{existing}");
         }
         let text = rendered(&replay_report(&input, &["--no-color"]));
-        assert!(
-            text.contains("Scan could not link the fix explanations to findings in this report.")
-        );
+        assert!(text.contains(INVALID_SECTION));
         assert!(!text.contains(MESSAGE));
     }
 }
@@ -489,10 +489,18 @@ fn audit_fix_explanations_keep_malformed_section_unavailable_on_replay() {
     let root = repo();
     let file = root.path().join("malformed-analysis.json");
     let mut input = report(&["minimist"]);
-    let mut malformed = explanation(&[0], MESSAGE);
-    malformed.as_object_mut().expect("row").remove("message");
-    input["fix_explanations"] = json!([malformed]);
-    let mock = server(&serde_json::to_vec(&input).expect("report"));
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    acknowledge_default_release_age(&mut input);
+    // Use the raw responder so the test sends both members to the online decoder.
+    let encoded = input.to_string();
+    let member = format!(r#""next_step":"{NEXT_STEP}""#);
+    let malformed = encoded.replacen(
+        &member,
+        &format!(r#"{member},"next_step":"Other action.""#),
+        1,
+    );
+    assert_ne!(malformed, encoded);
+    let mock = raw_server(malformed.as_bytes());
     let online = run(
         root.path(),
         Some(&mock.origin()),
@@ -503,6 +511,12 @@ fn audit_fix_explanations_keep_malformed_section_unavailable_on_replay() {
             "--quiet",
         ],
     );
+    let stored: Value =
+        serde_json::from_slice(&fs::read(&file).expect("saved analysis")).expect("archive JSON");
+    assert_eq!(
+        stored["producer_report"].get("fix_explanations"),
+        Some(&Value::Null)
+    );
     for output in [online, offline(&file, &["--json"])] {
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let audit: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
@@ -512,9 +526,7 @@ fn audit_fix_explanations_keep_malformed_section_unavailable_on_replay() {
             audit["limitations"]
                 .as_array()
                 .expect("limitations")
-                .contains(&json!(
-                    "Scan could not link the fix explanations to findings in this report."
-                ))
+                .contains(&json!(INVALID_SECTION))
         );
     }
 }

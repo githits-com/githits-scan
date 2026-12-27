@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use crate::api::audit::{
     remediation::Reason,
-    report::{Data, FixExplanation},
+    report::{Data, FixExplanation, FixExplanationSection},
 };
 
 pub(crate) const UNVERIFIED: &str =
@@ -11,10 +11,11 @@ pub(crate) const UNVERIFIED: &str =
 
 /// Bind the optional explanations without affecting the other remediation evidence.
 pub(crate) fn fix_explanations(report: &Data) -> Result<Option<Vec<FixExplanation>>, ()> {
-    let Some(section) = &report.fix_explanations else {
-        return Ok(None);
+    let rows = match &report.fix_explanations {
+        None => return Ok(None),
+        Some(FixExplanationSection::Rows(rows)) => rows,
+        Some(FixExplanationSection::Malformed) => return Err(()),
     };
-    let rows: Vec<FixExplanation> = serde_json::from_str(section.get()).map_err(|_| ())?;
     let mut seen = BTreeSet::new();
     if rows.iter().any(|row| {
         row.finding_refs.is_empty()
@@ -26,7 +27,7 @@ pub(crate) fn fix_explanations(report: &Data) -> Result<Option<Vec<FixExplanatio
     }) {
         return Err(());
     }
-    Ok(Some(rows))
+    Ok(Some(rows.clone()))
 }
 
 pub(super) fn verified(report: &Data) -> bool {
