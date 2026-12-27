@@ -595,7 +595,7 @@ fn advisory_check_explanations_distinguish_unsupported_missing_and_future_result
 }
 
 #[test]
-fn unfamiliar_reason_and_strategy_codes_stay_in_facts_instead_of_display_blocks() {
+fn raw_unfamiliar_codes_stay_in_facts_and_reason_labels_are_readable() {
     for field in ["/limitations", "/blockers", "/changes/0/strategy"] {
         let mut input = input();
         let r = &mut input["remediation"]["recommendations"][0];

@@ -1526,8 +1526,9 @@ remains in JSON; unfamiliar scope stays explicit.
 
 Name the affected package, version, request or source and the operation that
 failed or stopped. Translate known reasons using the evidence carried by the
-check. For a new reason, show the service's reported words and keep the exact
-code in JSON. Do not derive a specific failed lookup or request from flattened
+check. If there is no translation for a reason, show a readable form of the
+reported value and identify it as a service reason. Keep the exact code in JSON.
+Do not derive a specific failed lookup or request from flattened
 limitation strings. Legacy limitations identify
 the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
