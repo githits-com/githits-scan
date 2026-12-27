@@ -283,6 +283,67 @@ fn audit_fix_explanations_rank_by_active_findings() {
 }
 
 #[test]
+fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
+    let mut input = report(&["minimist", "lodash"]);
+    let note = "An existing peer conflict can stop this update.";
+    let steps = [
+        format!("Allow minimist. Update the lockfile and audit again. {note}"),
+        format!("Allow lodash. Update the lockfile and audit again. {note}"),
+    ];
+    let mut first = explanation(&[0], MESSAGE);
+    first["next_step"] = json!(steps[0]);
+    let mut second = explanation(&[1], "The lodash requirement blocks the fix.");
+    second["next_step"] = json!(steps[1]);
+    input["fix_explanations"] = json!([first, second]);
+
+    for flags in [&["--no-color"][..], &["--details", "--no-color"][..]] {
+        let text = rendered(&replay_report(&input, flags));
+        assert_eq!(text.matches(note).count(), 1, "{text}");
+        assert!(
+            text.contains(&format!("For all actions below {note}")),
+            "{text}"
+        );
+        for package in ["minimist", "lodash"] {
+            assert!(
+                text.contains(&format!(
+                    "action: Allow {package}. Update the lockfile and audit again."
+                )),
+                "{text}"
+            );
+        }
+    }
+
+    let output = replay_report(&input, &["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let audit: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+    assert_eq!(audit["fix_explanations"], input["fix_explanations"]);
+    let output = replay_report(&input, &["--sarif"]);
+    assert_eq!(output.status.code(), Some(1));
+    let sarif: Value = serde_json::from_slice(&output.stdout).expect("SARIF");
+    let notes = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("SARIF notifications");
+    for step in &steps {
+        assert!(
+            notes
+                .iter()
+                .filter_map(|note| note["message"]["text"].as_str())
+                .any(|message| message.contains(step)),
+            "{notes:?}"
+        );
+    }
+
+    input["fix_explanations"][1]["next_step"] = json!("Allow lodash. Run the resolver.");
+    let text = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(!text.contains("For all actions below"), "{text}");
+    assert!(text.contains(&steps[0]), "{text}");
+    assert!(
+        text.contains("action: Allow lodash. Run the resolver."),
+        "{text}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_isolate_bad_references() {
     let mut input = report(&["minimist", "lodash"]);
     let baseline = replay_report(&input, &["--json"]);

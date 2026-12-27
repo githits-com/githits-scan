@@ -60,6 +60,21 @@ fn packages(group: &Group<'_>, limit: usize) -> String {
     )
 }
 
+// Share only a complete ending common to all actions being displayed.
+fn action_note<'a>(groups: &'a [Group<'_>]) -> Option<&'a str> {
+    let mut actions = groups.iter().filter_map(Group::action).peekable();
+    let note = last_sentence(actions.next()?)?;
+    actions.peek()?;
+    actions
+        .all(|step| last_sentence(step) == Some(note))
+        .then_some(note)
+}
+
+fn last_sentence(step: &str) -> Option<&str> {
+    let (_, sentence) = step.rsplit_once(". ")?;
+    (sentence.starts_with(char::is_uppercase) && sentence.ends_with('.')).then_some(sentence)
+}
+
 pub(super) fn write(
     view: &View,
     details: bool,
@@ -84,7 +99,13 @@ pub(super) fn write(
         groups.len().min(PREVIEW_GROUPS)
     };
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
-    for group in &groups[..shown] {
+    let displayed = &groups[..shown];
+    let action_note = action_note(displayed);
+    if let Some(note) = action_note {
+        writeln!(out, "  For all actions below")?;
+        super::line(&safe(note), "    ", out)?;
+    }
+    for group in displayed {
         let count = plural(group.findings.len(), "finding");
         let label = if details {
             count
@@ -94,6 +115,9 @@ pub(super) fn write(
         super::line(&label, "  ", out)?;
         super::line(&safe(&group.row.message), "    ", out)?;
         if let Some(step) = group.action() {
+            let step = action_note
+                .and_then(|note| step.strip_suffix(note))
+                .map_or(step, str::trim_end);
             super::line(&format!("action: {}", safe(step)), "    ", out)?;
         }
         if details {
@@ -104,7 +128,7 @@ pub(super) fn write(
         let omitted = plural(groups.len() - shown, "more explanation");
         writeln!(out, "  Use --details to see {omitted}.")?;
     }
-    Ok(groups[..shown]
+    Ok(displayed
         .iter()
         .filter(|_| !details)
         .flat_map(|group| group.row.finding_refs.iter().copied())

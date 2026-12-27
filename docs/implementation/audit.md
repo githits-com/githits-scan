@@ -258,6 +258,8 @@ findings covered. Ties follow producer order. An `action:` label marks the
 service's next step.
 `--details` includes every group, the matching advisories and their ignore
 status. SARIF records groups with active findings as invocation notes.
+When the displayed actions all share a final sentence, text shows it once
+above the actions. JSON and SARIF retain the complete steps.
 
 The compact text favors the displayed grouped explanations when they cover every
 finding associated with an attempt. It keeps selected changes, what they could address,
