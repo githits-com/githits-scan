@@ -392,7 +392,11 @@ fn audit_presentation_coverage_advice_matches_the_exact_vulnerable_package_once(
                 1,
                 "{text}"
             );
-            assert!(text.contains(r"\nDo not reinstall."), "{text}");
+            assert!(
+                prose(&text).contains("Check your lockfile and cached copies. Do not reinstall."),
+                "{text}"
+            );
+            assert!(!text.contains(r"\nDo not reinstall."), "{text}");
             assert!(
                 !text.contains("Other advice.") && !text.contains("version_not_listed"),
                 "{text}"

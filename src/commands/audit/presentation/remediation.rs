@@ -1356,7 +1356,7 @@ fn check_text(value: &str) -> String {
     }
 }
 
-fn explanation(value: &str) -> String {
+pub(super) fn explanation(value: &str) -> String {
     if let Some(cause) =
         super::search::request_cause(value).or_else(|| super::search::upgrade_cause(value))
     {

@@ -9,14 +9,23 @@ use crate::commands::audit::view::remediation::reasons::Reason;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Report-wide limits that qualify the completeness of the displayed guidance.
-pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<String> {
+pub(in crate::commands::audit) fn report_limit(
+    data: &Remediation,
+    search_summary: &BTreeSet<&str>,
+    compact: bool,
+) -> Option<String> {
     let mut seen = BTreeSet::new();
     let reasons = &data.limits.reasons;
     let omitted = data.limits.omitted_recommendations != 0
         || reasons.iter().any(|reason| reason == "output_limit");
     let mut lines: Vec<_> = reasons
         .iter()
-        .filter(|reason| reason.as_str() != "output_limit" && !search_only_limit(reason))
+        .filter(|reason| {
+            let label = reason.as_str();
+            let shown_elsewhere =
+                search_summary.contains(label) || compact && label == CHECKED_DEPENDENCY_CHANGED;
+            !(label == "output_limit" || search_only_limit(reason) || shown_elsewhere)
+        })
         .map(|reason| sentence(capitalize(super::explanation(reason))))
         .filter(|message| seen.insert(message.clone()))
         .collect();
@@ -29,7 +38,7 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
     if lines.is_empty() {
         return None;
     }
-    if data.status == "limited" {
+    if data.status == "limited" && search_summary.is_empty() {
         lines.insert(0, "Fix guidance is incomplete.".into());
     }
     Some(lines.join(" "))
@@ -42,6 +51,8 @@ pub(in crate::commands::audit) const SHARED_UV_CHECK: &str =
 /// Link an unselected candidate to the project input explanation already shown.
 pub(in crate::commands::audit) const SHARED_UV_CANDIDATE: &str =
     "The uv project check described above also applies to this candidate.";
+
+const CHECKED_DEPENDENCY_CHANGED: &str = "checked_occurrence_changed_by_other_recommendation";
 
 /// Project verification wording shared by a native report's recommendations.
 #[derive(Default)]
@@ -428,4 +439,339 @@ fn has_route_removal(r: &Record) -> bool {
         .iter()
         .flat_map(|c| c.reasons.iter().flatten())
         .any(|reason| matches!(reason, Reason::Removes { .. }))
+}
+
+/// Native report scope shared by adjacent package entries.
+pub(in crate::commands::audit) struct CompactChecks<'a> {
+    /// Existing project-wide scope and shared uv reason.
+    pub shared: &'a SharedVerification,
+    /// Common lockfile, when the report only refers to one.
+    file: Option<String>,
+    /// The report flags recommendations that could conflict if combined.
+    conflicts: bool,
+    recheck: bool,
+    /// More than one direct npm edit shares the same install steps.
+    npm: bool,
+}
+
+impl<'a> CompactChecks<'a> {
+    /// Derive the repeated input, installation and conflict guidance once.
+    pub(in crate::commands::audit) fn new(
+        data: &Remediation,
+        shared: &'a SharedVerification,
+    ) -> Self {
+        let mut files = data
+            .recommendations
+            .iter()
+            .flat_map(|record| &record.changes)
+            .flat_map(|change| &change.data.paths);
+        let file = files
+            .next()
+            .filter(|first| files.all(|file| file == *first));
+        Self {
+            shared,
+            file: file.cloned(),
+            conflicts: data.recommendations.iter().any(|r| {
+                r.limitations
+                    .iter()
+                    .any(|l| l == "incompatible_recommendations")
+            }),
+            recheck: data
+                .limits
+                .reasons
+                .iter()
+                .any(|r| r == CHECKED_DEPENDENCY_CHANGED),
+            npm: data
+                .recommendations
+                .iter()
+                .filter(|r| npm_notes(r).next().is_some())
+                .nth(1)
+                .is_some(),
+        }
+    }
+
+    /// Common instructions shown once above the native package entries.
+    pub(in crate::commands::audit) fn scope_lines(&self) -> impl Iterator<Item = String> {
+        self.file.iter().map(|file| format!("Lockfile: {}.", safe(file)))
+            .chain(self.conflicts.then(|| "Do not combine changes marked as conflicting.".into()))
+            .chain(self.recheck.then(|| "Recheck combined changes when one update changes a dependency used by another.".into()))
+            .chain(self.npm.then(|| "For checked npm requirement edits, align any override with the new requirement. Run npm install and confirm the target version in the lockfile. Audit again if npm selects a different version.".into()))
+    }
+
+    /// Avoid repeating the common lockfile beside a package entry.
+    pub(in crate::commands::audit) fn without_common_file(&self, line: String) -> String {
+        let Some(file) = &self.file else {
+            return line;
+        };
+        line.replace(&format!(" [{}]", safe(file)), "")
+    }
+
+    /// The section already names this exact source.
+    pub(in crate::commands::audit) fn covers(&self, files: &BTreeSet<String>) -> bool {
+        files.len() == 1 && files.first() == self.file.as_ref()
+    }
+
+    /// The candidate passed the advisory check, but shares an unchecked uv project scope.
+    pub(in crate::commands::audit) fn needs_project_file(&self, record: &Record) -> bool {
+        record.checks.requirements == "unchecked"
+            && record.checks.advisories == "non_affecting"
+            && self.shared_uv(record)
+    }
+
+    /// The report did not run a whole-project check for this candidate.
+    pub(in crate::commands::audit) fn unchecked(record: &Record) -> bool {
+        record
+            .project_verification
+            .as_ref()
+            .is_some_and(|v| matches!(v.outcome, super::Outcome::NotChecked))
+    }
+
+    fn shared_uv(&self, record: &Record) -> bool {
+        plain_scopes(record, |scope| {
+            super::project_verification::uv_scope_note(scope)
+                .is_some_and(|note| self.shared.uv_notes.contains_key(&note))
+        })
+    }
+
+    fn project_details(
+        &self,
+        verification: &super::project_verification::Explanation,
+        record: &Record,
+    ) -> Vec<String> {
+        let input = self
+            .file
+            .as_ref()
+            .map(|file| format!("Project inputs include {}.", safe(file)));
+        if plain_scopes(record, super::project_verification::routine_override)
+            && record
+                .causes
+                .iter()
+                .flatten()
+                .any(|cause| cause.reason == super::project_verification::PYTHON_OVERRIDE)
+        {
+            return Vec::new();
+        }
+        let mut lines = Vec::new();
+        if record
+            .project_verification
+            .as_ref()
+            .is_none_or(super::project_verification::has_details)
+        {
+            lines.push(verification.summary.into());
+        }
+        lines.extend(
+            verification
+                .details
+                .iter()
+                .filter(|line| {
+                    Some(*line) != input.as_ref() && !self.shared.uv_notes.contains_key(line.trim())
+                })
+                .filter(|line| !self.npm || !npm_notes(record).any(|note| note == line.as_str()))
+                .map(|line| format!("  {}", second_copies(line).unwrap_or_else(|| line.clone()))),
+        );
+        lines
+    }
+}
+
+fn plain_scopes(
+    record: &Record,
+    matches: impl Fn(&crate::api::audit::remediation::project_verification::Scope) -> bool,
+) -> bool {
+    record
+        .project_verification
+        .as_ref()
+        .is_some_and(|verification| {
+            !verification.scopes.is_empty()
+                && verification.scopes.iter().all(|scope| {
+                    scope.edits.is_none()
+                        && scope.contexts.is_none()
+                        && scope.conditions.is_none()
+                        && matches(scope)
+                })
+        })
+}
+
+impl Plan {
+    /// Select per-candidate evidence for the compact package entry.
+    pub(in crate::commands::audit) fn compact_terminal(
+        &self,
+        record: &Record,
+        scope: &CompactChecks<'_>,
+        report_limits: &[String],
+        shown: &mut BTreeSet<search::Requirement>,
+    ) -> (Vec<String>, Vec<String>, usize) {
+        let unbound = record
+            .limitations
+            .iter()
+            .any(|reason| reason == "unbound_request");
+        let (search_notes, declaration, explains_unbound) =
+            self.compact_search_notes(record, report_limits);
+        let mut lines = self.compact_edits(record, scope);
+        let edits = lines.len();
+        if self.qualification.suggested() && self.constraints.is_empty() {
+            lines.extend(
+                record
+                    .requester
+                    .as_ref()
+                    .or_else(|| record.recorded_requests.first())
+                    .map(requester_line),
+            );
+        }
+        let shared = scope.shared;
+        let shared_uv = scope.shared_uv(record);
+        if !shared.routine
+            && !shared_uv
+            && let Some(verification) = &self.project_verification
+        {
+            lines.extend(scope.project_details(verification, record));
+        }
+        for change in &self.changes {
+            lines.extend(change.project.iter().cloned());
+            lines.extend(
+                change
+                    .reasons
+                    .iter()
+                    .filter(|reason| reason.summary.starts_with("why: removes a route"))
+                    .map(|reason| sentence(capitalize(reason.summary.clone()))),
+            );
+        }
+        for constraint in &self.constraints {
+            lines.push(sentence(capitalize(constraint.summary.clone())));
+            lines.extend(constraint.details.iter().cloned());
+        }
+        lines.extend(declaration);
+        let (checks, known_advisories) = search::native_checks(record, &shared.uv_notes, shown);
+        if record.checks.advisories == "affected" && !known_advisories {
+            lines.push(self.unidentified_advisory());
+        }
+        lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound).into_iter()
+            .filter(|text| !matches!(text.as_str(), "The upgrade conflicts with dependency requirements." | "Do not combine conflicting recommendations." | "Recheck before combining recommendations."))
+            .filter(|text| !shared_uv || text != "The report does not establish whether the project's dependency requirements allow this change.")
+            .filter(|text| text != "A proposed version is still affected by known advisories."));
+        for cause in checks {
+            lines.push(cause.summary);
+            lines.extend(cause.details);
+        }
+        (
+            lines
+                .into_iter()
+                .map(|line| scope.without_common_file(line))
+                .collect(),
+            search_notes,
+            edits,
+        )
+    }
+
+    fn unidentified_advisory(&self) -> String {
+        if let [change] = self.changes.as_slice() {
+            return format!(
+                "An advisory affects the candidate {}. The report did not supply the advisory ID.",
+                change.compact
+            );
+        }
+        "The advisory check found an affected candidate. The report did not identify which release or advisory.".into()
+    }
+
+    fn compact_edits(&self, record: &Record, scope: &CompactChecks<'_>) -> Vec<String> {
+        let label = if self.qualification.suggested() {
+            "Upgrade"
+        } else if scope.needs_project_file(record) {
+            "Candidate (project file needed)"
+        } else {
+            "Candidate"
+        };
+        let location = if scope.covers(&self.files) {
+            String::new()
+        } else {
+            location(&self.files)
+        };
+        let [first, remaining @ ..] = self.changes.as_slice() else {
+            return self
+                .outcome
+                .iter()
+                .filter(|_| record.outcome != "indeterminate")
+                .cloned()
+                .collect();
+        };
+        if remaining.is_empty() {
+            return vec![format!("{label}: {}{location}", first.compact)];
+        }
+        let mut lines = vec![format!("{label} together{location}:")];
+        if self.changes.len() > 5
+            && let Some(primary) = primary_change(record)
+        {
+            lines.push(format!(
+                "  {} with {} other dependency changes (see --details)",
+                self.changes[primary].compact,
+                remaining.len()
+            ));
+        } else {
+            lines.extend(
+                self.changes
+                    .iter()
+                    .map(|change| format!("  {}", change.compact)),
+            );
+        }
+        lines
+    }
+}
+
+fn requester_line(request: &crate::audit::explain::RecordedRequest) -> String {
+    format!(
+        "{} requires {} {} [{}].",
+        owner(&request.owner_name, request.owner_version.as_deref()),
+        safe(&request.target.name),
+        safe(&request.requirement),
+        safe(&request.path)
+    )
+}
+fn primary_change(record: &Record) -> Option<usize> {
+    record.changes.iter().position(|change| {
+        let c = &change.data;
+        record.subject == format!("{}:{}@{}", c.registry, c.name, c.from_version)
+    })
+}
+
+fn npm_notes(record: &Record) -> impl Iterator<Item = &str> {
+    record
+        .project_verification
+        .iter()
+        .flat_map(|v| &v.scopes)
+        .flat_map(|scope| {
+            let reason = scope.reason.as_ref().filter(|r| {
+                r.code == "npm_recorded_requirements_checked"
+                    && scope
+                        .edits
+                        .iter()
+                        .flatten()
+                        .any(|e| e.kind == "requirement")
+            });
+            scope
+                .conditions
+                .iter()
+                .flatten()
+                .filter(move |c| reason.is_some() && c.code == "npm_direct_override")
+                .map(|c| c.message.as_str())
+                .chain(reason.map(|r| r.message.as_str()))
+                .chain(reason.map(|_| "Review the recorded requirement."))
+        })
+}
+
+fn second_copies(message: &str) -> Option<String> {
+    const END: &str = ". This placement was not checked.";
+    let names = message
+        .strip_suffix(END)?
+        .split(". This placement was not checked. ")
+        .map(|part| {
+            part.strip_prefix("The package manager may install a second copy of ")
+                .and_then(|part| part.split_once(" for "))
+                .map(|(name, _)| name)
+        })
+        .collect::<Option<BTreeSet<_>>>()?;
+    (names.len() > 1).then(|| {
+        format!(
+            "The package manager may install separate copies of {}. Placement was not checked.",
+            names.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    })
 }

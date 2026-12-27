@@ -246,8 +246,8 @@ pub(crate) fn is_go_workspace(path: &str) -> bool {
         .is_some_and(|name| name == GO_WORK)
 }
 
-/// Name a supplemental part beside its Go module or workspace with forward slashes.
-pub(crate) fn beside_go_file(path: &str, name: &str) -> String {
+/// Name a sibling of a slash-separated report or upload path.
+pub(crate) fn sibling_path(path: &str, name: &str) -> String {
     path.rsplit_once('/')
         .map_or_else(|| name.to_owned(), |(parent, _)| format!("{parent}/{name}"))
 }

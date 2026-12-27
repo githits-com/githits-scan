@@ -43,6 +43,9 @@ pub(crate) struct CheckedCoordinate {
     pub advisory_status: String,
     /// Applicable advisory identifiers reported for the coordinate.
     pub advisory_ids: Vec<String>,
+    /// The installed side, when this is not a candidate advisory check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comparison_side: Option<String>,
 }
 
 /// An operation and its supplied failure or conflict evidence.

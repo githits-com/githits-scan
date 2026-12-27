@@ -63,14 +63,20 @@ fn recorded_requests(trace: &Trace, recommendation: &Recommendation) -> Vec<Reco
 pub(crate) struct Requesters<'a> {
     trace: &'a Trace,
     by_target: BTreeMap<usize, &'a trace::Request>,
+    by_source: BTreeMap<usize, Vec<&'a trace::Relation>>,
 }
 
 impl<'a> Requesters<'a> {
     /// Index the first eligible incoming request for each exact target occurrence.
     pub(crate) fn new(trace: &'a Trace) -> Self {
         let mut by_target = BTreeMap::new();
+        let mut by_source = BTreeMap::<_, Vec<_>>::new();
         if trace.status != "retained" {
-            return Self { trace, by_target };
+            return Self {
+                trace,
+                by_target,
+                by_source,
+            };
         }
         for (target, request) in trace
             .relations
@@ -79,7 +85,34 @@ impl<'a> Requesters<'a> {
         {
             by_target.entry(target).or_insert(request);
         }
-        Self { trace, by_target }
+        let local = trace.relations.iter().filter(|relation| {
+            relation.disposition == "standard_dependency"
+                && super::relation_issue(trace, relation).is_none()
+        });
+        for (index, relation) in local.filter_map(|r| Some((r.from_ref?, r))) {
+            by_source.entry(index).or_default().push(relation);
+        }
+        Self {
+            trace,
+            by_target,
+            by_source,
+        }
+    }
+
+    /// Installed dependencies reached from the exact retained changed occurrences.
+    pub(crate) fn dependencies(&self, change: &Change) -> Vec<(String, Coordinate)> {
+        matching_refs(self.trace, change)
+            .flat_map(|index| self.by_source.get(&index).into_iter().flatten())
+            .filter_map(|relation| {
+                let target = self
+                    .trace
+                    .occurrences
+                    .get(relation.to_ref?)?
+                    .coordinate
+                    .as_ref()?;
+                Some((relation.path.clone(), target.clone()))
+            })
+            .collect()
     }
 
     /// Return a representative request for a retained single-occurrence change.

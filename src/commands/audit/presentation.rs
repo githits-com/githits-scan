@@ -12,7 +12,11 @@ mod project_verification;
 pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
-pub(super) use search::{Section, compact_sections, sections as decision_sections};
+pub(super) use search::{
+    Requirement, Section, actionable_candidates, candidate_advisories, candidate_conflict,
+    compact_sections, requirement_key, scoped_paths, search_reasons, sections as decision_sections,
+    unresolved_reason,
+};
 
 pub(super) fn capitalize(mut text: String) -> String {
     if let Some(initial) = text.get_mut(..1) {

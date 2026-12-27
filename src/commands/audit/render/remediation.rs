@@ -58,8 +58,51 @@ pub(super) fn write(
             writeln!(out, "\n{message}")?;
         }
     }
-    if let Some(limit) = presentation::remediation::terminal::report_limit(data) {
+    if let Some(limit) =
+        presentation::remediation::terminal::report_limit(data, &BTreeSet::new(), false)
+    {
         writeln!(out)?;
+        line(&limit, "", out)?;
+    }
+    Ok(())
+}
+
+pub(super) fn compact<'a>(
+    notes: &mut super::FindingNotes<'a>,
+    data: &'a Remediation,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    let view = notes.view;
+    let preview = fix_explanations::Preview::new(view);
+    preview.write(out, palette)?;
+    problems::write_compact(notes, data, &preview, out, palette)?;
+    preview.omitted(out)?;
+    let active = view
+        .vulnerabilities
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| (!f.ignored).then_some(i))
+        .collect();
+    let (reasons, mut counted) = presentation::search_reasons(data, &active);
+    let source_shown = data
+        .recommendations
+        .iter()
+        .filter(|record| record.finding_indices.iter().any(|i| active.contains(i)))
+        .flat_map(|record| record.causes.iter().flatten())
+        .any(|cause| cause.reason == "source_incomplete");
+    counted.extend(source_shown.then_some("source_incomplete"));
+    if !reasons.is_empty() {
+        writeln!(out, "\nWhat limited the upgrade search")?;
+        lines(&reasons, "  ", out)?;
+        writeln!(out, "  See --details for individual attempts.")?;
+    }
+    if !matches!(data.status.as_str(), "completed" | "limited") {
+        for message in presentation::messages(view) {
+            writeln!(out, "\n{message}")?;
+        }
+    }
+    if let Some(limit) = presentation::remediation::terminal::report_limit(data, &counted, true) {
         line(&limit, "", out)?;
     }
     Ok(())

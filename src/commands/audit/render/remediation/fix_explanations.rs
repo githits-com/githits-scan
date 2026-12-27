@@ -4,6 +4,7 @@ use std::{cmp::Reverse, collections::BTreeSet};
 
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
+use crate::commands::audit::presentation::{Requirement, requirement_key};
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
 use crate::style::Palette;
@@ -11,7 +12,7 @@ use crate::style::Palette;
 const PREVIEW_GROUPS: usize = 8;
 const PREVIEW_PACKAGES: usize = 4;
 
-struct Group<'a> {
+pub(super) struct Group<'a> {
     row: &'a FixExplanation,
     findings: Vec<&'a Finding>,
 }
@@ -20,6 +21,42 @@ impl Group<'_> {
     fn action(&self) -> Option<&str> {
         let step = self.row.next_step.as_deref()?;
         (!step.trim().is_empty()).then_some(step)
+    }
+}
+
+impl<'a> Group<'a> {
+    pub(super) fn subject(&self) -> Option<&'a str> {
+        let packages: BTreeSet<_> = self.findings.iter().map(|f| f.package.as_str()).collect();
+        packages
+            .first()
+            .copied()
+            .filter(|_| packages.len() <= PREVIEW_PACKAGES)
+    }
+
+    /// Compare a displayed requirement to native check evidence without changing the message.
+    pub(super) fn requirement(&self) -> Option<Requirement> {
+        let facts = &self.row.facts;
+        let package = facts.get("package")?.get("name")?.as_str()?;
+        let range = facts.get("requirement")?.as_str()?;
+        let path = facts.get("path")?.as_str()?;
+        let (owner, version) = match self.row.reason.as_str() {
+            "project_requirement_blocks_fix" => ("", ""),
+            "dependency_requirement_blocks_fix" => {
+                let blocker = facts.get("blocker")?;
+                (
+                    blocker.get("name")?.as_str()?,
+                    blocker.get("version")?.as_str()?,
+                )
+            }
+            _ => return None,
+        };
+        Some(requirement_key(owner, version, package, range, path))
+    }
+
+    pub(super) fn applies_to(&self, subject: &str) -> bool {
+        self.findings
+            .iter()
+            .any(|finding| finding.package == subject)
     }
 }
 
@@ -95,12 +132,7 @@ pub(super) fn write(
     let shown = if details {
         groups.len()
     } else {
-        groups.sort_by_key(|group| (group.action().is_none(), Reverse(group.findings.len())));
-        let actions = groups
-            .iter()
-            .take_while(|group| group.action().is_some())
-            .count();
-        groups.len().min(PREVIEW_GROUPS.max(actions))
+        rank(&mut groups)
     };
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
     let displayed = &groups[..shown];
@@ -165,4 +197,127 @@ pub(in crate::commands::audit) fn sarif_notes(view: &View) -> impl Iterator<Item
         }
         text
     })
+}
+
+fn rank(groups: &mut [Group<'_>]) -> usize {
+    groups.sort_by_key(|group| (group.action().is_none(), Reverse(group.findings.len())));
+    let actions = groups
+        .iter()
+        .take_while(|group| group.action().is_some())
+        .count();
+    groups.len().min(PREVIEW_GROUPS.max(actions))
+}
+
+pub(super) struct Preview<'a> {
+    pub groups: Vec<Group<'a>>,
+    omitted: usize,
+}
+
+impl<'a> Preview<'a> {
+    pub(super) fn new(view: &'a View) -> Self {
+        let mut groups: Vec<_> = groups(view, false).collect();
+        let shown = rank(&mut groups);
+        let omitted = groups.len() - shown;
+        groups.truncate(shown);
+        Self { groups, omitted }
+    }
+
+    pub(super) fn mentions_uv_upload(&self) -> bool {
+        self.groups.iter().any(|row| {
+            row.action()
+                == Some("Upload pyproject.toml together with uv.lock and run the audit again.")
+        })
+    }
+
+    pub(super) fn covered(&self) -> BTreeSet<usize> {
+        self.groups
+            .iter()
+            .flat_map(|group| group.row.finding_refs.iter().copied())
+            .collect()
+    }
+
+    pub(super) fn write(&self, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
+        let shared = self.groups.iter().filter(|group| group.subject().is_none());
+        let preface = self.action_note();
+        if preface.is_some() || shared.clone().next().is_some() {
+            writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
+        }
+        if let Some(note) = preface {
+            super::line(
+                &format!("Applies to every action below: {}", safe(note)),
+                "",
+                out,
+            )?;
+        }
+        for group in shared {
+            super::line(
+                &format!(
+                    "{} on {}",
+                    plural(group.findings.len(), "finding"),
+                    packages(group, PREVIEW_PACKAGES)
+                ),
+                "  ",
+                out,
+            )?;
+            self.write_message(group, out)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn write_group(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
+        let anchor = group.subject();
+        if group
+            .findings
+            .iter()
+            .any(|f| Some(f.package.as_str()) != anchor)
+        {
+            super::line(
+                &format!("Applies to {}.", packages(group, PREVIEW_PACKAGES)),
+                "    ",
+                out,
+            )?;
+        }
+        self.write_message(group, out)
+    }
+
+    fn action_note(&self) -> Option<&str> {
+        const STEPS: &str = "Update the lockfile and audit again. Existing npm peer conflicts can stop this update.";
+        let last = action_note(&self.groups)?;
+        let mut steps = self.groups.iter().filter_map(Group::action);
+        Some(if steps.all(|step| step.ends_with(STEPS)) {
+            STEPS
+        } else {
+            last
+        })
+    }
+
+    fn write_message(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
+        super::line(&safe(&group.row.message), "    ", out)?;
+        if let Some(step) = group.action() {
+            let step = self
+                .action_note()
+                .and_then(|note| step.strip_suffix(note))
+                .map_or(step, str::trim_end);
+            let version = group
+                .row
+                .facts
+                .get("candidate")
+                .and_then(|c| c.get("version"))
+                .and_then(serde_json::Value::as_str);
+            let label = version.map_or_else(
+                || "action".into(),
+                |v| format!("Action for candidate {}", safe(v)),
+            );
+            super::line(&format!("{label}: {}", safe(step)), "    ", out)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn omitted(&self, out: &mut dyn Write) -> io::Result<()> {
+        if self.omitted == 0 {
+            return Ok(());
+        }
+        let count = plural(self.omitted, "more explanation");
+        writeln!(out, "  Use --details to see {count}.")
+    }
 }

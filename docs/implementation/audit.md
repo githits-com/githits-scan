@@ -253,21 +253,32 @@ Version 6 can supply grouped explanations for findings without a verified
 edit. The service supplies the reader-facing message and optional next step.
 Scan shows that wording near fix guidance and names the packages it covers.
 The default shows every group with an action. When there are fewer than eight
-action groups, it fills the preview with the remaining groups that cover the
-most unignored findings. Within each set, groups with more unignored findings
-come first and ties follow producer order. Each group shows up to four package
-names. An `action:` label marks the service's next step.
-`--details` includes every group, the matching advisories and their ignore
-status. SARIF records groups with active findings as invocation notes.
-When the displayed actions all share a final sentence, text shows it once
-above the actions. JSON and SARIF retain the complete steps.
+action groups, it fills the preview with groups that cover the most unignored
+findings. Ties follow producer order. An `action:` label marks the service's
+next step. When every displayed action shares a final sentence, text shows it
+once. JSON and SARIF retain the complete steps.
 
-The compact text favors the displayed grouped explanations when they cover every
-finding associated with an attempt. It keeps selected changes, what they could address,
-their qualification, specific recovery actions and report-wide limits visible.
-Individual checks and
-other candidate attempts remain available under `--details` and in existing
-remediation JSON.
+When a usable remediation report includes explanation rows, compact text puts
+each package coordinate in one entry. A package's specific explanation and
+action precede the proposed updates. A shared explanation can cover multiple
+packages and names up to four of them before pointing to details. A supported
+change lists the findings it addresses in severity order. Findings that still
+need a verified fix keep their advisory IDs and recorded severity. The report
+shares a common lockfile and identical project checks when the scope agrees.
+A missing project input explains matching root request checks. Independent
+requirements and conditions remain attached to their candidates. Compact text
+shows identical blocking requirements once. Candidate advisory lines use the
+exact checks for the displayed action and its added releases. Advisory IDs
+that already appear under Still open are counted rather than repeated. Other
+rejected releases are available in details. An action names its own target when
+the service supplies one. Whole-project checks that were not run share one
+note per section. A candidate marked as needing a project file has scoped
+evidence for the same missing-input check. Search summaries count distinct findings
+by reason. Report limits add any reasons the search summary did not cover.
+Individual candidate attempts,
+advisory lists, and the complete explanations remain available in `--details`.
+Reports with an empty, missing or unusable explanation section use the existing
+text layout.
 
 Saved analyses retain the producer’s groups and remember when the optional
 section was malformed. The pure audit layer validates references against the
@@ -755,10 +766,11 @@ first-appearance group order and producer order within each group. Records
 remain independent without inferred exclusivity or compatibility. Conflict
 and coordination warnings remain attached to their records and exact targets.
 
-Default text puts uncovered findings, conditional archive matches and package
-warnings before suggested updates. When every proposed update has the same
-routine absence of whole-project verification, one caveat covers them all. A subject with a
-supported action appears in that section, with supported actions first and
+Default text without a usable explanation section puts uncovered findings,
+conditional archive matches and package warnings before suggested updates.
+When every proposed update has the same routine absence of whole-project
+verification, one caveat covers them all. A subject with a supported action
+appears in that section, with supported actions first and
 qualified alternatives below them. Other subjects with proposals appear under
 Needs a decision. Alternatives are unnumbered. Producer order is retained among
 groups and alternatives of the same class. A grouped action keeps all of its
@@ -940,6 +952,11 @@ scope names the changes it covers, the source paths, and any supplied authored
 edits, checked contexts, policy conditions, and reason or next step. A
 recommendation with a proven project conflict or an unfamiliar verdict is
 shown as a candidate.
+
+Scan identifies routine unchecked scopes by their outcome, reason code, and
+next action. Text describes the missing project check in Scan's own words and
+shows any additional caveat supplied by the service. Saved reports and factual
+JSON keep the original message.
 
 V3 can attach project verification to rejected actions in search details.
 V4 can attach it directly to the rejected path in `path_explanations`.

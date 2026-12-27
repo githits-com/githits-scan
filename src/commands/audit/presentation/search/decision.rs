@@ -9,8 +9,9 @@ use super::super::project_verification::{self, PYTHON_OVERRIDE};
 use crate::api::audit::remediation::{
     added::Issue, decisions::Cause, project_verification::Verification, reasons::Request,
 };
+use crate::api::audit::wire::Coordinate;
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
-use crate::commands::audit::view::remediation::{Finding, PathExplanation, Remediation};
+use crate::commands::audit::view::remediation::{Finding, PathExplanation, Record, Remediation};
 
 use super::{SearchWitness, context, request_text, safe, stopped, subject, unavailable};
 
@@ -163,9 +164,7 @@ pub(in crate::commands::audit::presentation) fn request_witness(cause: &Cause) -
     serde_json::from_value(Value::Object(cause.witness.clone())).ok()
 }
 
-fn advisory_blocker(cause: &Cause) -> Option<String> {
-    use crate::api::audit::wire::Coordinate;
-
+fn candidate_advisory(cause: &Cause) -> Option<(Coordinate, Vec<&str>)> {
     if !matches!(
         cause.reason.as_str(),
         "introduced_affected_release" | "added_coordinate_affected"
@@ -186,18 +185,395 @@ fn advisory_blocker(cause: &Cause) -> Option<String> {
     }
     let ids = evidence
         .get("advisory_ids")
-        .and_then(|ids| serde_json::from_value::<Vec<String>>(ids.clone()).ok())
-        .filter(|ids| !ids.is_empty());
+        .and_then(Value::as_array)
+        .and_then(|ids| ids.iter().map(Value::as_str).collect::<Option<_>>())
+        .unwrap_or_default();
+    Some((release, ids))
+}
+
+fn advisory_blocker(cause: &Cause) -> Option<String> {
+    let (release, ids) = candidate_advisory(cause)?;
     let release = safe(&release.to_string());
-    Some(ids.map_or_else(
-        || format!("An advisory affects {release}. The service supplied no advisory ID."),
-        |ids| {
-            format!(
-                "The advisory check for {release} found {}.",
-                super::super::list(&ids)
-            )
-        },
+    Some(if ids.is_empty() {
+        format!("An advisory affects {release}. The service supplied no advisory ID.")
+    } else {
+        format!(
+            "The advisory check for {release} found {}.",
+            ids.into_iter().map(safe).collect::<Vec<_>>().join(", ")
+        )
+    })
+}
+
+fn blocking_request(cause: &Cause) -> Option<Request> {
+    (cause.reason == "required_request_excludes_target")
+        .then(|| request_witness(cause))
+        .flatten()
+}
+
+/// The candidate itself requires a different version of one of its dependencies.
+pub(in crate::commands::audit) fn candidate_conflict(cause: &Cause) -> Option<Request> {
+    blocking_request(cause).filter(|request| request.basis == "exact_parent")
+}
+
+fn candidate_request(request: &Request, record: &Record) -> Option<String> {
+    if request.basis != "exact_parent" {
+        return None;
+    }
+    let name = request.dependency_name.as_deref()?;
+    let range = request.requested_requirement.as_deref()?;
+    let change = record.changes.iter().find(|c| {
+        c.data.name == request.owner.name
+            && request.owner.version.as_deref() == Some(&c.data.target_version)
+            && c.data.paths.contains(&request.path)
+    })?;
+    let mut targets = record
+        .changes
+        .iter()
+        .filter(|c| {
+            c.data.registry == change.data.registry
+                && c.data.name == name
+                && c.data.paths.contains(&request.path)
+        })
+        .map(|c| &c.data.target_version);
+    let installed = || {
+        let mut locked = change
+            .locked_dependencies
+            .iter()
+            .filter(|(path, coordinate)| path == &request.path && coordinate.name == name)
+            .map(|(_, coordinate)| &coordinate.version);
+        locked
+            .next()
+            .filter(|v| locked.all(|other| other == *v))
+            .map(|v| format!(". The project has {}", safe(v)))
+    };
+    let known = targets
+        .next()
+        .map_or_else(installed, |first| {
+            targets
+                .all(|v| v == first)
+                .then(|| format!(". This candidate sets it to {}", safe(first)))
+        })
+        .unwrap_or_default();
+    Some(format!(
+        "{} {} also needs {} {}{known} [{}].",
+        safe(&change.data.name),
+        safe(&change.data.target_version),
+        safe(name),
+        safe(range),
+        safe(&request.path)
     ))
+}
+
+fn affected(check: &crate::api::audit::remediation::added::CheckedCoordinate) -> bool {
+    check.comparison_side.is_none() && check.advisory_status == "affected"
+}
+
+/// Keep advisory evidence with the candidate that was actually displayed.
+pub(in crate::commands::audit) fn candidate_advisories<'a>(
+    records: &(impl Iterator<Item = &'a Record> + Clone),
+    causes: impl Iterator<Item = &'a Cause>,
+    still_open: &BTreeSet<&str>,
+) -> Vec<String> {
+    let mut tried = causes.filter_map(candidate_advisory);
+    if records.clone().all(|r| r.changes.is_empty()) {
+        return tried
+            .next()
+            .map(|_| "Checked versions are still affected. See --details.".into())
+            .into_iter()
+            .collect();
+    }
+    let checks = records
+        .clone()
+        .flat_map(|r| &r.advisory_checks)
+        .filter(|c| affected(c))
+        .map(|c| {
+            (
+                c.coordinate.clone(),
+                c.advisory_ids.iter().map(String::as_str).collect(),
+            )
+        });
+    let causes = records.clone().flat_map(|r| r.causes.iter().flatten());
+    let mut by_release = BTreeMap::<_, BTreeSet<_>>::new();
+    for (release, ids) in checks
+        .chain(causes.filter_map(candidate_advisory))
+        .filter(|(_, ids)| !ids.is_empty())
+    {
+        by_release.entry(release).or_default().extend(ids);
+    }
+    let other = tried.any(|(release, _)| {
+        !by_release.contains_key(&release)
+            && !records
+                .clone()
+                .flat_map(|r| &r.changes)
+                .any(|c| c.data.matches_target(&release))
+    });
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for (release, ids) in by_release {
+        groups.entry(ids).or_default().push(release_name(&release));
+    }
+    groups
+        .into_iter()
+        .map(|(ids, releases)| {
+            let repeated = ids.intersection(still_open).count();
+            let mut references: Vec<_> = ids.difference(still_open).map(|id| safe(id)).collect();
+            references
+                .extend((repeated > 0).then(|| format!("{repeated} of the advisories below")));
+            let verb = if releases.len() == 1 { "is" } else { "are" };
+            format!(
+                "{} {verb} still affected by {}.",
+                releases.join(", "),
+                references.join(", ")
+            )
+        })
+        .chain(other.then(|| "Other checked versions are also affected. See --details.".into()))
+        .collect()
+}
+
+fn release_name(release: &Coordinate) -> String {
+    format!("{} {}", safe(&release.name), safe(&release.version))
+}
+
+/// Exact requester, dependency and input for one blocking requirement.
+pub(in crate::commands::audit) type Requirement = [String; 5];
+
+/// Match project requests by manifest whether the evidence names the manifest or its lockfile.
+pub(in crate::commands::audit) fn requirement_key(
+    owner: &str,
+    version: &str,
+    package: &str,
+    range: &str,
+    path: &str,
+) -> Requirement {
+    use crate::catalog::{Owner, Role, classify, sibling_path};
+    use std::path::Path;
+
+    let mut key = [owner, version, package, range, path].map(str::to_owned);
+    if owner.is_empty()
+        && let Some(Role::Lockfile(Owner::Named(manifest))) =
+            classify(Path::new(path)).map(|file| file.role)
+    {
+        key[4] = sibling_path(path, manifest);
+    }
+    key
+}
+
+fn requirement(request: &Request) -> Option<Requirement> {
+    let owner = if request.owner_role == "project" {
+        ""
+    } else {
+        &request.owner.name
+    };
+    let version = if owner.is_empty() {
+        ""
+    } else {
+        request.owner.version.as_deref()?
+    };
+    Some(requirement_key(
+        owner,
+        version,
+        request.dependency_name.as_deref()?,
+        request.requested_requirement.as_deref()?,
+        &request.path,
+    ))
+}
+
+fn same_override(cause: &Cause, key: &Requirement) -> bool {
+    let [owner, _, dependency, range, path] = key;
+    let issue = cause.witness.get("issue");
+    let field = |field| issue?.pointer(field)?.as_str();
+    cause.reason == PYTHON_OVERRIDE
+        && field("/owner") == Some(owner.as_str())
+        && field("/coordinate/name") == Some(dependency.as_str())
+        && field("/requested_requirement") == Some(range.as_str())
+        && cause
+            .witness
+            .get("source")
+            .and_then(|v| v.get("path"))
+            .and_then(Value::as_str)
+            == Some(path.as_str())
+}
+
+/// Compact checks retain distinct blocking requirements and group selector failures.
+pub(in crate::commands::audit::presentation) fn native_checks(
+    record: &Record,
+    shared_uv: &BTreeMap<String, usize>,
+    shown: &mut BTreeSet<Requirement>,
+) -> (Vec<Decision>, bool) {
+    let mut checks = Vec::new();
+    let mut known_advisories = record
+        .advisory_checks
+        .iter()
+        .any(|c| affected(c) && !c.advisory_ids.is_empty());
+    let mut conflicts = BTreeSet::new();
+    let mut selectors = BTreeMap::<_, BTreeSet<_>>::new();
+    let causes = record.causes.iter().flatten();
+    let evidence: Vec<_> = causes
+        .clone()
+        .map(|cause| {
+            let request = blocking_request(cause);
+            let edit = (cause.reason == "project_request_change")
+                .then(|| request_witness(cause))
+                .flatten();
+            let key = request.as_ref().or(edit.as_ref()).and_then(requirement);
+            (cause, request, key)
+        })
+        .collect();
+    let requirements: BTreeSet<_> = evidence
+        .iter()
+        .filter_map(|(_, _, key)| key.as_ref())
+        .collect();
+    for (cause, request, key) in &evidence {
+        let affected = candidate_advisory(cause).is_some_and(|(_, ids)| !ids.is_empty());
+        known_advisories |= affected;
+        if affected
+            || cause.reason == "checked_occurrence_changed_by_other_recommendation"
+            || requirements
+                .iter()
+                .filter(|key| same_override(cause, key))
+                .count()
+                == 1
+            || project_verification::uv_cause_note(cause)
+                .is_some_and(|note| shared_uv.contains_key(&note))
+            || shared_uv_request(cause, shared_uv)
+        {
+            continue;
+        }
+        if let Some((dependency, path, owner)) = unrecorded_selector(cause) {
+            selectors
+                .entry((dependency, path))
+                .or_default()
+                .insert(owner);
+            continue;
+        }
+        if key.as_ref().is_some_and(|key| shown.contains(key))
+            || cause.reason == "project_request_change"
+                && request_witness(cause).is_some_and(|r| has_edit(record, &r))
+        {
+            continue;
+        }
+        let own = request.as_ref().and_then(|r| candidate_request(r, record));
+        if cause.reason == "native_applicability_not_checked" && !conflicts.insert(&cause.reason) {
+            continue;
+        }
+        shown.extend(key.iter().cloned());
+        let changes = || {
+            record
+                .changes
+                .iter()
+                .map(|c| (&c.data.name, &c.data.target_version))
+        };
+        let target = |r: &Request| target(r, changes());
+        let summary = own
+            .or_else(|| request.as_ref().map(|r| exclusion(r, target(r))))
+            .or_else(|| compact_request(cause, target));
+        let mut check = explain_check(cause, true);
+        if let Some(summary) = summary {
+            check.summary = summary;
+            check
+                .details
+                .retain(|line| next_action(&cause.next_action) == Some(line.as_str()));
+        }
+        append_check(&mut checks, cause, check);
+    }
+    checks.extend(
+        selectors
+            .into_iter()
+            .map(|((dependency, path), owners)| Decision {
+                summary: format!(
+                    "GitHits could not evaluate the {} requirement of {} [{}].",
+                    safe(&dependency),
+                    super::super::list(&owners),
+                    safe(&path)
+                ),
+                details: Vec::new(),
+            }),
+    );
+    (checks, known_advisories)
+}
+
+fn compact_request<'a>(
+    cause: &Cause,
+    target: impl Fn(&Request) -> Option<&'a str>,
+) -> Option<String> {
+    if cause.reason == "project_request_change" {
+        let request = request_witness(cause)?;
+        return Some(format!(
+            "{}. Trying this update would require changing the project requirement to allow {}.",
+            request_text(&request),
+            safe(target(&request).unwrap_or("the proposed version"))
+        ));
+    }
+    if cause.reason != "native_applicability_not_checked" {
+        return None;
+    }
+    let witness: SearchWitness =
+        serde_json::from_value(Value::Object(cause.witness.clone())).ok()?;
+    let request = &witness
+        .request_checks?
+        .into_iter()
+        .flat_map(|check| check.clauses)
+        .find(|clause| {
+            clause.effective_membership.reason.as_deref()
+                == Some("native_applicability_not_checked")
+        })?
+        .request;
+    Some(format!(
+        "GitHits did not check whether {}’s requirement {} {} applies to this project [{}].",
+        safe(&request.owner.name),
+        safe(request.dependency_name.as_deref()?),
+        safe(request.requested_requirement.as_deref()?),
+        safe(&request.path)
+    ))
+}
+
+fn unrecorded_selector(cause: &Cause) -> Option<(String, String, String)> {
+    if cause.reason != "unsupported_selector" || cause.next_action != "none_available" {
+        return None;
+    }
+    let request: Request = serde_json::from_value(cause.witness.get("request")?.clone()).ok()?;
+    if request.requirement_status != "not_recorded" {
+        return None;
+    }
+    let owner = format!(
+        "{} {}",
+        safe(&request.owner.name),
+        safe(request.owner.version.as_deref()?)
+    );
+    Some((request.dependency_name?, request.path, owner))
+}
+
+fn has_edit(record: &Record, request: &Request) -> bool {
+    record
+        .project_verification
+        .iter()
+        .flat_map(|v| &v.scopes)
+        .flat_map(|s| s.edits.iter().flatten())
+        .any(|edit| {
+            edit.path == request.path
+                && request.dependency_name.as_deref() == Some(&edit.selector)
+                && request.requested_requirement.as_deref() == Some(&edit.previous)
+        })
+}
+
+fn shared_uv_request(cause: &Cause, shared_uv: &BTreeMap<String, usize>) -> bool {
+    if shared_uv.is_empty() || cause.reason != "unsupported_selector" {
+        return false;
+    }
+    let value = Value::Object(cause.witness.clone());
+    let source = value
+        .pointer("/qualification/scope/root_project")
+        .and_then(Value::as_bool);
+    let path = value.pointer("/request/path").and_then(Value::as_str);
+    source == Some(true)
+        && value.pointer("/request/owner_role").and_then(Value::as_str) == Some("project")
+        && value
+            .pointer("/request/requirement_status")
+            .and_then(Value::as_str)
+            == Some("not_recorded")
+        && path.is_some_and(|path| {
+            path.rsplit('/').next() == Some("uv.lock")
+                && shared_uv.contains_key(&project_verification::uv_note([path]))
+        })
 }
 
 fn next_action(action: &str) -> Option<&'static str> {
@@ -346,6 +722,161 @@ fn obstacle(cause: &Cause) -> Option<&'static str> {
         "assignment_limit" => "The service reached its limit for checking upgrade combinations",
         reason => return super::planning_cause(reason),
     })
+}
+
+/// Summarize the reason and distinct active findings covered by each search check.
+pub(in crate::commands::audit) fn search_reasons<'a>(
+    data: &'a Remediation,
+    active: &BTreeSet<usize>,
+) -> (Vec<String>, BTreeSet<&'a str>) {
+    let candidates = data.path_explanations.iter().flat_map(|path| {
+        path.causes
+            .iter()
+            .map(|c| (c, Some(path.finding_refs.as_slice()), false))
+    });
+    let scoped = data
+        .scope_causes
+        .iter()
+        .map(|s| (&s.cause, s.finding_refs.as_deref(), s.scope == "report"));
+    let mut reasons = BTreeMap::<_, (BTreeSet<usize>, bool)>::new();
+    let mut counted = BTreeSet::new();
+    for (cause, refs, whole_report) in candidates.chain(scoped) {
+        if !whole_report
+            && refs.map_or(active.is_empty(), |refs| {
+                !refs.iter().any(|i| active.contains(i))
+            })
+        {
+            continue;
+        }
+        counted.insert(cause.reason.as_str());
+        let label = present_reason(cause);
+        let (findings, report) = reasons.entry(label).or_default();
+        *report |= whole_report;
+        if let Some(refs) = refs {
+            findings.extend(refs.iter().filter(|idx| active.contains(idx)));
+        } else if !whole_report {
+            findings.extend(active);
+        }
+    }
+    let mut reasons: Vec<_> = reasons.into_iter().collect();
+    reasons.sort_by_key(|(_, (refs, _))| std::cmp::Reverse(refs.len()));
+    let lines = reasons
+        .into_iter()
+        .map(|(reason, (refs, report))| {
+            let count = crate::commands::plural(refs.len(), "finding");
+            let scope = match (refs.is_empty(), report) {
+                (true, _) => "across the report".into(),
+                (false, true) => format!("{count} and a report-wide check"),
+                _ => count,
+            };
+            format!("{reason} — {scope}.")
+        })
+        .collect();
+    (lines, counted)
+}
+
+fn present_reason(cause: &Cause) -> String {
+    super::super::capitalize(obstacle(cause).map_or_else(
+        || super::super::remediation::explanation(&cause.reason),
+        str::to_owned,
+    ))
+}
+
+/// Retain a candidate with a concrete next step under its first active package.
+pub(in crate::commands::audit) fn actionable_candidates<'a>(
+    data: &'a Remediation,
+    view: &'a super::super::View,
+    refs: &'a [usize],
+) -> impl Iterator<Item = Section> + 'a {
+    data.path_explanations
+        .iter()
+        .filter(move |path| {
+            path.finding_refs
+                .iter()
+                .find(|&&i| !view.vulnerabilities[i].ignored)
+                .is_some_and(|i| refs.contains(i))
+                && has_action(&path.causes, path.project_verification.as_ref())
+        })
+        .map(|path| {
+            candidate(
+                path,
+                path.causes
+                    .iter()
+                    .filter(|cause| specific_action(&cause.next_action))
+                    .map(|cause| explain_check(cause, true))
+                    .collect(),
+            )
+        })
+}
+
+/// Retain the combinations that were checked for these exact findings.
+pub(in crate::commands::audit) fn scoped_paths<'a>(
+    data: &'a Remediation,
+    refs: &'a [usize],
+) -> impl Iterator<Item = &'a PathExplanation> + Clone {
+    data.path_explanations
+        .iter()
+        .filter(|path| refs.iter().any(|i| path.finding_refs.contains(i)))
+}
+
+/// Prefer a witnessed requirement conflict over a general search limit.
+pub(in crate::commands::audit) fn unresolved_reason(
+    data: &Remediation,
+    refs: &[usize],
+) -> Option<String> {
+    let paths = scoped_paths(data, refs);
+    let known = paths.clone().find_map(|path| {
+        let changes = || {
+            path.changes
+                .iter()
+                .map(|c| (&c.coordinate.name, &c.target_version))
+        };
+        path.causes
+            .iter()
+            .filter_map(blocking_request)
+            .filter(|r| r.basis != "exact_parent")
+            .find_map(|r| target(&r, changes()).map(|v| exclusion(&r, Some(v))))
+    });
+    let other = paths
+        .flat_map(|path| &path.causes)
+        .find(|cause| candidate_advisory(cause).is_none());
+    if let Some(reason) = known.or_else(|| other.map(|cause| format!("{}.", present_reason(cause))))
+    {
+        return Some(reason);
+    }
+    data.recommendations
+        .iter()
+        .filter(|record| refs.iter().any(|i| record.finding_indices.contains(i)))
+        .flat_map(|record| &record.limitations)
+        .find(|limit| super::super::remediation::search_only_limit(limit))
+        .map(|limit| {
+            format!(
+                "{}.",
+                super::super::capitalize(super::super::remediation::explanation(limit))
+            )
+        })
+}
+
+fn target<'a>(
+    request: &Request,
+    changes: impl Iterator<Item = (&'a String, &'a String)>,
+) -> Option<&'a str> {
+    let mut versions = changes
+        .filter(|(name, _)| Some(name.as_str()) == request.dependency_name.as_deref())
+        .map(|(_, v)| v.as_str());
+    versions
+        .next()
+        .filter(|first| versions.all(|v| v == *first))
+}
+
+fn exclusion(request: &Request, version: Option<&str>) -> String {
+    let path = format!(" [{}]", safe(&request.path));
+    let description = request_text(request);
+    let version = safe(version.unwrap_or("this combination"));
+    format!(
+        "{}, which excludes {version}{path}.",
+        description.strip_suffix(&path).unwrap_or(&description)
+    )
 }
 
 /// A one-off check retains its exact witness. Only repeated, understood causes

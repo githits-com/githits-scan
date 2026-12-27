@@ -52,13 +52,15 @@ pub(super) fn file_list(
 pub(super) struct FindingNotes<'a> {
     view: &'a View,
     shown: BTreeSet<&'a str>,
+    compact: bool,
 }
 
 impl<'a> FindingNotes<'a> {
-    pub(super) const fn new(view: &'a View) -> Self {
+    pub(super) const fn new(view: &'a View, compact: bool) -> Self {
         Self {
             view,
             shown: BTreeSet::new(),
+            compact,
         }
     }
 
@@ -74,6 +76,14 @@ impl<'a> FindingNotes<'a> {
         if !self.shown.insert(key) {
             return Ok(());
         }
+        let notes = if self.compact {
+            self.view
+                .compact_coverage_notes
+                .get(package)
+                .unwrap_or(notes)
+        } else {
+            notes
+        };
         for note in notes {
             remediation::line(note, indent, out)?;
         }
@@ -106,8 +116,25 @@ pub(super) fn write(
         file_list("Manifests", &view.manifests, "", out)?;
     }
     composer_advisory::write(view, out)?;
-    let mut notes = FindingNotes::new(view);
-    vulnerability_section(&mut notes, details, out, palette)?;
+    let compact_data = match &view.remediation {
+        State::Present(data)
+            if !details
+                && view
+                    .fix_explanations
+                    .as_ref()
+                    .is_some_and(|rows| !rows.is_empty()) =>
+        {
+            Some(data)
+        }
+        _ => None,
+    };
+    let compact = compact_data.is_some();
+    let mut notes = FindingNotes::new(view, compact);
+    if let Some(data) = compact_data {
+        remediation::compact(&mut notes, data, out, palette)?;
+    } else {
+        vulnerability_section(&mut notes, details, out, palette)?;
+    }
     let ignored: Vec<_> = view
         .vulnerabilities
         .iter()
@@ -137,34 +164,13 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
-    } else {
-        remediation::write(&mut notes, details, out, palette)?;
-    }
-    if !details && !view.outdated.is_empty() {
-        outdated_preview(&view.outdated, out, palette)?;
-    }
-    for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
-        let issues: Vec<_> = view
-            .issues
-            .iter()
-            .filter(|i| {
-                i.attention == Attention::Actionable
-                    && (details || !i.details_only)
-                    && i.has_human_issue()
-                    && package_exclusion(i) == excluded
-            })
-            .collect();
-        if issues.is_empty() {
-            continue;
-        }
-        writeln!(out, "\n{}", palette.bold(title))?;
-        for i in &issues {
-            issue(i, out)?;
-        }
-        if issues.iter().any(|i| !i.required_files.is_empty()) {
-            writeln!(out, "  action: {REQUIRED_FILES_ACTION}")?;
+    } else if !compact {
+        remediation::write(&mut notes, false, out, palette)?;
+        if !view.outdated.is_empty() {
+            outdated_preview(&view.outdated, out, palette)?;
         }
     }
+    incomplete_checks(view, details, compact, out, palette)?;
     composer_platform::write(&view.composer_platform, details, out)?;
     coverage_notes(
         view.issues
@@ -174,12 +180,102 @@ pub(super) fn write(
         details,
         out,
     )?;
+    if compact && !view.outdated.is_empty() {
+        outdated_preview(&view.outdated, out, palette)?;
+    }
     if details {
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
         }
     } else if component_details || has_details(view) {
         writeln!(out, "\nUse --details for the full audit report.")?;
+    }
+    Ok(())
+}
+
+fn incomplete_checks(
+    view: &View,
+    details: bool,
+    compact: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    for (section, title) in [
+        "Project files needed for checks",
+        "Incomplete checks",
+        "Packages not checked",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let issues: Vec<_> = view
+            .issues
+            .iter()
+            .filter(|issue| {
+                issue.attention == Attention::Actionable
+                    && (details || !issue.details_only)
+                    && issue.has_human_issue()
+                    && section == issue_section(issue, compact)
+            })
+            .collect();
+        if issues.is_empty() {
+            continue;
+        }
+        writeln!(out, "\n{}", palette.bold(title))?;
+        write_issues(&issues, compact, out)?;
+        if issues.iter().any(|issue| !issue.required_files.is_empty()) {
+            writeln!(out, "  action: {REQUIRED_FILES_ACTION}")?;
+        }
+    }
+    Ok(())
+}
+
+fn issue_section(issue: &Issue, compact: bool) -> usize {
+    if package_exclusion(issue) {
+        2
+    } else {
+        usize::from(!compact || issue.required_files.is_empty())
+    }
+}
+
+fn write_issues(issues: &[&Issue], compact: bool, out: &mut dyn Write) -> io::Result<()> {
+    let (coverage, other): (Vec<_>, Vec<_>) = issues.iter().partition(|i| {
+        compact
+            && i.check == "vulnerabilities"
+            && !i.reason.is_empty()
+            && i.package_count.is_none()
+            && i.missing_requests.is_empty()
+            && i.required_files.is_empty()
+    });
+    for i in other {
+        issue(i, out)?;
+    }
+    let mut groups = BTreeMap::<_, (BTreeSet<_>, BTreeSet<_>)>::new();
+    for i in coverage {
+        let (packages, advisories) = groups.entry((&i.reason, &i.files)).or_default();
+        packages.extend(i.human_packages());
+        advisories.extend(&i.advisories);
+    }
+    for ((reason, files), (packages, advisories)) in groups {
+        remediation::line(
+            &format!("Vulnerability coverage: {}{}", safe(reason), paths(files)),
+            "  ",
+            out,
+        )?;
+        let show = if packages.len() > 5 {
+            format!(
+                "{} packages. See --details for their names.",
+                packages.len()
+            )
+        } else {
+            list(packages)
+        };
+        if !show.is_empty() {
+            remediation::line(&show, "    ", out)?;
+        }
+        if !advisories.is_empty() {
+            remediation::line(&format!("Advisories: {}", list(advisories)), "    ", out)?;
+        }
     }
     Ok(())
 }

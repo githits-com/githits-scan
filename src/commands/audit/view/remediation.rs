@@ -205,6 +205,9 @@ pub(in crate::commands::audit) struct Record {
     blockers: Option<Vec<wire::Blocker>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub causes: Option<Vec<Cause>>,
+    /// Exact release checks retained for the default package entry.
+    #[serde(skip)]
+    pub advisory_checks: Vec<wire::added::CheckedCoordinate>,
     pub checks: wire::Checks,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_checks: Option<Vec<wire::request_checks::RequestCheck>>,
@@ -256,6 +259,8 @@ pub(in crate::commands::audit) struct Change {
     /// Original consumed change, including archive-only data.
     pub data: wire::Change,
     pub support: Vec<String>,
+    /// Installed dependencies of the exact changed package occurrence.
+    pub locked_dependencies: Vec<(String, crate::api::audit::wire::Coordinate)>,
     /// Compact checked effects; None preserves optional evidence absence.
     pub reasons: Option<Vec<Reason>>,
 }
@@ -306,6 +311,16 @@ impl Record {
                 .map(|change| Change {
                     data: change.clone(),
                     support: Vec::new(),
+                    locked_dependencies: if r
+                        .causes
+                        .iter()
+                        .flatten()
+                        .any(|cause| cause.reason == "required_request_excludes_target")
+                    {
+                        requesters.dependencies(change)
+                    } else {
+                        Vec::new()
+                    },
                     reasons: change.reasons.as_ref().map(|reasons| {
                         reasons
                             .iter()
@@ -317,6 +332,7 @@ impl Record {
             project_verification: r.project_verification.clone(),
             blockers: r.blockers.clone(),
             causes: r.causes.clone(),
+            advisory_checks: r.advisory_checks.clone(),
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
             addressed_indices: r.addressed_finding_refs.clone(),
