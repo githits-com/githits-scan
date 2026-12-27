@@ -257,21 +257,33 @@ fn audit_fix_explanations_escape_terminal_controls_in_both_service_strings() {
     let mut row = explanation(&[0], "Check failed.\n\u{1b}[31mMissing input.");
     row["next_step"] = json!("Include the manifest.\n\u{1b}[0m");
     input["fix_explanations"] = json!([row]);
-    for flags in [&["--no-color"][..], &["--sarif"][..]] {
-        let output = replay_report(&input, flags);
-        assert_eq!(output.status.code(), Some(1));
-        let text = stdout(&output);
-        assert!(!text.contains('\u{1b}'), "{text}");
-        assert!(
-            text.contains("Check failed.") && text.contains("Missing input."),
-            "{text}"
-        );
-        assert!(
-            text.contains("Include the manifest.") && text.contains("[0m"),
-            "{text}"
-        );
-        assert!(text.contains(r"\u") && text.contains(r"\n"), "{text}");
-    }
+    let text = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(
+        text.contains(r"Check failed.\n\u{1b}[31mMissing input."),
+        "{text}"
+    );
+    assert!(text.contains(r"Include the manifest.\n\u{1b}[0m"), "{text}");
+
+    let output = replay_report(&input, &["--sarif"]);
+    assert_eq!(output.status.code(), Some(1));
+    let sarif: Value = serde_json::from_slice(&output.stdout).expect("SARIF");
+    let message = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("SARIF notifications")
+        .iter()
+        .filter_map(|note| note["message"]["text"].as_str())
+        .find(|message| message.contains("Check failed."))
+        .expect("fix explanation notice");
+    assert!(!message.contains(['\u{1b}', '\n']), "{message:?}");
+    assert!(
+        message.contains(r"Check failed.\n\u{{1b}}[31mMissing input."),
+        "{message:?}"
+    );
+    assert!(
+        message.contains(r"Include the manifest.\n\u{{1b}}[0m"),
+        "{message:?}"
+    );
 }
 
 #[test]
