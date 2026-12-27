@@ -1,6 +1,6 @@
 //! Reader-facing groups of service-authored fix explanations.
-use std::collections::BTreeSet;
 use std::io::{self, Write};
+use std::{cmp::Reverse, collections::BTreeSet};
 
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
@@ -12,7 +12,7 @@ const PREVIEW_GROUPS: usize = 8;
 const PREVIEW_PACKAGES: usize = 4;
 
 struct Group<'a> {
-    row: &'a FixExplanation<Vec<usize>>,
+    row: &'a FixExplanation,
     findings: Vec<&'a Finding>,
 }
 
@@ -53,20 +53,12 @@ fn packages(group: &Group<'_>, limit: usize) -> String {
     )
 }
 
-pub(super) fn covered(view: &View) -> BTreeSet<usize> {
-    groups(view, false)
-        .take(PREVIEW_GROUPS)
-        .flat_map(|group| group.row.finding_refs.iter().copied())
-        .filter(|&index| !view.vulnerabilities[index].ignored)
-        .collect()
-}
-
 pub(super) fn write(
     view: &View,
     details: bool,
     out: &mut dyn Write,
     palette: Palette,
-) -> io::Result<()> {
+) -> io::Result<BTreeSet<usize>> {
     let unbound = view
         .limitations
         .iter()
@@ -74,34 +66,45 @@ pub(super) fn write(
     if !details && unbound {
         writeln!(out, "\n{UNBOUND_FIX_EXPLANATIONS}")?;
     }
-    let limit = if details { usize::MAX } else { PREVIEW_GROUPS };
-    let mut groups = groups(view, details).peekable();
-    if groups.peek().is_none() {
-        return Ok(());
+    let mut groups: Vec<_> = groups(view, details).collect();
+    if groups.is_empty() {
+        return Ok(BTreeSet::new());
     }
+    let shown = if details {
+        groups.len()
+    } else {
+        groups.sort_by_key(|group| (group.row.next_step.is_none(), Reverse(group.findings.len())));
+        groups.len().min(PREVIEW_GROUPS)
+    };
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
-    for group in groups.by_ref().take(limit) {
+    for group in &groups[..shown] {
         let count = plural(group.findings.len(), "finding");
         if details {
             writeln!(out, "  {count}")?;
         } else {
-            let label = format!("{count} on {}", packages(&group, PREVIEW_PACKAGES));
+            let label = format!("{count} on {}", packages(group, PREVIEW_PACKAGES));
             super::line(&label, "  ", out)?;
         }
         super::line(&safe(&group.row.message), "    ", out)?;
         if let Some(step) = &group.row.next_step {
-            super::line(&safe(step), "    ", out)?;
+            super::line(&format!("action: {}", safe(step)), "    ", out)?;
         }
         if details {
             write_finding_labels(&group.findings, out)?;
         }
     }
-    let omitted = groups.count();
-    if omitted != 0 {
-        let omitted = plural(omitted, "more explanation");
+    if groups.len() > shown {
+        let omitted = plural(groups.len() - shown, "more explanation");
         writeln!(out, "  Use --details to see {omitted}.")?;
     }
-    Ok(())
+    if details {
+        return Ok(BTreeSet::new());
+    }
+    Ok(groups[..shown]
+        .iter()
+        .flat_map(|group| group.row.finding_refs.iter().copied())
+        .filter(|&index| !view.vulnerabilities[index].ignored)
+        .collect())
 }
 
 fn write_finding_labels(findings: &[&Finding], out: &mut dyn Write) -> io::Result<()> {
@@ -123,7 +126,7 @@ pub(in crate::commands::audit) fn sarif_notes(view: &View) -> impl Iterator<Item
             safe(&group.row.message)
         );
         if let Some(step) = &group.row.next_step {
-            text.push(' ');
+            text.push_str(" action: ");
             text.push_str(&safe(step));
         }
         text

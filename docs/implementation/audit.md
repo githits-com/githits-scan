@@ -253,6 +253,9 @@ Version 6 can supply grouped explanations for findings without a verified
 edit. The service supplies the reader-facing message and optional next step.
 Scan shows that wording near fix guidance and names the packages it covers.
 The default shows up to eight groups with up to four package names per group.
+It puts groups with an action first, then orders by the number of unignored
+findings covered. Ties follow producer order. An `action:` label marks the
+service's next step.
 `--details` includes every group, the matching advisories and their ignore
 status. SARIF records groups with active findings as invocation notes.
 
@@ -264,10 +267,11 @@ other candidate attempts remain available under `--details` and in existing
 remediation JSON.
 
 The wire report retains the producer’s groups when saving analyses. The pure
-audit layer validates their references against the full vulnerability list.
-An invalid reference withholds that section and adds an informational
-limitation. The findings, remediation and exit status retain their existing
-semantics. The command view preserves finding order, including ignored rows,
+audit layer interprets the section and validates its references against the full
+vulnerability list. Scan withholds a malformed section or one with invalid
+references and adds an informational limitation. The findings, remediation and
+exit status retain their existing semantics. The command view preserves finding
+order, including ignored rows,
 so both whole-report JSON formats can link explanations directly to their
 `vulnerabilities` array.
 
@@ -1442,8 +1446,6 @@ The public OpenAPI publishes audit v3 through v6 and the native lifecycle and
 bundled evidence schemas.
 Some recommendation, blocker and qualified mismatch fields remain partially
 described.
-The service emits `fix_explanations` in v6 reports. The public OpenAPI does
-not yet enumerate the field.
 Do not infer generated-client discovery from an outer type's presence. Before a
 contract-dependent change, verify the actual emitted fields and public schema at
 their owning boundaries; keep this qualification distinct from runtime support.

@@ -1,12 +1,15 @@
 //! Native layout of the shared remediation presentation model.
-use super::{View, file_list};
+use super::file_list;
 use crate::commands::audit::{
     presentation::{self, Plan},
     view::remediation::{Record, Remediation, State},
 };
 use crate::commands::plural;
 use crate::style::Palette;
-use std::io::{self, Write};
+use std::{
+    collections::BTreeSet,
+    io::{self, Write},
+};
 pub(in crate::commands::audit) mod fix_explanations;
 mod problems;
 pub(in crate::commands::audit) use presentation::{
@@ -20,7 +23,7 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     let view = notes.view;
-    fix_explanations::write(view, details, out, palette)?;
+    let covered = fix_explanations::write(view, details, out, palette)?;
     let data = match &view.remediation {
         State::Unavailable if !view.vulnerabilities.is_empty() => {
             for message in presentation::messages(view) {
@@ -39,12 +42,12 @@ pub(super) fn write(
         for message in presentation::messages(view) {
             writeln!(out, "  {message}")?;
         }
-        problems::write(notes, data, details, out, palette)?;
-        write_decisions(data, (!details).then_some(view), out)?;
+        problems::write(notes, data, details, &covered, out, palette)?;
+        write_decisions(data, (!details).then_some(&covered), out)?;
         return shared_limits(data, out);
     }
-    problems::write(notes, data, details, out, palette)?;
-    write_decisions(data, Some(view), out)?;
+    problems::write(notes, data, details, &covered, out, palette)?;
+    write_decisions(data, Some(&covered), out)?;
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
@@ -130,12 +133,12 @@ pub(in crate::commands::audit) fn decisions(
 
 fn write_decisions(
     data: &Remediation,
-    preview: Option<&View>,
+    preview: Option<&BTreeSet<usize>>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let (sections, omitted) = preview.map_or_else(
         || (presentation::decision_sections(data), 0),
-        |view| presentation::compact_sections(data, &fix_explanations::covered(view)),
+        |covered| presentation::compact_sections(data, covered),
     );
     if preview.is_some() && !data.path_explanations.is_empty() && !sections.is_empty() {
         writeln!(

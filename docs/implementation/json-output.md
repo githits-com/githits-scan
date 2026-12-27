@@ -147,10 +147,11 @@ Optional v6 `fix_explanations` contains `finding_refs`, `message`, nullable
 index this object's `vulnerabilities` array, which retains producer order and
 ignored findings. These compact group links avoid repeating finding objects.
 Existing remediation entries retain their resolved finding identities.
-Presentation JSON includes the same array under `audit`.
+Presentation JSON includes the same array under `audit`. JSON retains the
+producer's group order.
 A supplied empty array is preserved to distinguish a completed calculation
-from an absent section. A section with invalid links is withheld and the
-audit's `limitations` array describes the problem.
+from an absent section. A malformed section or one with invalid links is withheld
+and the audit's `limitations` array describes the problem.
 
 For `issues` with `check: "vulnerabilities"`, `advisories` contains the sorted,
 deduplicated IDs the service supplied for open checks. This includes IDs on the

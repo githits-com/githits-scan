@@ -99,7 +99,7 @@ pub struct Report {
 #[derive(Deserialize)]
 struct Envelope<'a> {
     schema_version: u64,
-    #[serde(borrow)]
+    #[serde(borrow, default, deserialize_with = "wire::optional")]
     fix_explanations: Option<&'a serde_json::value::RawValue>,
     #[serde(flatten)]
     _additional: wire::Additional,
@@ -155,9 +155,7 @@ impl Report {
         data.fix_explanations = envelope
             .fix_explanations
             .filter(|_| envelope.schema_version == SCHEMA_VERSION)
-            .map(|raw| serde_json::from_str(raw.get()))
-            .transpose()
-            .map_err(|_| ApiError::protocol("invalid audit fix explanations"))?;
+            .map(ToOwned::to_owned);
         if data
             .findings
             .outdated

@@ -27,9 +27,9 @@ struct Alternative<'a> {
     qualification: Qualification,
 }
 
-struct CompactChecks {
+struct CompactChecks<'a> {
     shared_verification: bool,
-    covered: BTreeSet<usize>,
+    covered: &'a BTreeSet<usize>,
 }
 
 impl Alternative<'_> {
@@ -48,6 +48,7 @@ pub(super) fn write(
     notes: &mut FindingNotes<'_>,
     data: &Remediation,
     details: bool,
+    covered: &BTreeSet<usize>,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
@@ -58,7 +59,7 @@ pub(super) fn write(
     }
     let checks = CompactChecks {
         shared_verification: !details && terminal::unchecked_proposals(data),
-        covered: super::fix_explanations::covered(notes.view),
+        covered,
     };
     if checks.shared_verification {
         writeln!(
@@ -180,7 +181,7 @@ fn compact_group(
     group: &Group<'_>,
     data: &Remediation,
     findings: &[&Finding],
-    checks: &CompactChecks,
+    checks: &CompactChecks<'_>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
@@ -215,7 +216,7 @@ fn compact_group(
             suggested = false;
         }
         let covered = !a.record.finding_indices.is_empty()
-            && a.record.finding_indices.is_subset(&checks.covered);
+            && a.record.finding_indices.is_subset(checks.covered);
         let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
             checks.shared_verification,

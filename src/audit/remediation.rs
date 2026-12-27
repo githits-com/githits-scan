@@ -10,35 +10,23 @@ pub(crate) const UNVERIFIED: &str =
     "mitigation recommendation references or search domain are unverified";
 
 /// Bind the optional explanations without affecting the other remediation evidence.
-pub(crate) fn fix_explanations(
-    report: &Data,
-) -> Result<Option<Vec<FixExplanation<Vec<usize>>>>, ()> {
-    let Some(rows) = &report.fix_explanations else {
+pub(crate) fn fix_explanations(report: &Data) -> Result<Option<Vec<FixExplanation>>, ()> {
+    let Some(section) = &report.fix_explanations else {
         return Ok(None);
     };
+    let rows: Vec<FixExplanation> = serde_json::from_str(section.get()).map_err(|_| ())?;
     let mut seen = BTreeSet::new();
-    rows.iter()
-        .map(|row| {
-            let finding_refs: Vec<usize> =
-                serde_json::from_value(row.finding_refs.clone()).map_err(|_| ())?;
-            if finding_refs.is_empty()
-                || !finding_refs.is_sorted()
-                || !finding_refs.iter().all(|&index| {
-                    index < report.findings.vulnerabilities.len() && seen.insert(index)
-                })
-            {
-                return Err(());
-            }
-            Ok(FixExplanation {
-                finding_refs,
-                reason: row.reason.clone(),
-                message: row.message.clone(),
-                next_step: row.next_step.clone(),
-                facts: row.facts.clone(),
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
+    if rows.iter().any(|row| {
+        row.finding_refs.is_empty()
+            || !row.finding_refs.is_sorted()
+            || !row
+                .finding_refs
+                .iter()
+                .all(|&index| index < report.findings.vulnerabilities.len() && seen.insert(index))
+    }) {
+        return Err(());
+    }
+    Ok(Some(rows))
 }
 
 pub(super) fn verified(report: &Data) -> bool {

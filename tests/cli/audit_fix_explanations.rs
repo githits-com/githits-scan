@@ -82,6 +82,7 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     );
     assert_eq!(text.matches(MESSAGE).count(), 1);
     assert_eq!(text.matches(NEXT_STEP).count(), 1);
+    assert!(text.contains(&format!("action: {NEXT_STEP}")), "{text}");
     assert!(!text.contains(REASON) && !text.contains("future_fact"));
 
     let details = rendered(&replay_report(&archive, &["--details", "--no-color"]));
@@ -92,6 +93,10 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     assert!(guidance.contains("GHSA-example-1 (ignored)"), "{guidance}");
     assert!(guidance.contains("GHSA-example-2 (ignored)"), "{guidance}");
     assert_eq!(details.matches(MESSAGE).count(), 1);
+    assert!(
+        details.contains(&format!("action: {NEXT_STEP}")),
+        "{details}"
+    );
     assert!(
         details.contains("No newer clean release of minimist"),
         "{details}"
@@ -111,6 +116,7 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
         .join("\n");
     assert_eq!(notes.matches(MESSAGE).count(), 1);
     assert_eq!(notes.matches(NEXT_STEP).count(), 1);
+    assert!(notes.contains(&format!("action: {NEXT_STEP}")), "{notes}");
     assert!(notes.contains("npm:basic-ftp@1.0.0"), "{notes}");
     for hidden in [
         "future_fact",
@@ -129,20 +135,7 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
         1
     );
 
-    for (flag, schema) in [("--json", 3), ("--presentation-json", 1)] {
-        let output = replay_report(&archive, &[flag]);
-        assert_eq!(output.status.code(), Some(1));
-        let doc: Value = serde_json::from_slice(&output.stdout).expect("JSON");
-        assert_eq!(doc["schema_version"], schema);
-        let audit = if schema == 1 { &doc["audit"] } else { &doc };
-        assert_eq!(
-            audit["fix_explanations"],
-            archive["producer_report"]["fix_explanations"]
-        );
-        assert_eq!(audit["vulnerabilities"][1]["package"], "npm:lodash@1.0.0");
-        assert_eq!(audit["vulnerabilities"][1]["ignored"], true);
-    }
-
+    assert_fix_explanation_json(&archive);
     let mut ignored = archive;
     ignored["audit_policy"]["ignore"]
         .as_array_mut()
@@ -155,6 +148,22 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     );
     let details = rendered(&replay_report(&ignored, &["--details", "--no-color"]));
     assert!(details.contains("GHSA-example-0 (ignored)") && details.contains(MESSAGE));
+}
+
+fn assert_fix_explanation_json(archive: &Value) {
+    for (flag, schema) in [("--json", 3), ("--presentation-json", 1)] {
+        let output = replay_report(archive, &[flag]);
+        assert_eq!(output.status.code(), Some(1));
+        let doc: Value = serde_json::from_slice(&output.stdout).expect("JSON");
+        assert_eq!(doc["schema_version"], schema);
+        let audit = if schema == 1 { &doc["audit"] } else { &doc };
+        assert_eq!(
+            audit["fix_explanations"],
+            archive["producer_report"]["fix_explanations"]
+        );
+        assert_eq!(audit["vulnerabilities"][1]["package"], "npm:lodash@1.0.0");
+        assert_eq!(audit["vulnerabilities"][1]["ignored"], true);
+    }
 }
 
 #[test]
@@ -174,9 +183,15 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         "elliptic",
         "axios",
     ]);
-    let first = explanation(&[0, 1, 2, 3, 4], MESSAGE);
-    let additional =
-        (5..13).map(|i| explanation(&[i], &format!("Verification check {i} was missing.")));
+    let without_action = |mut row: Value| {
+        row["next_step"] = Value::Null;
+        row
+    };
+    let first = without_action(explanation(&[0, 1, 2, 3, 4], MESSAGE));
+    let additional = (5..13).map(|i| {
+        let row = explanation(&[i], &format!("Verification check {i} was missing."));
+        if i == 12 { row } else { without_action(row) }
+    });
     input["fix_explanations"] = json!(std::iter::once(first).chain(additional).collect::<Vec<_>>());
 
     let compact = rendered(&replay_report(&input, &["--no-color"]));
@@ -184,8 +199,19 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         compact.contains("1 more package") && compact.contains("1 more explanation"),
         "{compact}"
     );
+    let action = compact
+        .find("Verification check 12 was missing.")
+        .expect("action group");
+    let broad = compact.find(MESSAGE).expect("broad group");
+    let five = compact
+        .find("Verification check 5 was missing.")
+        .expect("first tied group");
+    let six = compact
+        .find("Verification check 6 was missing.")
+        .expect("second tied group");
+    assert!(action < broad && broad < five && five < six, "{compact}");
     assert!(
-        !compact.contains("Verification check 12 was missing."),
+        !compact.contains("Verification check 11 was missing."),
         "{compact}"
     );
     let details = rendered(&replay_report(&input, &["--details", "--no-color"]));
@@ -194,6 +220,45 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         "{details}"
     );
     assert!(details.contains("GHSA-example-4"), "{details}");
+    assert!(
+        details.find(MESSAGE).expect("first producer group")
+            < details
+                .find("Verification check 12 was missing.")
+                .expect("last producer group")
+    );
+    let output = replay_report(&input, &["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let audit: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+    assert_eq!(audit["fix_explanations"], input["fix_explanations"]);
+}
+
+#[test]
+fn audit_fix_explanations_rank_by_active_findings() {
+    let mut input = report(&["basic-ftp", "lodash", "minimist", "picomatch", "yaml"]);
+    input["fix_explanations"] = json!([
+        explanation(&[0, 1, 2], "Only one unignored finding."),
+        explanation(&[3, 4], "Two unignored findings.")
+    ]);
+    let archive = json!({
+        "format": "githits-scan-analysis",
+        "schema_version": 2,
+        "writer_version": "0.9.0",
+        "producer_report": input,
+        "selected_manifests": ["package-lock.json"],
+        "audit_policy": {"ignore":[
+            {"id":"GHSA-example-1","reason":"Reviewed this finding"},
+            {"id":"GHSA-example-2","reason":"Reviewed this finding"}
+        ]}
+    });
+    let text = rendered(&replay_report(&archive, &["--no-color"]));
+    assert!(
+        text.find("Two unignored findings.")
+            .expect("two active findings")
+            < text
+                .find("Only one unignored finding.")
+                .expect("one active finding"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -221,6 +286,11 @@ fn audit_fix_explanations_isolate_bad_references() {
         explanation(&[0], MESSAGE),
         explanation(&[0], "Conflicting group.")
     ]));
+    cases.push(Value::Null);
+    cases.push(json!({"message":"Expected an array of explanations."}));
+    let mut malformed = explanation(&[1], "Missing message.");
+    malformed.as_object_mut().expect("row").remove("message");
+    cases.push(json!([explanation(&[0], MESSAGE), malformed]));
     for section in cases {
         input["fix_explanations"] = section;
         let output = replay_report(&input, &["--json"]);
@@ -400,6 +470,53 @@ fn audit_fix_explanations_keep_candidate_recovery_even_beyond_the_preview() {
         compact.contains("Supply the project input identified by the check."),
         "{compact}"
     );
+    input["fix_explanations"][0]["next_step"] = Value::Null;
+    input["fix_explanations"][8]["next_step"] = json!(NEXT_STEP);
+    let ranked = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(ranked.contains(&format!("action: {NEXT_STEP}")), "{ranked}");
+    assert!(
+        ranked.contains("Candidate npm:demo@1.0.0 -> 2.0.0"),
+        "{ranked}"
+    );
+    assert!(
+        !ranked.contains("Candidate npm:demo@1.0.0 -> 1.2.0"),
+        "{ranked}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_malformed_section_unavailable_on_replay() {
+    let root = repo();
+    let file = root.path().join("malformed-analysis.json");
+    let mut input = report(&["minimist"]);
+    let mut malformed = explanation(&[0], MESSAGE);
+    malformed.as_object_mut().expect("row").remove("message");
+    input["fix_explanations"] = json!([malformed]);
+    let mock = server(&serde_json::to_vec(&input).expect("report"));
+    let online = run(
+        root.path(),
+        Some(&mock.origin()),
+        &[
+            "--save-analysis",
+            file.to_str().expect("archive path"),
+            "--json",
+            "--quiet",
+        ],
+    );
+    for output in [online, offline(&file, &["--json"])] {
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let audit: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+        assert_eq!(audit["vulnerabilities"][0]["package"], "npm:minimist@1.0.0");
+        assert!(audit.get("fix_explanations").is_none());
+        assert!(
+            audit["limitations"]
+                .as_array()
+                .expect("limitations")
+                .contains(&json!(
+                    "Scan could not link the fix explanations to findings in this report."
+                ))
+        );
+    }
 }
 
 #[test]
