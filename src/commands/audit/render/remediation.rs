@@ -1,11 +1,13 @@
 //! Native layout of the shared remediation presentation model.
-use super::file_list;
+use super::{View, file_list};
 use crate::commands::audit::{
     presentation::{self, Plan},
     view::remediation::{Record, Remediation, State},
 };
+use crate::commands::plural;
 use crate::style::Palette;
 use std::io::{self, Write};
+pub(in crate::commands::audit) mod fix_explanations;
 mod problems;
 pub(in crate::commands::audit) use presentation::{
     ReasonDetail, context::Context as ProblemContext,
@@ -18,6 +20,7 @@ pub(super) fn write(
     palette: Palette,
 ) -> io::Result<()> {
     let view = notes.view;
+    fix_explanations::write(view, details, out, palette)?;
     let data = match &view.remediation {
         State::Unavailable if !view.vulnerabilities.is_empty() => {
             for message in presentation::messages(view) {
@@ -37,11 +40,11 @@ pub(super) fn write(
             writeln!(out, "  {message}")?;
         }
         problems::write(notes, data, details, out, palette)?;
-        write_decisions(data, details, out)?;
+        write_decisions(data, (!details).then_some(view), out)?;
         return shared_limits(data, out);
     }
     problems::write(notes, data, details, out, palette)?;
-    write_decisions(data, details, out)?;
+    write_decisions(data, Some(view), out)?;
     if !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;
@@ -122,16 +125,19 @@ pub(in crate::commands::audit) fn decisions(
     data: &Remediation,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    write_decisions(data, true, out)
+    write_decisions(data, None, out)
 }
 
-fn write_decisions(data: &Remediation, details: bool, out: &mut dyn Write) -> io::Result<()> {
-    let sections = if details {
-        presentation::decision_sections(data)
-    } else {
-        presentation::compact_sections(data)
-    };
-    if !details && !data.path_explanations.is_empty() {
+fn write_decisions(
+    data: &Remediation,
+    preview: Option<&View>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let (sections, omitted) = preview.map_or_else(
+        || (presentation::decision_sections(data), 0),
+        |view| presentation::preview_sections(data, &fix_explanations::covered(view)),
+    );
+    if preview.is_some() && !data.path_explanations.is_empty() {
         writeln!(
             out,
             "\nWhat limited the upgrade search (see --details for individual attempts)"
@@ -139,6 +145,10 @@ fn write_decisions(data: &Remediation, details: bool, out: &mut dyn Write) -> io
     }
     for section in sections {
         decision(section, out)?;
+    }
+    if omitted != 0 {
+        let attempts = plural(omitted, "more candidate attempt");
+        writeln!(out, "\nUse --details to see {attempts}.")?;
     }
     Ok(())
 }

@@ -28,6 +28,9 @@ pub(crate) struct Data {
     )]
     pub lifecycle: Option<super::lifecycle::Lifecycle>,
     pub findings: Findings,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    /// Optional v6 guidance, decoded by the version-aware report envelope.
+    pub fix_explanations: Option<Vec<FixExplanation<serde_json::Value>>>,
     pub coverage: Coverage,
     pub unknowns: Unknowns,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -50,6 +53,23 @@ pub(crate) struct Data {
         skip_serializing_if = "Option::is_none"
     )]
     pub components: Option<super::components::Components>,
+}
+
+/// One service-authored explanation shared by a set of vulnerability findings.
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct FixExplanation<Refs> {
+    /// References into the report's vulnerability list.
+    #[serde(default)]
+    pub finding_refs: Refs,
+    /// Open service reason.
+    pub reason: String,
+    /// Reader-facing explanation.
+    pub message: String,
+    /// Reader-facing action when the service has evidence for one.
+    #[serde(deserialize_with = "nullable")]
+    pub next_step: Option<String>,
+    /// Open service facts, retained for machine consumers.
+    pub facts: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Data {

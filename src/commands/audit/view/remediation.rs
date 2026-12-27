@@ -49,12 +49,7 @@ impl State {
             problem_indices: data
                 .recommendations
                 .iter()
-                .flat_map(|r| {
-                    r.finding_refs
-                        .iter()
-                        .chain(&r.addressed_finding_refs)
-                        .chain(&r.remaining_finding_refs)
-                })
+                .flat_map(wire::Recommendation::finding_refs)
                 .copied()
                 .collect(),
             status: data.status.clone(),
@@ -130,8 +125,9 @@ impl Remediation {
 /// A checked candidate from a compact report, attached to its named findings.
 #[derive(Serialize)]
 pub(in crate::commands::audit) struct PathExplanation {
+    /// Vulnerabilities this candidate was evaluated against.
     #[serde(skip)]
-    finding_refs: Vec<usize>,
+    pub finding_refs: Vec<usize>,
     /// Findings against which the candidate was checked.
     pub findings: Vec<Finding>,
     /// The exact proposed edits.
@@ -215,6 +211,9 @@ pub(in crate::commands::audit) struct Record {
     // Preserve exact candidate scope when separate alerts share a displayed coordinate.
     #[serde(skip)]
     pub addressed_indices: Vec<usize>,
+    /// Findings represented anywhere in this alternative.
+    #[serde(skip)]
+    pub finding_indices: BTreeSet<usize>,
     pub addressed_findings: Vec<Finding>,
     pub remaining_findings: Vec<Finding>,
     pub limitations: Vec<String>,
@@ -321,6 +320,7 @@ impl Record {
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
             addressed_indices: r.addressed_finding_refs.clone(),
+            finding_indices: r.finding_refs().copied().collect(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),
             remaining_findings: resolve(&r.remaining_finding_refs, findings),
             limitations: r.limitations.clone(),

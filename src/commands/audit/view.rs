@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::Format;
 use crate::api::audit::report::{
-    Deprecated, DeprecationCoverage, ManifestLockMismatch, NativeConditions,
+    Deprecated, DeprecationCoverage, FixExplanation, ManifestLockMismatch, NativeConditions,
 };
 use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
@@ -23,6 +23,9 @@ pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
 pub(super) mod support;
+
+pub(super) const UNBOUND_FIX_EXPLANATIONS: &str =
+    "Scan could not link the fix explanations to findings in this report.";
 
 #[derive(Serialize)]
 pub(super) struct View {
@@ -46,6 +49,8 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix_explanations: Option<Vec<FixExplanation<Vec<usize>>>>,
     #[serde(skip)]
     pub coverage_notes: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -416,6 +421,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            fix_explanations: None,
             coverage_notes: BTreeMap::new(),
             dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
@@ -454,6 +460,10 @@ impl View {
         }
         let ignored = view.vulnerabilities.iter().filter(|f| f.ignored).count();
         view.summary.ignored_vulnerabilities = (ignored != 0).then_some(ignored as u64);
+        match crate::audit::remediation::fix_explanations(&report.data) {
+            Ok(rows) => view.fix_explanations = rows,
+            Err(()) => view.limitations.push(UNBOUND_FIX_EXPLANATIONS.into()),
+        }
         view.remediation = remediation::State::new(report, a);
         support::attach(&mut view, &report.data);
         view

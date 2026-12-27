@@ -11,7 +11,7 @@ use crate::commands::audit::{
     },
     view::remediation::{Finding, Record, Remediation},
 };
-use crate::style::Palette;
+use crate::{commands::plural, style::Palette};
 
 type Groups<'a> = BTreeMap<&'a str, Group<'a>>;
 type Problems<'a> = BTreeMap<&'a str, BTreeSet<&'a Finding>>;
@@ -25,6 +25,11 @@ struct Group<'a> {
 struct Alternative<'a> {
     record: &'a Record,
     qualification: Qualification,
+}
+
+struct CompactChecks {
+    shared_verification: bool,
+    covered: BTreeSet<usize>,
 }
 
 impl Alternative<'_> {
@@ -51,14 +56,18 @@ pub(super) fn write(
     if !details {
         order.sort_by_key(|subject| !groups.get(subject).is_some_and(|group| group.suggested));
     }
-    let shared_verification = !details && terminal::unchecked_proposals(data);
-    if shared_verification {
+    let checks = CompactChecks {
+        shared_verification: !details && terminal::unchecked_proposals(data),
+        covered: super::fix_explanations::covered(notes.view),
+    };
+    if checks.shared_verification {
         writeln!(
             out,
             "\nThe service did not check whether any proposed update works with the whole project."
         )?;
     }
     let mut previous = None;
+    let mut omitted_checks = 0;
     for subject in order {
         let Some(mut group) = groups.remove(subject) else {
             continue;
@@ -86,16 +95,15 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        compact_group(
-            notes,
-            subject,
-            &group,
-            data,
-            shared_verification,
-            &displayed,
-            out,
-        )?;
+        omitted_checks += compact_group(notes, subject, &group, data, &displayed, &checks, out)?;
         write_support(support, out)?;
+    }
+    if omitted_checks != 0 {
+        let actions = plural(omitted_checks, "candidate");
+        writeln!(
+            out,
+            "\nUse --details for the individual checks on {actions}."
+        )?;
     }
     Ok(())
 }
@@ -179,10 +187,10 @@ fn compact_group(
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
-    shared_verification: bool,
     findings: &[&Finding],
+    checks: &CompactChecks,
     out: &mut dyn Write,
-) -> io::Result<()> {
+) -> io::Result<usize> {
     writeln!(out, "  {}", safe(subject))?;
     super::lines(
         &go_choices(group.alternatives.iter().map(|a| a.record)),
@@ -209,17 +217,22 @@ fn compact_group(
     let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
     let mut suggested = group.suggested;
+    let mut omitted_checks = 0;
     for a in &group.alternatives {
         if suggested && !a.qualification.suggested() {
             writeln!(out, "\n    Blocked or unverified alternatives")?;
             suggested = false;
         }
-        let (lines, limits) = a.plan(&data.status, &context).terminal(
+        let covered = !a.record.finding_indices.is_empty()
+            && a.record.finding_indices.is_subset(&checks.covered);
+        let (lines, limits, omitted) = a.plan(&data.status, &context).terminal(
             a.record,
-            shared_verification,
+            checks.shared_verification,
             &data.limits.reasons,
             leading_advisory,
+            covered,
         );
+        omitted_checks += usize::from(omitted);
         super::lines(&lines, "    ", out)?;
         search_limits.extend(limits);
     }
@@ -230,7 +243,7 @@ fn compact_group(
     if leading_advisory.is_none() {
         compact_advisories(notes, subject, findings, false, out)?;
     }
-    Ok(())
+    Ok(omitted_checks)
 }
 
 fn compact_advisories(

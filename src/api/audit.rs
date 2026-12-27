@@ -97,8 +97,10 @@ pub struct Report {
 }
 
 #[derive(Deserialize)]
-struct Envelope {
+struct Envelope<'a> {
     schema_version: u64,
+    #[serde(borrow)]
+    fix_explanations: Option<&'a serde_json::value::RawValue>,
     #[serde(flatten)]
     _additional: wire::Additional,
 }
@@ -134,7 +136,7 @@ impl Report {
         if bytes.len() > MAX_RESPONSE_BYTES {
             return Err(ApiError::ResponseTooLarge);
         }
-        let envelope: Envelope = serde_json::from_slice(bytes)
+        let envelope: Envelope<'_> = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report version"))?;
         let (native, compact) = match envelope.schema_version {
             SCHEMA_VERSION => (true, true),
@@ -150,6 +152,13 @@ impl Report {
         };
         let mut data: report::Data = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report"))?;
+        if envelope.schema_version == SCHEMA_VERSION {
+            data.fix_explanations = envelope
+                .fix_explanations
+                .map(|raw| serde_json::from_str(raw.get()))
+                .transpose()
+                .map_err(|_| ApiError::protocol("invalid audit fix explanations"))?;
+        }
         if data
             .findings
             .outdated

@@ -182,7 +182,7 @@ fn next_action(action: &str) -> Option<&'static str> {
 }
 
 pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
-    build_sections(data, false)
+    build_sections(data, false, data.path_explanations.iter())
 }
 
 /// Keep project edits and actionable checks. Show one example per recurring conflict.
@@ -217,7 +217,22 @@ pub(in crate::commands::audit::presentation) fn selected(causes: &[Cause]) -> Ve
 
 /// Group recurring obstacles while retaining candidate-specific checks and actions.
 pub(in crate::commands::audit) fn compact_sections(data: &Remediation) -> Vec<Section> {
-    build_sections(data, true)
+    build_sections(data, true, data.path_explanations.iter())
+}
+
+/// Keep individual attempts in details when all their findings already have a reason.
+pub(in crate::commands::audit) fn preview_sections(
+    data: &Remediation,
+    covered: &BTreeSet<usize>,
+) -> (Vec<Section>, usize) {
+    let paths = data.path_explanations.iter().filter(|path| {
+        !path
+            .finding_refs
+            .iter()
+            .all(|index| covered.contains(index))
+    });
+    let omitted = data.path_explanations.len() - paths.clone().count();
+    (build_sections(data, true, paths), omitted)
 }
 
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
@@ -282,8 +297,10 @@ fn obstacle(cause: &Cause) -> Option<&'static str> {
 
 /// A one-off check retains its exact witness. Only repeated, understood causes
 /// with no specific next step can stand for several attempts.
-fn repeated(data: &Remediation) -> BTreeSet<&str> {
-    let paths = data.path_explanations.iter().flat_map(|p| &p.causes);
+fn repeated<'a>(
+    data: &'a Remediation,
+    paths: impl Iterator<Item = &'a PathExplanation>,
+) -> BTreeSet<&'a str> {
     let scoped = data
         .scope_causes
         .iter()
@@ -291,6 +308,7 @@ fn repeated(data: &Remediation) -> BTreeSet<&str> {
         .map(|s| &s.cause);
     let mut seen = BTreeSet::new();
     paths
+        .flat_map(|p| &p.causes)
         .chain(scoped)
         .filter(|cause| obstacle(cause).is_some())
         .map(|cause| cause.reason.as_str())
@@ -336,16 +354,20 @@ fn inline_checks(local: Groups<'_>) -> impl Iterator<Item = Decision> {
     })
 }
 
-fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
+fn build_sections<'a>(
+    data: &'a Remediation,
+    concise: bool,
+    paths: impl Iterator<Item = &'a PathExplanation> + Clone,
+) -> Vec<Section> {
     let mut sections = Vec::new();
     let repeated = if concise {
-        repeated(data)
+        repeated(data, paths.clone())
     } else {
         BTreeSet::new()
     };
     let mut grouped = Groups::new();
     let mut verified = BTreeMap::<Section, BTreeSet<Decision>>::new();
-    for path in &data.path_explanations {
+    for path in paths {
         let mut local = Groups::new();
         let checks = path
             .causes

@@ -284,6 +284,14 @@ pub(crate) struct Limits {
 }
 
 impl Recommendation {
+    /// Vulnerabilities this candidate considers, addresses or leaves unresolved.
+    pub(crate) fn finding_refs(&self) -> impl Iterator<Item = &usize> {
+        self.finding_refs
+            .iter()
+            .chain(&self.addressed_finding_refs)
+            .chain(&self.remaining_finding_refs)
+    }
+
     /// Check that supplied project scopes address their containing changes.
     pub(super) fn project_verification_valid(&self) -> bool {
         self.project_verification

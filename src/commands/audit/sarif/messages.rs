@@ -219,6 +219,9 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         .iter()
         .map(|text| notice("note", text))
         .collect();
+    notes.extend(
+        render::remediation::fix_explanations::sarif_notes(view).map(|text| notice("note", &text)),
+    );
     for finding in &view.outdated {
         for warning in &finding.update_warnings {
             notes.push(notice(

@@ -90,6 +90,7 @@ pub(in crate::commands::audit) fn group_actions(state: &mut State) {
         if record.outcome == "partial" {
             action.outcome = record.outcome;
         }
+        action.finding_indices.extend(record.finding_indices);
         for (target, source) in [
             (&mut action.findings, record.findings),
             (&mut action.remaining_findings, record.remaining_findings),

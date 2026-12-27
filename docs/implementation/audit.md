@@ -247,6 +247,29 @@ a format other than version 6 fails with exit 3, request ID and an explanation
 before writing output. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
 
+### Findings without a verified fix
+
+Version 6 can supply grouped explanations for findings without a verified
+edit. The service supplies the reader-facing message and optional next step.
+Scan shows that wording near fix guidance and names the packages it covers.
+The default shows up to eight groups with up to four package names per group.
+`--details` includes every group, the matching advisories and their ignore
+status. SARIF records groups with active findings as invocation notes.
+
+The compact text favors the grouped explanations when they cover every finding
+associated with an attempt. It keeps selected changes, what they could address,
+their qualification and report-wide limits visible. Individual checks and
+other candidate attempts remain available under `--details` and in existing
+remediation JSON.
+
+The wire report retains the producer’s groups when saving analyses. The pure
+audit layer validates their references against the full vulnerability list.
+An invalid reference withholds that section and adds an informational
+limitation. The findings, remediation and exit status retain their existing
+semantics. The command view preserves finding order, including ignored rows,
+so both whole-report JSON formats can link explanations directly to their
+`vulnerabilities` array.
+
 Vulnerability JSON has the `severity` display string and independently optional
 numeric `severity_score` and source `severity_type`. Missing values are omitted
 rather than inferred. Advisory/remediation identities and exact-ID ignores keep
@@ -1418,6 +1441,8 @@ The public OpenAPI publishes audit v3 through v6 and the native lifecycle and
 bundled evidence schemas.
 Some recommendation, blocker and qualified mismatch fields remain partially
 described.
+The service emits `fix_explanations` in v6 reports. The public OpenAPI does
+not yet enumerate the field.
 Do not infer generated-client discovery from an outer type's presence. Before a
 contract-dependent change, verify the actual emitted fields and public schema at
 their owning boundaries; keep this qualification distinct from runtime support.
