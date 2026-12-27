@@ -229,10 +229,28 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
                 .find("Verification check 12 was missing.")
                 .expect("last producer group")
     );
-    let output = replay_report(&input, &["--json"]);
+    for flag in ["--json", "--presentation-json"] {
+        let output = replay_report(&input, &[flag]);
+        assert_eq!(output.status.code(), Some(1));
+        let doc: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
+        let audit = doc.get("audit").unwrap_or(&doc);
+        assert_eq!(audit["fix_explanations"], input["fix_explanations"]);
+    }
+
+    let output = replay_report(&input, &["--sarif"]);
     assert_eq!(output.status.code(), Some(1));
-    let audit: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
-    assert_eq!(audit["fix_explanations"], input["fix_explanations"]);
+    let sarif: Value = serde_json::from_slice(&output.stdout).expect("SARIF");
+    let notes = sarif["runs"][0]["invocations"][0]["toolExecutionNotifications"]
+        .as_array()
+        .expect("SARIF notifications");
+    let position = |message| {
+        notes
+            .iter()
+            .filter_map(|note| note["message"]["text"].as_str())
+            .position(|text| text.contains(message))
+            .expect("explanation notice")
+    };
+    assert!(position(MESSAGE) < position("Verification check 12 was missing."));
 }
 
 #[test]
