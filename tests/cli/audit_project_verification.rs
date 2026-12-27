@@ -513,3 +513,39 @@ fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text()
     assert!(equal.contains(shared) && equal.contains(other), "{equal}");
     assert!(!equal.contains("recommendations"), "{equal}");
 }
+
+#[test]
+fn audit_project_verification_keeps_distinct_uv_scopes_with_the_candidate() {
+    let mut saved = archive(&cases()["python"]);
+    let mut first = record(&mut saved).clone();
+    let scopes = ["server", "worker"].map(|project| {
+        json!({
+                "paths": [format!("{project}/uv.lock")],
+                "change_refs": [0],
+                "outcome": "incomplete",
+                "reason": {
+                    "code": "uv_recorded_project_unverified",
+                    "message": "A diagnostic reason for the missing match",
+                    "next_action": "none_available"
+                }
+        })
+    });
+    first["project_verification"] = json!({"outcome": "incomplete", "scopes": scopes});
+    let mut second = first.clone();
+    second["changes"][0]["target_version"] = "3.1.5".into();
+    saved["producer_report"]["remediation"]["recommendations"] = json!([first, second]);
+    let root = repo();
+    let path = file(&saved, root.path());
+    for args in [&[][..], &["--details"][..]] {
+        let text = prose(&stdout(&replay(&path, args)));
+        for project in ["server", "worker"] {
+            let check =
+                format!("GitHits could not match {project}/uv.lock to {project}/pyproject.toml");
+            assert_eq!(text.matches(&check).count(), 2, "{text}");
+        }
+        assert!(
+            !text.contains("See the shared uv project check above."),
+            "{text}"
+        );
+    }
+}

@@ -302,6 +302,19 @@ fn unavailable(
     cve: Option<&str>,
 ) -> (String, Vec<String>) {
     if let [reason] = reasons
+        && reason == super::project_verification::UV_UNVERIFIED
+    {
+        let paths = w
+            .source
+            .iter()
+            .map(|source| source.path.as_str())
+            .chain(w.paths.iter().flatten().map(String::as_str));
+        return (
+            super::project_verification::uv_note(paths),
+            context(w, Subject::None),
+        );
+    }
+    if let [reason] = reasons
         && let Some(mut message) = unavailable_sentence(reason, w, cve)
     {
         if operation == "release"
@@ -312,7 +325,14 @@ fn unavailable(
         {
             let _ = write!(message, " Release lookup: {}.", cause(acquisition));
         }
-        return (message, context(w, Subject::None));
+        let scope = match (reason.as_str(), subject(w, Some(operation))) {
+            ("target_release_identity_mismatch", scope @ Subject::Source(input)) => {
+                let _ = write!(message, " Source: {}.", source(input));
+                scope
+            }
+            _ => Subject::None,
+        };
+        return (message, context(w, scope));
     }
     let scope = subject(w, Some(operation));
     let details = context(w, scope);

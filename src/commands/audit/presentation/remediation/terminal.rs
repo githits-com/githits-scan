@@ -71,6 +71,11 @@ impl SharedVerification {
             *uv_notes.entry(note).or_default() += 1;
         }
         uv_notes.retain(|_, count| *count > 1 && *count > data.recommendations.len() / 2);
+        // A shared reference identifies one check. Keep distinct majority
+        // checks with their individual scopes when no one note can do that.
+        if uv_notes.len() > 1 {
+            uv_notes.clear();
+        }
         Self {
             routine: !details && unchecked_proposals(data),
             uv_notes,

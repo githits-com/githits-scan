@@ -1073,8 +1073,15 @@ fn audit_search_names_recorded_inputs_of_unavailable_checks() {
             "witness":witness,"next_action":"none_available"
         }))
         .expect("cause");
-        let text = serde_json::to_string(&recommendation_checks(&[cause.clone(), cause], false))
-            .expect("decision");
+        let checks = recommendation_checks(&[cause.clone(), cause], false);
+        if operation == "release" {
+            assert!(
+                checks[0]
+                    .summary
+                    .contains("cargo:example-parent@3.0.0 [server/uv.lock]")
+            );
+        }
+        let text = serde_json::to_string(&checks).expect("decision");
         assert!(text.contains(expected), "{text}");
         assert!(!text.contains("private diagnostic"), "{text}");
         assert!(!text.contains("cannot explain"), "{text}");
@@ -1104,4 +1111,30 @@ fn audit_search_names_recorded_inputs_of_unavailable_checks() {
             assert!(!text.contains("locked at 3.0.0"), "{text}");
         }
     }
+}
+
+#[test]
+fn audit_search_uv_note_uses_the_manifest_that_belongs_to_the_lockfile() {
+    let value = with_search(
+        "retained",
+        json!([{
+            "kind": "unavailable",
+            "operation": "python_project",
+            "reasons": ["uv_recorded_project_unverified"],
+            "witness": {
+                "source": {"path": "worker/pyproject.toml", "coordinate": null},
+                "paths": ["server/uv.lock", "server/pyproject.toml"]
+            }
+        }]),
+    );
+    let doc = blocks(&value);
+    let explanation =
+        &doc["remediation"]["recommendations"][0]["search_explanations"][0]["summary"];
+    assert!(
+        explanation
+            .as_str()
+            .expect("summary")
+            .contains("GitHits could not match server/uv.lock to server/pyproject.toml"),
+        "{explanation}"
+    );
 }

@@ -141,31 +141,40 @@ pub(super) fn uv_cause_note(cause: &Cause) -> Option<String> {
 }
 
 pub(super) fn uv_note<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
-    let mut lock = None;
-    let mut manifest = None;
+    use std::collections::BTreeSet;
+
+    let mut locks = BTreeSet::new();
+    let mut manifests = BTreeSet::new();
     for path in paths {
-        match path.rsplit('/').next() {
-            Some("uv.lock") => {
-                lock.get_or_insert(path);
+        let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
+        match name {
+            "uv.lock" => {
+                locks.insert(directory);
             }
-            Some("pyproject.toml") => {
-                manifest.get_or_insert(path);
+            "pyproject.toml" => {
+                manifests.insert(directory);
             }
             _ => {}
         }
     }
-    let sibling = |path: Option<&str>, name: &str| {
-        path.and_then(|path| path.rsplit_once('/'))
-            .map_or_else(|| name.to_owned(), |(dir, _)| format!("{dir}/{name}"))
+    // A named lockfile identifies its expected sibling, even if the witness
+    // also lists project files from other directories.
+    let directory = match (locks.len(), manifests.len()) {
+        (1, _) => locks.first(),
+        (0, 1) => manifests.first(),
+        _ => None,
     };
-    let files = if lock.is_none() && manifest.is_none() {
-        "the project's uv.lock to its pyproject.toml".into()
-    } else {
-        let lock = lock.map_or_else(|| sibling(manifest, "uv.lock"), str::to_owned);
-        let manifest =
-            manifest.map_or_else(|| sibling(Some(&lock), "pyproject.toml"), str::to_owned);
-        format!("{} to {}", safe(&lock), safe(&manifest))
-    };
+    let files = directory.map_or_else(
+        || "the project's uv.lock to its pyproject.toml".into(),
+        |directory| {
+            let prefix = if directory.is_empty() {
+                String::new()
+            } else {
+                format!("{}/", safe(directory))
+            };
+            format!("{prefix}uv.lock to {prefix}pyproject.toml")
+        },
+    );
     format!(
         "GitHits could not match {files}, so it did not check these updates against your project's own requirements. Upload both files together."
     )

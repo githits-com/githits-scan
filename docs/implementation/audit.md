@@ -1590,14 +1590,16 @@ in the full explanations. `--details`, focused replay and presentation JSON keep
 the individual candidate paths, requirements and scoped checks. Report-size omissions remain
 visible even when the report retained the verified upgrade.
 
-When the same uv project matching check affects a majority of recommendations,
+When a single uv project matching check affects a majority of recommendations,
 native text shows the file pair and the number of affected recommendations
-once. Affected recommendations and candidates refer to the shared note. The
-failed match alone does not establish whether a project file was uploaded. An
-override check describes the package combination examined and
-includes the recorded requirement when supplied. Focused replay, presentation
-JSON and SARIF keep the relevant note with individual candidates. Factual JSON
-retains the original reasons and evidence.
+once. Affected recommendations and candidates refer to the shared note.
+Distinct checks that each affect a majority stay with their own scopes.
+A named lockfile identifies its expected manifest in the same directory.
+The failed match alone does not establish whether a project file was uploaded.
+An override check describes the package combination examined and includes the
+recorded requirement when supplied. Focused replay, presentation JSON and
+SARIF keep the relevant note with individual candidates. Factual JSON retains
+the original reasons and evidence.
 
 ### Checked additions
 
