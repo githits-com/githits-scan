@@ -349,6 +349,10 @@ fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
     report["findings"]["vulnerabilities"][2]["verified_remedies"] = json!(["1.1.1"]);
     report["findings"]["vulnerabilities"][2]["fixed_in_versions"] =
         json!(["1.1.1", "1.9.0", "1.10.0", "1.1.4", "1.1.5"]);
+    for finding in [0, 1] {
+        report["findings"]["vulnerabilities"][finding]["fixed_in_versions"] =
+            json!(["1.0.0", "1.1.1"]);
+    }
     let (compact, details) = evidence(&report);
     let support = "Fix npm:demo@1.1.1 — security fixes ended 2026-09-01";
     assert!(
@@ -361,6 +365,10 @@ fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
         assert!(text.contains(support), "{text}");
     }
     let compact = super::prose(&compact);
+    for id in ["GHSA-example", "GHSA-overlap"] {
+        let warning = format!("{id}: The advisory also lists the affected version 1.0.0 as a fix.");
+        assert_eq!(compact.matches(&warning).count(), 1, "{compact}");
+    }
     assert!(compact.contains("Advisories name these fixed versions: 1.1.1, 1.9.0, 1.10.0, 1.1.4 and 1 more version (see --details)."));
     assert!(details.contains("advisory-reported fix versions: 1.1.1, 1.9.0, 1.10.0, 1.1.4, 1.1.5"));
 }

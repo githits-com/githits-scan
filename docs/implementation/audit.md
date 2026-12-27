@@ -280,7 +280,7 @@ rejected releases are available in details. An action names its own target when
 the service supplies one. Whole-project checks that were not run share one
 note per section. A candidate marked as needing a project file has scoped
 evidence for the same missing-input check. Search summaries count distinct findings
-by reason. Report limits add any reasons the search summary did not cover.
+by reason. Report-wide limits supplement that summary.
 Individual candidate attempts,
 advisory lists, and the complete explanations remain available in `--details`.
 Reports with an empty, missing or unusable explanation section use the existing

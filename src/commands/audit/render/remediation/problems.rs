@@ -823,7 +823,13 @@ fn advisory_lines(
             &finding.proposed_fixes,
             &finding.verified_advisory_fixes,
         );
-        lines.extend(hints.conflict);
+        lines.extend(hints.conflict.map(|message| {
+            let advisory = finding
+                .advisory
+                .as_deref()
+                .unwrap_or("Advisory ID unavailable");
+            format!("{}: {message}", safe(advisory))
+        }));
     }
     lines
 }
