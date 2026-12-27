@@ -96,14 +96,21 @@ pub(super) fn write(
         groups.len()
     } else {
         groups.sort_by_key(|group| (group.action().is_none(), Reverse(group.findings.len())));
-        groups.len().min(PREVIEW_GROUPS)
+        let actions = groups
+            .iter()
+            .take_while(|group| group.action().is_some())
+            .count();
+        groups.len().min(PREVIEW_GROUPS.max(actions))
     };
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
     let displayed = &groups[..shown];
     let action_note = action_note(displayed);
     if let Some(note) = action_note {
-        writeln!(out, "  Each action below ends with this note")?;
-        super::line(&safe(note), "    ", out)?;
+        super::line(
+            &format!("Applies to every action below: {}", safe(note)),
+            "  ",
+            out,
+        )?;
     }
     for group in displayed {
         let count = plural(group.findings.len(), "finding");

@@ -254,6 +254,41 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
 }
 
 #[test]
+fn audit_fix_explanations_default_keeps_every_action_group() {
+    let names = ["minimist"; 12];
+    let mut input = report(&names);
+    let mut rows: Vec<_> = (0..10)
+        .map(|index| {
+            explanation(
+                &[index],
+                &format!("Verification check {index} was missing."),
+            )
+        })
+        .collect();
+    let mut non_action = explanation(&[10, 11], "No action supplied for these findings.");
+    non_action["next_step"] = Value::Null;
+    rows.push(non_action);
+    input["fix_explanations"] = json!(rows);
+
+    let text = rendered(&replay_report(&input, &["--no-color"]));
+    for index in 0..10 {
+        assert!(
+            text.contains(&format!("Verification check {index} was missing.")),
+            "{text}"
+        );
+    }
+    assert_eq!(text.matches("action:").count(), 10, "{text}");
+    assert!(
+        !text.contains("No action supplied for these findings."),
+        "{text}"
+    );
+    assert!(
+        text.contains("Use --details to see 1 more explanation."),
+        "{text}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_rank_by_active_findings() {
     let mut input = report(&["basic-ftp", "lodash", "minimist", "picomatch", "yaml"]);
     input["fix_explanations"] = json!([
@@ -300,7 +335,7 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
         let text = rendered(&replay_report(&input, flags));
         assert_eq!(text.matches(note).count(), 1, "{text}");
         assert!(
-            text.contains(&format!("Each action below ends with this note {note}")),
+            text.contains(&format!("Applies to every action below: {note}")),
             "{text}"
         );
         for package in ["minimist", "lodash"] {
@@ -335,10 +370,7 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
 
     input["fix_explanations"][1]["next_step"] = json!("Allow lodash. Run the resolver.");
     let text = rendered(&replay_report(&input, &["--no-color"]));
-    assert!(
-        !text.contains("Each action below ends with this note"),
-        "{text}"
-    );
+    assert!(!text.contains("Applies to every action below:"), "{text}");
     assert!(text.contains(&steps[0]), "{text}");
     assert!(
         text.contains("action: Allow lodash. Run the resolver."),
@@ -348,17 +380,14 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
     input["fix_explanations"][0]["next_step"] = json!("Allow minimist. Run the resolver.");
     let text = rendered(&replay_report(&input, &["--no-color"]));
     assert!(
-        text.contains("Each action below ends with this note Run the resolver."),
+        text.contains("Applies to every action below: Run the resolver."),
         "{text}"
     );
     assert_eq!(text.matches("Run the resolver.").count(), 1, "{text}");
 
     input["fix_explanations"][1]["next_step"] = Value::Null;
     let text = rendered(&replay_report(&input, &["--no-color"]));
-    assert!(
-        !text.contains("Each action below ends with this note"),
-        "{text}"
-    );
+    assert!(!text.contains("Applies to every action below:"), "{text}");
     assert!(
         text.contains("action: Allow minimist. Run the resolver."),
         "{text}"

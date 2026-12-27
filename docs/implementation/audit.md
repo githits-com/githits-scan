@@ -252,10 +252,11 @@ are ignored; native vocabulary remains open and retains unfamiliar values in JSO
 Version 6 can supply grouped explanations for findings without a verified
 edit. The service supplies the reader-facing message and optional next step.
 Scan shows that wording near fix guidance and names the packages it covers.
-The default shows up to eight groups with up to four package names per group.
-It puts groups with an action first, then orders by the number of unignored
-findings covered. Ties follow producer order. An `action:` label marks the
-service's next step.
+The default shows every group with an action. When there are fewer than eight
+action groups, it fills the preview with the remaining groups that cover the
+most unignored findings. Within each set, groups with more unignored findings
+come first and ties follow producer order. Each group shows up to four package
+names. An `action:` label marks the service's next step.
 `--details` includes every group, the matching advisories and their ignore
 status. SARIF records groups with active findings as invocation notes.
 When the displayed actions all share a final sentence, text shows it once
