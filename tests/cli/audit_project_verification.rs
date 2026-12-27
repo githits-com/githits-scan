@@ -420,3 +420,132 @@ fn audit_project_verification_replays_a_v3_analysis() {
         .remove("finding_refs");
     assert_eq!(stored_record["search_details"], json!([expected]));
 }
+
+#[test]
+fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text() {
+    let mut saved = archive(&cases()["python"]);
+    let mut recommendations = Vec::new();
+    for (version, lock, manifest) in [
+        ("3.1.3", "server/uv.lock", "server/pyproject.toml"),
+        ("3.1.4", "server/uv.lock", "server/pyproject.toml"),
+        ("3.1.5", "worker/uv.lock", "worker/pyproject.toml"),
+    ] {
+        let mut action = record(&mut saved).clone();
+        action["changes"][0]["target_version"] = version.into();
+        action["project_verification"] = json!({
+            "outcome": "incomplete",
+            "scopes": [{
+                "paths": [lock, manifest],
+                "change_refs": [0],
+                "outcome": "incomplete",
+                "reason": {
+                    "code": "uv_recorded_project_unverified",
+                    "message": "A diagnostic reason for the missing match",
+                    "next_action": "none_available"
+                }
+            }]
+        });
+        recommendations.push(action);
+    }
+    recommendations[0]["search_detail_status"] = "retained".into();
+    recommendations[0]["search_details"] = json!([{
+        "kind": "project_verification",
+        "changes": [{
+            "coordinate": cases()["python"]["coordinate"],
+            "target_version": "3.2.0",
+            "paths": ["server/uv.lock"]
+        }],
+        "finding_refs": [0],
+        "project_verification": recommendations[0]["project_verification"]
+    }]);
+    saved["producer_report"]["remediation"]["recommendations"] = json!(recommendations);
+    let root = repo();
+    let path = file(&saved, root.path());
+    let shared = "GitHits could not match server/uv.lock to server/pyproject.toml";
+    let other = "GitHits could not match worker/uv.lock to worker/pyproject.toml";
+    for args in [&[][..], &["--details"][..]] {
+        let text = prose(&stdout(&replay(&path, args)));
+        assert_eq!(text.matches(shared).count(), 1, "{text}");
+        assert_eq!(text.matches(other).count(), 1, "{text}");
+        assert!(text.contains("2 of 3 recommendations"), "{text}");
+        assert!(text.contains("Upload both files together."), "{text}");
+        assert_eq!(
+            text.matches("Project inputs include server/uv.lock, server/pyproject.toml. See the shared uv project check above.")
+                .count(),
+            2,
+            "{text}"
+        );
+        assert!(
+            text.contains("Rejected candidate pypi:flask 2.3.3 -> 3.2.0."),
+            "{text}"
+        );
+        assert_eq!(
+            text.matches("The uv project check described above also applies to this candidate.")
+                .count(),
+            1,
+            "{text}"
+        );
+        for version in ["3.1.3", "3.1.4", "3.1.5"] {
+            assert!(text.contains(&format!("-> {version}")), "{text}");
+        }
+        assert!(!text.contains("A diagnostic reason"), "{text}");
+    }
+
+    let facts: Value =
+        serde_json::from_slice(&replay(&path, &["--json"]).stdout).expect("audit JSON");
+    for (index, action) in recommendations.iter().enumerate() {
+        assert_eq!(
+            facts["remediation"]["recommendations"][index]["project_verification"],
+            action["project_verification"]
+        );
+    }
+    let presented = stdout(&replay(&path, &["--presentation-json"]));
+    assert!(presented.matches(shared).count() >= 2, "{presented}");
+    let sarif = stdout(&replay(&path, &["--sarif"]));
+    assert!(sarif.matches(shared).count() >= 3, "{sarif}");
+
+    saved["producer_report"]["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("recommendations")
+        .remove(0);
+    let path = file(&saved, root.path());
+    let equal = prose(&stdout(&replay(&path, &["--details"])));
+    assert!(equal.contains(shared) && equal.contains(other), "{equal}");
+    assert!(!equal.contains("recommendations"), "{equal}");
+}
+
+#[test]
+fn audit_project_verification_keeps_distinct_uv_scopes_with_the_candidate() {
+    let mut saved = archive(&cases()["python"]);
+    let mut first = record(&mut saved).clone();
+    let scopes = ["server", "worker"].map(|project| {
+        json!({
+                "paths": [format!("{project}/uv.lock")],
+                "change_refs": [0],
+                "outcome": "incomplete",
+                "reason": {
+                    "code": "uv_recorded_project_unverified",
+                    "message": "A diagnostic reason for the missing match",
+                    "next_action": "none_available"
+                }
+        })
+    });
+    first["project_verification"] = json!({"outcome": "incomplete", "scopes": scopes});
+    let mut second = first.clone();
+    second["changes"][0]["target_version"] = "3.1.5".into();
+    saved["producer_report"]["remediation"]["recommendations"] = json!([first, second]);
+    let root = repo();
+    let path = file(&saved, root.path());
+    for args in [&[][..], &["--details"][..]] {
+        let text = prose(&stdout(&replay(&path, args)));
+        for project in ["server", "worker"] {
+            let check =
+                format!("GitHits could not match {project}/uv.lock to {project}/pyproject.toml");
+            assert_eq!(text.matches(&check).count(), 2, "{text}");
+        }
+        assert!(
+            !text.contains("See the shared uv project check above."),
+            "{text}"
+        );
+    }
+}

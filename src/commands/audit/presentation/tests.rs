@@ -164,7 +164,7 @@ fn project_edits_and_preferences_are_distinct_from_requirement_exclusions() {
         ),
         (
             "future_reason\n\u{1b}[2J",
-            "the service supplied an unfamiliar reason; see JSON for the supplied value",
+            r"the service reported future reason\n\u{1b}[2J",
         ),
         (
             "unsupported_selector",
@@ -595,7 +595,7 @@ fn advisory_check_explanations_distinguish_unsupported_missing_and_future_result
 }
 
 #[test]
-fn unfamiliar_reason_and_strategy_codes_stay_in_facts_instead_of_display_blocks() {
+fn raw_unfamiliar_codes_stay_in_facts_and_reason_labels_are_readable() {
     for field in ["/limitations", "/blockers", "/changes/0/strategy"] {
         let mut input = input();
         let r = &mut input["remediation"]["recommendations"][0];
@@ -615,7 +615,7 @@ fn unfamiliar_reason_and_strategy_codes_stay_in_facts_instead_of_display_blocks(
         let document = serde_json::to_value(Document::new(&view)).expect("presentation");
         let text = serde_json::to_string(&document["remediation"]).expect("blocks");
         assert!(!text.contains("future_code"), "{text}");
-        assert!(text.contains("unfamiliar"), "{text}");
+        assert!(text.contains("the service reported future code"), "{text}");
         assert!(
             serde_json::to_string(&document["audit"])
                 .expect("facts")
@@ -836,13 +836,9 @@ fn repeated_limit_explanations_keep_first_appearance_and_all_raw_codes() {
         &document["remediation"]["limits"],
     ] {
         let messages = messages.as_array().expect("limits");
-        assert_eq!(messages.len(), 2);
-        assert!(
-            messages[0]
-                .as_str()
-                .expect("text")
-                .contains("unfamiliar reason")
-        );
+        assert_eq!(messages.len(), 3);
+        assert!(messages[0].as_str().expect("text").contains("future a"));
+        assert!(messages[2].as_str().expect("text").contains("future b"));
         assert!(
             messages[1]
                 .as_str()

@@ -19,6 +19,8 @@ mod audit_composer_platform;
 mod audit_dependency_context;
 #[path = "audit_details.rs"]
 mod audit_details;
+#[path = "audit_fix_explanations.rs"]
+mod audit_fix_explanations;
 #[path = "audit_git_coverage.rs"]
 mod audit_git_coverage;
 #[path = "audit_go_remediation.rs"]

@@ -1,8 +1,34 @@
 //! Only consumed reference bounds and scoped-negative prerequisites are checked here.
-use crate::api::audit::{remediation::Reason, report::Data};
+use std::collections::BTreeSet;
+
+use crate::api::audit::{
+    remediation::Reason,
+    report::{Data, FixExplanation, FixExplanationSection},
+};
 
 pub(crate) const UNVERIFIED: &str =
     "mitigation recommendation references or search domain are unverified";
+
+/// Bind the optional explanations without affecting the other remediation evidence.
+pub(crate) fn fix_explanations(report: &Data) -> Result<Option<Vec<FixExplanation>>, ()> {
+    let rows = match &report.fix_explanations {
+        None => return Ok(None),
+        Some(FixExplanationSection::Rows(rows)) => rows,
+        Some(FixExplanationSection::Malformed) => return Err(()),
+    };
+    let mut seen = BTreeSet::new();
+    if rows.iter().any(|row| {
+        row.finding_refs.is_empty()
+            || !row.finding_refs.is_sorted()
+            || !row
+                .finding_refs
+                .iter()
+                .all(|&index| index < report.findings.vulnerabilities.len() && seen.insert(index))
+    }) {
+        return Err(());
+    }
+    Ok(Some(rows.clone()))
+}
 
 pub(super) fn verified(report: &Data) -> bool {
     let Some(remediation) = &report.remediation else {
@@ -26,11 +52,7 @@ pub(super) fn verified(report: &Data) -> bool {
     scoped_refs_valid
         && path_refs_valid
         && remediation.recommendations.iter().all(|r| {
-            r.finding_refs
-                .iter()
-                .chain(&r.addressed_finding_refs)
-                .chain(&r.remaining_finding_refs)
-                .all(valid_ref)
+            r.finding_refs().all(valid_ref)
                 && r.changes
                     .iter()
                     .flat_map(|c| c.reasons.iter().flatten())

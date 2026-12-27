@@ -15,11 +15,11 @@ use crate::commands::audit::view::remediation::Record;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 mod decision;
-pub(super) use decision::explain as decision;
 pub(in crate::commands::audit) use decision::{Decision, Section, compact_sections, sections};
-pub(super) use decision::{request_witness, selected};
+pub(super) use decision::{has_action, recommendation_checks, request_witness};
 
 pub(super) const UNBOUND_REQUEST: &str =
     "a recorded requirement could not be linked to a locked copy";
@@ -239,10 +239,7 @@ fn candidate_clause_example(
 
 fn explanation(index: usize, detail: &Detail, installer_note_pending: &mut bool) -> Explanation {
     let (summary, details) = match detail {
-        Detail::Unavailable(d) => (
-            unavailable(&d.operation, &d.reasons, &d.witness),
-            context(&d.witness, subject(&d.witness, Some(&d.operation))),
-        ),
+        Detail::Unavailable(d) => unavailable(&d.operation, &d.reasons, &d.witness, None),
         Detail::Stopped(d) => (
             stopped(&d.stage, &d.reason, &d.witness),
             context(&d.witness, subject(&d.witness, None)),
@@ -291,25 +288,67 @@ fn operation_label(operation: &str) -> Option<&'static str> {
         "ordering" => "Version comparison",
         "maven_policy" => "Maven dependency requirement",
         "go_project" => "Go module graph check",
+        "python_project" => "Python project dependency check",
         "composer_advisory" => "Composer advisory policy",
         "composer_platform" => "Composer platform requirements",
         _ => return None,
     })
 }
 
-fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String {
+fn unavailable(
+    operation: &str,
+    reasons: &[String],
+    w: &SearchWitness,
+    cve: Option<&str>,
+) -> (String, Vec<String>) {
+    if let [reason] = reasons
+        && reason == super::project_verification::UV_UNVERIFIED
+    {
+        let paths = w
+            .source
+            .iter()
+            .map(|source| source.path.as_str())
+            .chain(w.paths.iter().flatten().map(String::as_str));
+        return (
+            super::project_verification::uv_note(paths),
+            context(w, Subject::None),
+        );
+    }
+    if let [reason] = reasons
+        && let Some(mut message) = unavailable_sentence(reason, w, cve)
+    {
+        if operation == "release"
+            && let Some(acquisition) = w.acquisition.as_deref()
+            && acquisition != reason
+            && !(reason == "target_release_identity_mismatch"
+                && acquisition == "release_row_unsuitable")
+        {
+            let _ = write!(message, " Release lookup: {}.", cause(acquisition));
+        }
+        let scope = match (reason.as_str(), subject(w, Some(operation))) {
+            ("target_release_identity_mismatch", scope @ Subject::Source(input)) => {
+                let _ = write!(message, " Source: {}.", source(input));
+                scope
+            }
+            _ => Subject::None,
+        };
+        return (message, context(w, scope));
+    }
+    let scope = subject(w, Some(operation));
+    let details = context(w, scope);
     let Some(check) = operation_label(operation) else {
-        return format!(
+        let summary = format!(
             "Scan cannot identify which check failed{}: {}. See JSON for the operation and reasons.",
             subject(w, None).text(),
             reasons
                 .iter()
-                .map(|r| known_cause(r).unwrap_or("Scan cannot explain the supplied reason"))
+                .map(|r| cause(r))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect::<Vec<_>>()
                 .join("; ")
         );
+        return (summary, details);
     };
     let causes = reasons
         .iter()
@@ -324,8 +363,7 @@ fn unavailable(operation: &str, reasons: &[String], w: &SearchWitness) -> String
         .into_iter()
         .collect::<Vec<_>>()
         .join("; ");
-    let scope = subject(w, Some(operation)).text();
-    format!("{check}{scope}: {causes}.")
+    (format!("{check}{}: {causes}.", scope.text()), details)
 }
 
 fn stage_label(stage: &str) -> Option<&'static str> {
@@ -349,7 +387,7 @@ fn stopped(stage: &str, reason: &str, w: &SearchWitness) -> String {
         return format!(
             "Scan cannot identify which part of the upgrade search stopped{}: {}. See JSON for the stage and reason.",
             subject(w, None).text(),
-            known_cause(reason).unwrap_or("Scan cannot explain the supplied reason")
+            cause(reason)
         );
     };
     let scope = match w.budget_scope.as_deref() {
@@ -424,12 +462,72 @@ fn subject<'a>(w: &'a SearchWitness, operation: Option<&str>) -> Subject<'a> {
     w.source.as_ref().map_or(Subject::None, Subject::Source)
 }
 
-fn cause(value: &str) -> &'static str {
-    known_cause(value)
-        .unwrap_or("Scan cannot explain the supplied reason; see JSON for the original value")
+fn unavailable_sentence(reason: &str, w: &SearchWitness, cve: Option<&str>) -> Option<String> {
+    let package = || {
+        w.coordinate
+            .as_ref()
+            .and_then(Option::as_ref)
+            .or(w.target.as_ref())
+            .map_or_else(
+                || {
+                    w.package.as_ref().map_or_else(
+                        || "the candidate release".into(),
+                        |package| safe(&package.name),
+                    )
+                },
+                |release| format!("{} {}", safe(&release.name), safe(&release.version)),
+            )
+    };
+    let record = || {
+        cve.map_or_else(
+            || "a CVE record".into(),
+            |id| format!("the CVE record for {}", safe(id)),
+        )
+    };
+    Some(match reason {
+        "replacement_dependency_list_unknown" => format!(
+            "GitHits could not read the complete dependency list of {}, so it could not check what that update would add or change.",
+            package()
+        ),
+        "cve_status_unknown" => format!(
+            "{} does not say clearly whether {} is affected.",
+            super::capitalize(record()),
+            package()
+        ),
+        "cve_outside_custom_rules" => format!(
+            "The version rules in {} do not cover {}, so GitHits could not decide whether it is affected.",
+            record(),
+            package()
+        ),
+        "target_release_identity_mismatch" => format!(
+            "The registry's data for {} did not match the requested release, so GitHits did not use it.",
+            package()
+        ),
+        _ => return None,
+    })
 }
-fn incomplete_cause(value: &str) -> &'static str {
-    known_cause(value).unwrap_or("the check could not be completed; Scan cannot explain the supplied reason; see JSON for the original value")
+
+pub(super) fn reported_reason(value: &str) -> String {
+    format!(
+        "the service reported {}",
+        safe(&value.replace(['_', '-'], " "))
+    )
+}
+
+fn cause(value: &str) -> String {
+    known_cause(value).map_or_else(|| reported_reason(value), str::to_owned)
+}
+
+fn incomplete_cause(value: &str) -> String {
+    known_cause(value).map_or_else(
+        || {
+            format!(
+                "the check could not be completed; {}",
+                reported_reason(value)
+            )
+        },
+        str::to_owned,
+    )
 }
 
 pub(super) fn request_cause(value: &str) -> Option<&'static str> {
@@ -480,6 +578,9 @@ pub(super) fn upgrade_cause(value: &str) -> Option<&'static str> {
     Some(match value {
         reason if catalog_unavailable(reason) => "no version catalog was available",
         "source_not_assessed" => return crate::commands::evidence::reason(value),
+        "cve_status_unknown" | "cve_outside_custom_rules" => {
+            return crate::commands::evidence::cve_reason(value);
+        }
         "cargo_workspace_policy_unsupported" => {
             "the service could not reproduce the Cargo workspace settings"
         }
@@ -490,6 +591,18 @@ pub(super) fn upgrade_cause(value: &str) -> Option<&'static str> {
             "the registry withdrew the requested package or release for security reasons"
         }
         "registry_removed" => "the registry withdrew the requested package or release",
+        "replacement_dependency_list_unknown" => {
+            "GitHits could not read the complete dependency list of the candidate release"
+        }
+        "target_release_identity_mismatch" => {
+            "the registry's data did not match the requested release"
+        }
+        "uv_recorded_project_unverified" => {
+            "GitHits could not match the uv lockfile to its project file"
+        }
+        "python_override_policy_not_in_manifest" => {
+            "a version did not meet a requirement in the combination GitHits checked, and GitHits found no override that allows it"
+        }
         _ => return planning_cause(value),
     })
 }

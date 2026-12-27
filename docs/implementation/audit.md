@@ -247,6 +247,37 @@ a format other than version 6 fails with exit 3, request ID and an explanation
 before writing output. Unknown additive fields
 are ignored; native vocabulary remains open and retains unfamiliar values in JSON.
 
+### Findings without a verified fix
+
+Version 6 can supply grouped explanations for findings without a verified
+edit. The service supplies the reader-facing message and optional next step.
+Scan shows that wording near fix guidance and names the packages it covers.
+The default shows every group with an action. When there are fewer than eight
+action groups, it fills the preview with the remaining groups that cover the
+most unignored findings. Within each set, groups with more unignored findings
+come first and ties follow producer order. Each group shows up to four package
+names. An `action:` label marks the service's next step.
+`--details` includes every group, the matching advisories and their ignore
+status. SARIF records groups with active findings as invocation notes.
+When the displayed actions all share a final sentence, text shows it once
+above the actions. JSON and SARIF retain the complete steps.
+
+The compact text favors the displayed grouped explanations when they cover every
+finding associated with an attempt. It keeps selected changes, what they could address,
+their qualification, specific recovery actions and report-wide limits visible.
+Individual checks and
+other candidate attempts remain available under `--details` and in existing
+remediation JSON.
+
+Saved analyses retain the producer’s groups and remember when the optional
+section was malformed. The pure audit layer validates references against the
+full vulnerability list. Scan withholds a malformed section or one with invalid
+references and adds an informational limitation. The findings, remediation and
+exit status retain their existing semantics. The command view preserves finding
+order, including ignored rows,
+so both whole-report JSON formats can link explanations directly to their
+`vulnerabilities` array.
+
 Vulnerability JSON has the `severity` display string and independently optional
 numeric `severity_score` and source `severity_type`. Missing values are omitted
 rather than inferred. Advisory/remediation identities and exact-ID ignores keep
@@ -1493,10 +1524,12 @@ source, and supplied cause in a short statement. Do not repeat a search prefix o
 add a generic reassurance about the selected fix. Known local/shared budget scope
 remains in JSON; unfamiliar scope stays explicit.
 
-Name the affected package/version, request or source and the operation that failed
-or stopped. Translate a supplied cause; if Scan cannot interpret it, state that
-explicitly and keep the original value in JSON. Do not derive a specific failed
-lookup or request from flattened limitation strings. Legacy limitations identify
+Name the affected package, version, request or source and the operation that
+failed or stopped. Translate known reasons using the evidence carried by the
+check. If there is no translation for a reason, show a readable form of the
+reported value and identify it as a service reason. Keep the exact code in JSON.
+Do not derive a specific failed lookup or request from flattened
+limitation strings. Legacy limitations identify
 the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
 the size limit when the report records both omission and the size limit. Evidence
@@ -1557,6 +1590,17 @@ Generic prompts to review a requirement or consider another release appear only
 in the full explanations. `--details`, focused replay and presentation JSON keep
 the individual candidate paths, requirements and scoped checks. Report-size omissions remain
 visible even when the report retained the verified upgrade.
+
+When a single uv project matching check affects a majority of recommendations,
+native text shows the file pair and the number of affected recommendations
+once. Affected recommendations and candidates refer to the shared note.
+Distinct checks that each affect a majority stay with their own scopes.
+A named lockfile identifies its expected manifest in the same directory.
+The failed match alone does not establish whether a project file was uploaded.
+An override check describes the package combination examined and includes the
+recorded requirement when supplied. Focused replay, presentation JSON and
+SARIF keep the relevant note with individual candidates. Factual JSON retains
+the original reasons and evidence.
 
 ### Checked additions
 

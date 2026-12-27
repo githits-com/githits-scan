@@ -1,12 +1,14 @@
 //! Shared wording for project verification on selected and rejected actions.
 use super::safe;
 use crate::api::audit::remediation::{
+    decisions::Cause,
     project_verification::{Edit, Outcome, PathChange, Reason, Scope, Verification},
     reasons::GoDirective,
     search::RejectedAction,
 };
 use crate::commands::audit::view::remediation::{Record, reasons::Reason as ChangeReason};
 use serde::Serialize;
+use serde_json::Value;
 
 /// Explanation of a selected action's report evidence.
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -106,10 +108,88 @@ pub(super) fn has_details(verification: &Verification) -> bool {
         })
 }
 
-fn scope_reason(reason: &Reason) -> String {
+pub(super) const UV_UNVERIFIED: &str = "uv_recorded_project_unverified";
+pub(super) const PYTHON_OVERRIDE: &str = "python_override_policy_not_in_manifest";
+
+pub(super) fn selected_uv_notes(record: &Record) -> impl Iterator<Item = String> + '_ {
+    record
+        .project_verification
+        .iter()
+        .flat_map(|verification| &verification.scopes)
+        .filter_map(uv_scope_note)
+}
+
+pub(super) fn uv_scope_note(scope: &Scope) -> Option<String> {
+    let reason = scope.reason.as_ref()?;
+    (reason.code == UV_UNVERIFIED).then(|| uv_note(scope.paths.iter().map(String::as_str)))
+}
+
+pub(super) fn uv_cause_note(cause: &Cause) -> Option<String> {
+    if cause.reason != UV_UNVERIFIED {
+        return None;
+    }
+    let source = cause.witness.get("source").and_then(|v| v.get("path"));
+    let issue = cause.witness.get("issue").and_then(|v| v.get("path"));
+    let paths = cause.witness.get("paths").and_then(Value::as_array);
+    Some(uv_note(
+        source
+            .into_iter()
+            .chain(issue)
+            .chain(paths.into_iter().flatten())
+            .filter_map(Value::as_str),
+    ))
+}
+
+pub(super) fn uv_note<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
+    use std::collections::BTreeSet;
+
+    let mut locks = BTreeSet::new();
+    let mut manifests = BTreeSet::new();
+    for path in paths {
+        let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
+        match name {
+            "uv.lock" => {
+                locks.insert(directory);
+            }
+            "pyproject.toml" => {
+                manifests.insert(directory);
+            }
+            _ => {}
+        }
+    }
+    // A named lockfile identifies its expected sibling, even if the witness
+    // also lists project files from other directories.
+    let directory = match (locks.len(), manifests.len()) {
+        (1, _) => locks.first(),
+        (0, 1) => manifests.first(),
+        _ => None,
+    };
+    let files = directory.map_or_else(
+        || "the project's uv.lock to its pyproject.toml".into(),
+        |directory| {
+            let prefix = if directory.is_empty() {
+                String::new()
+            } else {
+                format!("{}/", safe(directory))
+            };
+            format!("{prefix}uv.lock to {prefix}pyproject.toml")
+        },
+    );
+    format!(
+        "GitHits could not match {files}, so it did not check these updates against your project's own requirements. Upload both files together."
+    )
+}
+
+fn scope_reason(scope: &Scope, reason: &Reason) -> String {
+    if let Some(note) = uv_scope_note(scope) {
+        return note;
+    }
     let message = match (reason.code.as_str(), reason.message.as_str()) {
         ("cargo_virtual_workspace_policy_missing", "Cargo virtual workspace policy missing") => {
             "The service could not check the proposed changes because the Cargo virtual workspace settings were unavailable."
+        }
+        (PYTHON_OVERRIDE, "Python override policy not in manifest") => {
+            "A version did not meet a requirement in the combination GitHits checked, and GitHits found no override that allows it."
         }
         (_, message) => message,
     };
@@ -230,8 +310,10 @@ fn scope_lines(
             .map(|condition| safe(&condition.message)),
     );
     if let Some(reason) = &scope.reason {
-        if !reason.message.is_empty() && !routine_reason(scope, reason) {
-            lines.push(scope_reason(reason));
+        if (reason.code == UV_UNVERIFIED || !reason.message.is_empty())
+            && !routine_reason(scope, reason)
+        {
+            lines.push(scope_reason(scope, reason));
         }
         lines.extend(
             reason
@@ -247,7 +329,7 @@ fn scope_lines(
     ) && scope
         .reason
         .as_ref()
-        .is_none_or(|reason| reason.message.is_empty())
+        .is_none_or(|reason| reason.message.is_empty() && reason.code != UV_UNVERIFIED)
     {
         lines.push("The service supplied no explanation for this scope.".into());
     }

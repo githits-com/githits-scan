@@ -142,6 +142,17 @@ of native lifecycle events.
 Summary separates `lifecycle` events and `retained_lifecycle_warnings` from
 vulnerabilities. Source manifests and common issue paths are sorted and unique.
 
+Optional v6 `fix_explanations` contains `finding_refs`, `message`, nullable
+`next_step`, open `reason` and open `facts`. The zero-based `finding_refs`
+index this object's `vulnerabilities` array, which retains producer order and
+ignored findings. These compact group links avoid repeating finding objects.
+Existing remediation entries retain their resolved finding identities.
+Presentation JSON includes the same array under `audit`. JSON retains the
+producer's group order.
+A supplied empty array is preserved to distinguish a completed calculation
+from an absent section. A malformed section or one with invalid links is withheld
+and the audit's `limitations` array describes the problem.
+
 For `issues` with `check: "vulnerabilities"`, `advisories` contains the sorted,
 deduplicated IDs the service supplied for open checks. This includes IDs on the
 unknown row, individual coverage gaps and grouped gap samples. Confirmed findings

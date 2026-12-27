@@ -5,8 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::super::project_verification;
-use crate::api::audit::remediation::{added::Issue, decisions::Cause, reasons::Request};
+use super::super::project_verification::{self, PYTHON_OVERRIDE};
+use crate::api::audit::remediation::{
+    added::Issue, decisions::Cause, project_verification::Verification, reasons::Request,
+};
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
 use crate::commands::audit::view::remediation::{Finding, PathExplanation, Remediation};
 
@@ -35,8 +37,18 @@ pub(in crate::commands::audit) struct Section {
     pub project_verification: Option<super::super::project_verification::Explanation>,
 }
 
-pub(in crate::commands::audit::presentation) fn explain(cause: &Cause) -> Decision {
-    explain_check(cause, false)
+fn append_check(checks: &mut Vec<Decision>, cause: &Cause, check: Decision) {
+    if cause.reason == PYTHON_OVERRIDE
+        && let Some(existing) = checks
+            .iter_mut()
+            .find(|existing| existing.summary == check.summary)
+    {
+        let mut details = check.details;
+        details.retain(|detail| !existing.details.contains(detail));
+        existing.details.extend(details);
+        return;
+    }
+    checks.push(check);
 }
 
 fn explain_check(cause: &Cause, concise: bool) -> Decision {
@@ -56,6 +68,18 @@ fn explain_check(cause: &Cause, concise: bool) -> Decision {
 }
 
 fn message(cause: &Cause, witness: &SearchWitness) -> (String, Vec<String>) {
+    if let Some(note) = project_verification::uv_cause_note(cause) {
+        let subject = subject(witness, Some("python_project"));
+        let mut details = vec![note];
+        details.extend(context(witness, subject));
+        return (
+            format!(
+                "The Python project check{} could not be completed.",
+                subject.text()
+            ),
+            details,
+        );
+    }
     if let Some(message) = advisory_blocker(cause) {
         return (
             message,
@@ -81,14 +105,22 @@ fn message(cause: &Cause, witness: &SearchWitness) -> (String, Vec<String>) {
     {
         return (message, Vec::new());
     }
-    (
-        unavailable(
-            &cause.operation,
-            std::slice::from_ref(&cause.reason),
-            witness,
-        ),
-        context(witness, subject(witness, Some(&cause.operation))),
+    unavailable(
+        &cause.operation,
+        std::slice::from_ref(&cause.reason),
+        witness,
+        reported_cve(cause),
     )
+}
+
+fn reported_cve(cause: &Cause) -> Option<&str> {
+    let id = cause.witness.get("advisory_id").or_else(|| {
+        let [id] = cause.witness.get("advisory_ids")?.as_array()?.as_slice() else {
+            return None;
+        };
+        Some(id)
+    })?;
+    id.as_str().filter(|id| id.starts_with("CVE-"))
 }
 
 fn issue_subject<'a>(cause: &'a Cause, witness: &'a SearchWitness) -> IssueSubject<'a> {
@@ -182,27 +214,32 @@ fn next_action(action: &str) -> Option<&'static str> {
 }
 
 pub(in crate::commands::audit) fn sections(data: &Remediation) -> Vec<Section> {
-    build_sections(data, false)
+    build_sections(data, false, data.path_explanations.iter())
 }
 
-/// Keep project edits and actionable checks. Show one example per recurring conflict.
-pub(in crate::commands::audit::presentation) fn selected(causes: &[Cause]) -> Vec<Decision> {
+/// Keep project edits and actionable checks. Compact output shows one example per recurring conflict.
+pub(in crate::commands::audit::presentation) fn recommendation_checks(
+    causes: &[Cause],
+    concise: bool,
+) -> Vec<Decision> {
     let mut seen = BTreeSet::new();
     let mut checks = Vec::new();
     for (index, cause) in causes.iter().enumerate() {
-        let recurring = matches!(
-            cause.reason.as_str(),
-            "required_request_excludes_target"
-                | "native_applicability_not_checked"
-                | "checked_occurrence_changed_by_other_recommendation"
-        ) && matches!(
-            cause.next_action.as_str(),
-            "review_requirement" | "none_available"
-        );
+        let recurring = concise
+            && matches!(
+                cause.reason.as_str(),
+                "required_request_excludes_target"
+                    | "native_applicability_not_checked"
+                    | "checked_occurrence_changed_by_other_recommendation"
+            )
+            && matches!(
+                cause.next_action.as_str(),
+                "review_requirement" | "none_available"
+            );
         if recurring && !seen.insert(&cause.reason) {
             continue;
         }
-        let mut check = explain_check(cause, true);
+        let mut check = explain_check(cause, concise);
         if recurring
             && causes[index + 1..]
                 .iter()
@@ -210,14 +247,48 @@ pub(in crate::commands::audit::presentation) fn selected(causes: &[Cause]) -> Ve
         {
             check.summary.insert_str(0, "Example: ");
         }
-        checks.push(check);
+        append_check(&mut checks, cause, check);
     }
     checks
 }
 
-/// Group recurring obstacles while retaining candidate-specific checks and actions.
-pub(in crate::commands::audit) fn compact_sections(data: &Remediation) -> Vec<Section> {
-    build_sections(data, true)
+/// Group obstacles and count attempts that move to details because explanations cover their findings.
+pub(in crate::commands::audit) fn compact_sections(
+    data: &Remediation,
+    covered: &BTreeSet<usize>,
+) -> (Vec<Section>, usize) {
+    let paths = data.path_explanations.iter().filter(|path| {
+        let refs = &path.finding_refs;
+        !refs.iter().all(|index| covered.contains(index))
+            || has_action(&path.causes, path.project_verification.as_ref())
+    });
+    let omitted = data.path_explanations.len() - paths.clone().count();
+    (build_sections(data, true, paths), omitted)
+}
+
+/// Keep candidate-specific recovery instructions and project edits in the preview.
+pub(in crate::commands::audit) fn has_action(
+    causes: &[Cause],
+    verification: Option<&Verification>,
+) -> bool {
+    let mut scopes = verification.into_iter().flat_map(|check| &check.scopes);
+    causes
+        .iter()
+        .any(|cause| specific_action(&cause.next_action))
+        || scopes.any(|scope| {
+            let next = scope
+                .reason
+                .as_ref()
+                .and_then(|reason| reason.next_action.as_deref());
+            scope.edits.is_some() || next.is_some_and(specific_action)
+        })
+}
+
+fn specific_action(action: &str) -> bool {
+    !matches!(
+        action,
+        "none_available" | "review_requirement" | "consider_another_release"
+    )
 }
 
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
@@ -258,10 +329,7 @@ fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
 // These are reasons why other upgrades failed, not verdicts on the selected actions.
 // Only group checks with a known explanation and no distinct next step.
 fn obstacle(cause: &Cause) -> Option<&'static str> {
-    if !matches!(
-        cause.next_action.as_str(),
-        "none_available" | "review_requirement" | "consider_another_release"
-    ) {
+    if specific_action(&cause.next_action) {
         return None;
     }
     Some(match cause.reason.as_str() {
@@ -282,8 +350,10 @@ fn obstacle(cause: &Cause) -> Option<&'static str> {
 
 /// A one-off check retains its exact witness. Only repeated, understood causes
 /// with no specific next step can stand for several attempts.
-fn repeated(data: &Remediation) -> BTreeSet<&str> {
-    let paths = data.path_explanations.iter().flat_map(|p| &p.causes);
+fn repeated<'a>(
+    data: &'a Remediation,
+    paths: impl Iterator<Item = &'a PathExplanation>,
+) -> BTreeSet<&'a str> {
     let scoped = data
         .scope_causes
         .iter()
@@ -291,6 +361,7 @@ fn repeated(data: &Remediation) -> BTreeSet<&str> {
         .map(|s| &s.cause);
     let mut seen = BTreeSet::new();
     paths
+        .flat_map(|p| &p.causes)
         .chain(scoped)
         .filter(|cause| obstacle(cause).is_some())
         .map(|cause| cause.reason.as_str())
@@ -336,16 +407,20 @@ fn inline_checks(local: Groups<'_>) -> impl Iterator<Item = Decision> {
     })
 }
 
-fn build_sections(data: &Remediation, concise: bool) -> Vec<Section> {
+fn build_sections<'a>(
+    data: &'a Remediation,
+    concise: bool,
+    paths: impl Iterator<Item = &'a PathExplanation> + Clone,
+) -> Vec<Section> {
     let mut sections = Vec::new();
     let repeated = if concise {
-        repeated(data)
+        repeated(data, paths.clone())
     } else {
         BTreeSet::new()
     };
     let mut grouped = Groups::new();
     let mut verified = BTreeMap::<Section, BTreeSet<Decision>>::new();
-    for path in &data.path_explanations {
+    for path in paths {
         let mut local = Groups::new();
         let checks = path
             .causes

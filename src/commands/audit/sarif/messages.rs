@@ -219,6 +219,9 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         .iter()
         .map(|text| notice("note", text))
         .collect();
+    notes.extend(
+        render::remediation::fix_explanations::sarif_notes(view).map(|text| notice("note", &text)),
+    );
     for finding in &view.outdated {
         for warning in &finding.update_warnings {
             notes.push(notice(
@@ -286,7 +289,8 @@ pub(super) fn coverage(view: &View) -> io::Result<Vec<Value>> {
         for choice in presentation::remediation::go_choices(data.recommendations.iter()) {
             notes.push(notice("note", &choice));
         }
-        for section in presentation::compact_sections(data) {
+        let (sections, _) = presentation::compact_sections(data, &BTreeSet::new());
+        for section in sections {
             render::remediation::decision(section, &mut buffer)?;
             notes.push(notice("note", String::from_utf8_lossy(&buffer).trim()));
             buffer.clear();

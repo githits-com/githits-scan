@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use super::Format;
 use crate::api::audit::report::{
-    Deprecated, DeprecationCoverage, ManifestLockMismatch, NativeConditions,
+    Deprecated, DeprecationCoverage, FixExplanation, ManifestLockMismatch, NativeConditions,
 };
 use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
@@ -23,6 +23,9 @@ pub(super) mod composer_platform;
 pub(super) mod remediation;
 mod report;
 pub(super) mod support;
+
+pub(super) const INVALID_FIX_EXPLANATIONS: &str =
+    "The report contains invalid fix explanation data, so Scan withheld the explanations.";
 
 #[derive(Serialize)]
 pub(super) struct View {
@@ -46,6 +49,9 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    /// Validated references into `vulnerabilities`, which retains producer order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix_explanations: Option<Vec<FixExplanation>>,
     #[serde(skip)]
     pub coverage_notes: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -416,6 +422,7 @@ impl View {
             deprecated: report.data.findings.deprecated.clone(),
             deprecation_coverage: report.data.coverage.deprecation.clone(),
             vulnerabilities: Vec::new(),
+            fix_explanations: None,
             coverage_notes: BTreeMap::new(),
             dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
@@ -454,6 +461,10 @@ impl View {
         }
         let ignored = view.vulnerabilities.iter().filter(|f| f.ignored).count();
         view.summary.ignored_vulnerabilities = (ignored != 0).then_some(ignored as u64);
+        match crate::audit::remediation::fix_explanations(&report.data) {
+            Ok(rows) => view.fix_explanations = rows,
+            Err(()) => view.limitations.push(INVALID_FIX_EXPLANATIONS.into()),
+        }
         view.remediation = remediation::State::new(report, a);
         support::attach(&mut view, &report.data);
         view
@@ -645,9 +656,13 @@ fn reason(value: &str) -> &str {
 }
 
 fn reasons(values: &[String]) -> String {
+    reasons_with(values, reason)
+}
+
+fn reasons_with(values: &[String], describe: impl Fn(&str) -> &str) -> String {
     values
         .iter()
-        .map(|v| reason(v))
+        .map(|v| describe(v))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>()

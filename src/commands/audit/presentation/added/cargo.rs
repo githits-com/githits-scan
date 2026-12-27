@@ -224,7 +224,12 @@ fn cause(issue: &Issue) -> String {
         "cargo_authored_edit_lock_edge_unproven" => {
             "The check could not link the member requirement to its locked release."
         }
-        _ => "The service supplied a cause Scan cannot explain. See JSON for the supplied reason.",
+        reason => {
+            return format!(
+                "{}.",
+                super::super::capitalize(super::reported_reason(reason)),
+            );
+        }
     };
     message.into()
 }
