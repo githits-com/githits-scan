@@ -300,7 +300,7 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
         let text = rendered(&replay_report(&input, flags));
         assert_eq!(text.matches(note).count(), 1, "{text}");
         assert!(
-            text.contains(&format!("For all actions below {note}")),
+            text.contains(&format!("Each action below ends with this note {note}")),
             "{text}"
         );
         for package in ["minimist", "lodash"] {
@@ -335,12 +335,23 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
 
     input["fix_explanations"][1]["next_step"] = json!("Allow lodash. Run the resolver.");
     let text = rendered(&replay_report(&input, &["--no-color"]));
-    assert!(!text.contains("For all actions below"), "{text}");
+    assert!(
+        !text.contains("Each action below ends with this note"),
+        "{text}"
+    );
     assert!(text.contains(&steps[0]), "{text}");
     assert!(
         text.contains("action: Allow lodash. Run the resolver."),
         "{text}"
     );
+
+    input["fix_explanations"][0]["next_step"] = json!("Allow minimist. Run the resolver.");
+    let text = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        text.contains("Each action below ends with this note Run the resolver."),
+        "{text}"
+    );
+    assert_eq!(text.matches("Run the resolver.").count(), 1, "{text}");
 }
 
 #[test]

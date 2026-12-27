@@ -102,7 +102,7 @@ pub(super) fn write(
     let displayed = &groups[..shown];
     let action_note = action_note(displayed);
     if let Some(note) = action_note {
-        writeln!(out, "  For all actions below")?;
+        writeln!(out, "  Each action below ends with this note")?;
         super::line(&safe(note), "    ", out)?;
     }
     for group in displayed {
