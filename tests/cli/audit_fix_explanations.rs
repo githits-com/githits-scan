@@ -140,6 +140,19 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
         assert_eq!(audit["vulnerabilities"][1]["package"], "npm:lodash@1.0.0");
         assert_eq!(audit["vulnerabilities"][1]["ignored"], true);
     }
+
+    let mut ignored = archive;
+    ignored["audit_policy"]["ignore"]
+        .as_array_mut()
+        .expect("ignore entries")
+        .push(json!({"id":"GHSA-example-0","reason":"Reviewed this finding"}));
+    let compact = rendered(&replay_report(&ignored, &["--no-color"]));
+    assert!(
+        !compact.contains("Why fixes could not be verified"),
+        "{compact}"
+    );
+    let details = rendered(&replay_report(&ignored, &["--details", "--no-color"]));
+    assert!(details.contains("GHSA-example-0 (ignored)") && details.contains(MESSAGE));
 }
 
 #[test]
@@ -273,6 +286,61 @@ fn audit_fix_explanations_preserve_distinct_candidate_evidence_in_details() {
         "{details}"
     );
     assert!(details.contains("GHSA-candidate-only"), "{details}");
+}
+
+#[test]
+fn audit_fix_explanations_keep_candidate_recovery_even_beyond_the_preview() {
+    let mut input = combined_decisions();
+    let findings = input["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings");
+    let finding = findings[0].clone();
+    for i in 1..=8 {
+        let mut extra = finding.clone();
+        extra["advisory_id"] = json!(format!("GHSA-preview-{i}"));
+        findings.push(extra);
+    }
+    input["summary"]["vulnerabilities"] = json!(9);
+    let mut rows: Vec<_> = (1..=8).map(|i| explanation(&[i], MESSAGE)).collect();
+    let mut ninth = explanation(&[0], "The ninth explanation has no next step.");
+    ninth["next_step"] = Value::Null;
+    rows.push(ninth);
+    input["fix_explanations"] = json!(rows);
+    input["remediation"]["path_explanations"][0]["causes"][0]["next_action"] =
+        json!("supply_project_input");
+    input["remediation"]["recommendations"][0]["project_verification"] = json!({
+        "outcome": "incomplete",
+        "scopes": [{
+            "outcome": "incomplete",
+            "paths": ["package-lock.json"],
+            "change_refs": [0],
+            "reason": {
+                "code": "project_input_missing",
+                "message": "The project input package.json is missing.",
+                "next_action": "supply_project_input"
+            }
+        }]
+    });
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(!compact.contains("The ninth explanation has no next step."));
+    assert!(
+        compact.contains("Candidate npm:demo@1.0.0 -> 2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains(
+            "Supply the project input identified by the check, then run the audit again."
+        ),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("The project input package.json is missing."),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Supply the project input identified by the check."),
+        "{compact}"
+    );
 }
 
 #[test]

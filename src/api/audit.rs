@@ -152,13 +152,12 @@ impl Report {
         };
         let mut data: report::Data = serde_json::from_slice(bytes)
             .map_err(|_| ApiError::protocol("invalid audit report"))?;
-        if envelope.schema_version == SCHEMA_VERSION {
-            data.fix_explanations = envelope
-                .fix_explanations
-                .map(|raw| serde_json::from_str(raw.get()))
-                .transpose()
-                .map_err(|_| ApiError::protocol("invalid audit fix explanations"))?;
-        }
+        data.fix_explanations = envelope
+            .fix_explanations
+            .filter(|_| envelope.schema_version == SCHEMA_VERSION)
+            .map(|raw| serde_json::from_str(raw.get()))
+            .transpose()
+            .map_err(|_| ApiError::protocol("invalid audit fix explanations"))?;
         if data
             .findings
             .outdated

@@ -11,7 +11,7 @@ use crate::commands::audit::{
     },
     view::remediation::{Finding, Record, Remediation},
 };
-use crate::{commands::plural, style::Palette};
+use crate::style::Palette;
 
 type Groups<'a> = BTreeMap<&'a str, Group<'a>>;
 type Problems<'a> = BTreeMap<&'a str, BTreeSet<&'a Finding>>;
@@ -67,7 +67,6 @@ pub(super) fn write(
         )?;
     }
     let mut previous = None;
-    let mut omitted_checks = 0;
     for subject in order {
         let Some(mut group) = groups.remove(subject) else {
             continue;
@@ -95,15 +94,8 @@ pub(super) fn write(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        omitted_checks += compact_group(notes, subject, &group, data, &displayed, &checks, out)?;
+        compact_group(notes, subject, &group, data, &displayed, &checks, out)?;
         write_support(support, out)?;
-    }
-    if omitted_checks != 0 {
-        let actions = plural(omitted_checks, "candidate");
-        writeln!(
-            out,
-            "\nUse --details for the individual checks on {actions}."
-        )?;
     }
     Ok(())
 }
@@ -190,7 +182,7 @@ fn compact_group(
     findings: &[&Finding],
     checks: &CompactChecks,
     out: &mut dyn Write,
-) -> io::Result<usize> {
+) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
     super::lines(
         &go_choices(group.alternatives.iter().map(|a| a.record)),
@@ -217,7 +209,6 @@ fn compact_group(
     let context = Context::new(findings.iter().copied());
     let mut search_limits = Vec::new();
     let mut suggested = group.suggested;
-    let mut omitted_checks = 0;
     for a in &group.alternatives {
         if suggested && !a.qualification.suggested() {
             writeln!(out, "\n    Blocked or unverified alternatives")?;
@@ -225,14 +216,13 @@ fn compact_group(
         }
         let covered = !a.record.finding_indices.is_empty()
             && a.record.finding_indices.is_subset(&checks.covered);
-        let (lines, limits, omitted) = a.plan(&data.status, &context).terminal(
+        let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
             checks.shared_verification,
             &data.limits.reasons,
             leading_advisory,
             covered,
         );
-        omitted_checks += usize::from(omitted);
         super::lines(&lines, "    ", out)?;
         search_limits.extend(limits);
     }
@@ -243,7 +233,7 @@ fn compact_group(
     if leading_advisory.is_none() {
         compact_advisories(notes, subject, findings, false, out)?;
     }
-    Ok(omitted_checks)
+    Ok(())
 }
 
 fn compact_advisories(

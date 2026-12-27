@@ -71,13 +71,14 @@ pub(super) fn write(
         writeln!(out, "\n{UNBOUND_FIX_EXPLANATIONS}")?;
     }
     let total = view.fix_explanations.as_ref().map_or(0, Vec::len);
-    if total == 0 {
+    let limit = if details { total } else { PREVIEW_GROUPS };
+    let mut groups = groups(view, details).take(limit).peekable();
+    if groups.peek().is_none() {
         return Ok(());
     }
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
-    let limit = if details { total } else { PREVIEW_GROUPS };
     let mut shown = 0;
-    for group in groups(view, details).take(limit) {
+    for group in groups {
         shown += 1;
         let count = plural(group.findings.len(), "finding");
         if details {

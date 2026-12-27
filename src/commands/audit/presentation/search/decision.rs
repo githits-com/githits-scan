@@ -6,7 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::super::project_verification;
-use crate::api::audit::remediation::{added::Issue, decisions::Cause, reasons::Request};
+use crate::api::audit::remediation::{
+    added::Issue, decisions::Cause, project_verification::Verification, reasons::Request,
+};
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
 use crate::commands::audit::view::remediation::{Finding, PathExplanation, Remediation};
 
@@ -215,24 +217,46 @@ pub(in crate::commands::audit::presentation) fn selected(causes: &[Cause]) -> Ve
     checks
 }
 
-/// Group recurring obstacles while retaining candidate-specific checks and actions.
-pub(in crate::commands::audit) fn compact_sections(data: &Remediation) -> Vec<Section> {
-    build_sections(data, true, data.path_explanations.iter())
-}
-
-/// Keep individual attempts in details when all their findings already have a reason.
-pub(in crate::commands::audit) fn preview_sections(
+/// Group obstacles and count attempts that move to details because explanations cover their findings.
+pub(in crate::commands::audit) fn compact_sections(
     data: &Remediation,
     covered: &BTreeSet<usize>,
 ) -> (Vec<Section>, usize) {
     let paths = data.path_explanations.iter().filter(|path| {
-        !path
-            .finding_refs
-            .iter()
-            .all(|index| covered.contains(index))
+        let refs = &path.finding_refs;
+        !refs.iter().all(|index| covered.contains(index))
+            || has_action(&path.causes, path.project_verification.as_ref())
     });
     let omitted = data.path_explanations.len() - paths.clone().count();
     (build_sections(data, true, paths), omitted)
+}
+
+/// Keep candidate-specific recovery instructions and project edits in the preview.
+pub(in crate::commands::audit) fn has_action(
+    causes: &[Cause],
+    verification: Option<&Verification>,
+) -> bool {
+    causes
+        .iter()
+        .any(|cause| specific_action(&cause.next_action))
+        || verification
+            .into_iter()
+            .flat_map(|check| &check.scopes)
+            .any(|scope| {
+                scope.edits.is_some()
+                    || scope
+                        .reason
+                        .as_ref()
+                        .and_then(|reason| reason.next_action.as_deref())
+                        .is_some_and(specific_action)
+            })
+}
+
+fn specific_action(action: &str) -> bool {
+    !matches!(
+        action,
+        "none_available" | "review_requirement" | "consider_another_release"
+    )
 }
 
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
@@ -273,10 +297,7 @@ fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
 // These are reasons why other upgrades failed, not verdicts on the selected actions.
 // Only group checks with a known explanation and no distinct next step.
 fn obstacle(cause: &Cause) -> Option<&'static str> {
-    if !matches!(
-        cause.next_action.as_str(),
-        "none_available" | "review_requirement" | "consider_another_release"
-    ) {
+    if specific_action(&cause.next_action) {
         return None;
     }
     Some(match cause.reason.as_str() {

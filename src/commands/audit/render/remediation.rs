@@ -135,7 +135,7 @@ fn write_decisions(
 ) -> io::Result<()> {
     let (sections, omitted) = preview.map_or_else(
         || (presentation::decision_sections(data), 0),
-        |view| presentation::preview_sections(data, &fix_explanations::covered(view)),
+        |view| presentation::compact_sections(data, &fix_explanations::covered(view)),
     );
     if preview.is_some() && !data.path_explanations.is_empty() {
         writeln!(

@@ -58,7 +58,7 @@ impl Plan {
         report_limits: &[String],
         leading_advisory: Option<&Finding>,
         checks_in_details: bool,
-    ) -> (Vec<String>, Vec<String>, bool) {
+    ) -> (Vec<String>, Vec<String>) {
         let unbound = record
             .limitations
             .iter()
@@ -66,21 +66,15 @@ impl Plan {
         let (search_notes, candidate_declaration, explains_unbound) =
             self.compact_search_notes(record, report_limits);
 
+        let causes = record.causes.as_deref().unwrap_or_default();
+        let checks_in_details =
+            checks_in_details && !search::has_action(causes, record.project_verification.as_ref());
         let mut lines = self.terminal_action(record, self.qualification);
-        let omitted_verification =
-            if !shared_verification && let Some(verification) = &self.project_verification {
-                lines.push(verification.summary.into());
-                lines.extend(
-                    verification
-                        .details
-                        .iter()
-                        .filter(|_| !checks_in_details)
-                        .map(|line| format!("  {line}")),
-                );
-                checks_in_details && !verification.details.is_empty()
-            } else {
-                false
-            };
+        if !shared_verification && let Some(verification) = &self.project_verification {
+            lines.push(verification.summary.into());
+            let details = verification.details.iter().filter(|_| !checks_in_details);
+            lines.extend(details.map(|line| format!("  {line}")));
+        }
         lines.extend(self.terminal_impact(record, leading_advisory));
         for constraint in &self.constraints {
             lines.push(sentence(capitalize(constraint.summary.clone())));
@@ -92,7 +86,6 @@ impl Plan {
             lines.push(rejected.summary.clone());
             lines.extend(rejected.details.iter().map(|line| format!("  {line}")));
         }
-        let causes = record.causes.as_deref().unwrap_or_default();
         if !checks_in_details {
             lines.extend(
                 search::selected(causes)
@@ -100,8 +93,7 @@ impl Plan {
                     .flat_map(|cause| std::iter::once(cause.summary).chain(cause.details)),
             );
         }
-        let omitted_checks = omitted_verification || checks_in_details && !causes.is_empty();
-        (lines, search_notes, omitted_checks)
+        (lines, search_notes)
     }
 
     pub(super) fn compact_search_notes(
