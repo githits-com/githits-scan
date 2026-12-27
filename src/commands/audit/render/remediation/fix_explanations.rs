@@ -32,6 +32,11 @@ fn groups(view: &View, include_ignored: bool) -> impl Iterator<Item = Group<'_>>
 }
 
 fn packages(group: &Group<'_>, limit: usize) -> String {
+    if let [finding] = group.findings.as_slice()
+        && let Some(id) = &finding.advisory
+    {
+        return format!("{} ({})", safe(&finding.package), safe(id));
+    }
     let packages: BTreeSet<_> = group
         .findings
         .iter()
@@ -49,10 +54,9 @@ fn packages(group: &Group<'_>, limit: usize) -> String {
 }
 
 pub(super) fn covered(view: &View) -> BTreeSet<usize> {
-    view.fix_explanations
-        .iter()
-        .flatten()
-        .flat_map(|row| row.finding_refs.iter().copied())
+    groups(view, false)
+        .take(PREVIEW_GROUPS)
+        .flat_map(|group| group.row.finding_refs.iter().copied())
         .filter(|&index| !view.vulnerabilities[index].ignored)
         .collect()
 }

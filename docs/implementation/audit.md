@@ -256,8 +256,8 @@ The default shows up to eight groups with up to four package names per group.
 `--details` includes every group, the matching advisories and their ignore
 status. SARIF records groups with active findings as invocation notes.
 
-The compact text favors the grouped explanations when they cover every finding
-associated with an attempt. It keeps selected changes, what they could address,
+The compact text favors the displayed grouped explanations when they cover every
+finding associated with an attempt. It keeps selected changes, what they could address,
 their qualification, specific recovery actions and report-wide limits visible.
 Individual checks and
 other candidate attempts remain available under `--details` and in existing

@@ -236,20 +236,17 @@ pub(in crate::commands::audit) fn has_action(
     causes: &[Cause],
     verification: Option<&Verification>,
 ) -> bool {
+    let mut scopes = verification.into_iter().flat_map(|check| &check.scopes);
     causes
         .iter()
         .any(|cause| specific_action(&cause.next_action))
-        || verification
-            .into_iter()
-            .flat_map(|check| &check.scopes)
-            .any(|scope| {
-                scope.edits.is_some()
-                    || scope
-                        .reason
-                        .as_ref()
-                        .and_then(|reason| reason.next_action.as_deref())
-                        .is_some_and(specific_action)
-            })
+        || scopes.any(|scope| {
+            let next = scope
+                .reason
+                .as_ref()
+                .and_then(|reason| reason.next_action.as_deref());
+            scope.edits.is_some() || next.is_some_and(specific_action)
+        })
 }
 
 fn specific_action(action: &str) -> bool {

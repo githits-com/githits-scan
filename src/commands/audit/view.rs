@@ -49,6 +49,7 @@ pub(super) struct View {
     pub deprecated: Option<Vec<Deprecated>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vulnerabilities: Vec<Finding>,
+    /// Validated references into `vulnerabilities`, which retains producer order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix_explanations: Option<Vec<FixExplanation<Vec<usize>>>>,
     #[serde(skip)]

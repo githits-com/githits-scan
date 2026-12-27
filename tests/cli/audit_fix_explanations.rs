@@ -73,6 +73,7 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
         .expect("guidance")
         .1;
     assert!(guidance.contains("npm:basic-ftp@1.0.0"), "{guidance}");
+    assert!(guidance.contains("GHSA-example-0"), "{guidance}");
     assert!(!guidance.contains("npm:lodash@1.0.0"), "{guidance}");
     assert!(
         !text.contains("No newer clean release of minimist"),
@@ -261,6 +262,7 @@ fn audit_fix_explanations_empty_and_older_reports_keep_text() {
 fn audit_fix_explanations_preserve_distinct_candidate_evidence_in_details() {
     let mut input = combined_decisions();
     input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    input["remediation"]["scope_causes"] = json!([]);
     input["remediation"]["path_explanations"][1]["causes"][0] = json!({
         "kind": "blocker",
         "operation": "advisories",
@@ -274,6 +276,10 @@ fn audit_fix_explanations_preserve_distinct_candidate_evidence_in_details() {
     let compact = rendered(&replay_report(&input, &["--no-color"]));
     assert!(compact.contains(MESSAGE));
     assert!(compact.contains("more candidate attempts"), "{compact}");
+    assert!(
+        !compact.contains("What limited the upgrade search"),
+        "{compact}"
+    );
     assert!(!compact.contains("example-parent@1.0.0"), "{compact}");
     let details = rendered(&replay_report(&input, &["--details", "--no-color"]));
     assert!(details.contains(MESSAGE));
@@ -325,6 +331,10 @@ fn audit_fix_explanations_keep_candidate_recovery_even_beyond_the_preview() {
     assert!(!compact.contains("The ninth explanation has no next step."));
     assert!(
         compact.contains("Candidate npm:demo@1.0.0 -> 2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Candidate npm:demo@1.0.0 -> 1.2.0"),
         "{compact}"
     );
     assert!(

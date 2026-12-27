@@ -137,7 +137,7 @@ fn write_decisions(
         || (presentation::decision_sections(data), 0),
         |view| presentation::compact_sections(data, &fix_explanations::covered(view)),
     );
-    if preview.is_some() && !data.path_explanations.is_empty() {
+    if preview.is_some() && !data.path_explanations.is_empty() && !sections.is_empty() {
         writeln!(
             out,
             "\nWhat limited the upgrade search (see --details for individual attempts)"
