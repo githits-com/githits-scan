@@ -271,7 +271,8 @@ compares complete update blocks for duplication. Each keeps its changes,
 requirements, and advisories addressed by that update. Unchecked requests for
 the same dependency share a line with their owners and ranges. An entry without
 a candidate keeps available support notes and shows up to four fix versions
-named in advisories, with a count and a details pointer for any more.
+named in advisories in report order, with a count and a details pointer for
+any more.
 Candidate advisory lines use the
 exact checks for the displayed action and its added releases. Advisory IDs
 that already appear under Still open are counted rather than repeated. Other

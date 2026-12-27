@@ -629,7 +629,8 @@ fn write_finding_context(
         .findings
         .iter()
         .map(|&index| &view.vulnerabilities[index]);
-    let versions: BTreeSet<_> = findings
+    let mut seen = BTreeSet::new();
+    let versions: Vec<_> = findings
         .clone()
         .filter(|_| !has_candidate)
         .flat_map(|f| {
@@ -637,6 +638,7 @@ fn write_finding_context(
                 .iter()
                 .filter(|version| **version != f.version)
         })
+        .filter(|version| seen.insert(*version))
         .collect();
     if !versions.is_empty() {
         let omitted = versions.len().saturating_sub(PREVIEW_FIX_VERSIONS);
