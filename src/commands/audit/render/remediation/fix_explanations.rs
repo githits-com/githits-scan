@@ -74,16 +74,13 @@ pub(super) fn write(
     if !details && unbound {
         writeln!(out, "\n{UNBOUND_FIX_EXPLANATIONS}")?;
     }
-    let total = view.fix_explanations.as_ref().map_or(0, Vec::len);
-    let limit = if details { total } else { PREVIEW_GROUPS };
-    let mut groups = groups(view, details).take(limit).peekable();
+    let limit = if details { usize::MAX } else { PREVIEW_GROUPS };
+    let mut groups = groups(view, details).peekable();
     if groups.peek().is_none() {
         return Ok(());
     }
     writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
-    let mut shown = 0;
-    for group in groups {
-        shown += 1;
+    for group in groups.by_ref().take(limit) {
         let count = plural(group.findings.len(), "finding");
         if details {
             writeln!(out, "  {count}")?;
@@ -99,8 +96,9 @@ pub(super) fn write(
             write_finding_labels(&group.findings, out)?;
         }
     }
-    if total > shown {
-        let omitted = plural(total - shown, "more explanation");
+    let omitted = groups.count();
+    if omitted != 0 {
+        let omitted = plural(omitted, "more explanation");
         writeln!(out, "  Use --details to see {omitted}.")?;
     }
     Ok(())

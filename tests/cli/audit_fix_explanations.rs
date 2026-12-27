@@ -75,6 +75,7 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     assert!(guidance.contains("npm:basic-ftp@1.0.0"), "{guidance}");
     assert!(guidance.contains("GHSA-example-0"), "{guidance}");
     assert!(!guidance.contains("npm:lodash@1.0.0"), "{guidance}");
+    assert!(!guidance.contains("more explanation"), "{guidance}");
     assert!(
         !text.contains("No newer clean release of minimist"),
         "{text}"
@@ -197,18 +198,31 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
 
 #[test]
 fn audit_fix_explanations_isolate_bad_references() {
-    let mut input = report(&["minimist"]);
+    let mut input = report(&["minimist", "lodash"]);
     let baseline = replay_report(&input, &["--json"]);
     let baseline: Value = serde_json::from_slice(&baseline.stdout).expect("baseline JSON");
-    for invalid in [
+    let invalid_refs = [
         json!([0, 1000]),
         json!([0, -1]),
         json!(["0"]),
         json!([0, 0]),
-    ] {
-        let mut row = explanation(&[0], MESSAGE);
-        row["finding_refs"] = invalid;
-        input["fix_explanations"] = json!([row]);
+        json!([1, 0]),
+        json!([]),
+    ];
+    let mut cases: Vec<_> = invalid_refs
+        .into_iter()
+        .map(|invalid| {
+            let mut row = explanation(&[0], MESSAGE);
+            row["finding_refs"] = invalid;
+            json!([row])
+        })
+        .collect();
+    cases.push(json!([
+        explanation(&[0], MESSAGE),
+        explanation(&[0], "Conflicting group.")
+    ]));
+    for section in cases {
+        input["fix_explanations"] = section;
         let output = replay_report(&input, &["--json"]);
         assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
         let json: Value = serde_json::from_slice(&output.stdout).expect("audit JSON");
@@ -234,6 +248,29 @@ fn audit_fix_explanations_isolate_bad_references() {
             text.contains("Scan could not link the fix explanations to findings in this report.")
         );
         assert!(!text.contains(MESSAGE));
+    }
+}
+
+#[test]
+fn audit_fix_explanations_escape_terminal_controls_in_both_service_strings() {
+    let mut input = report(&["minimist"]);
+    let mut row = explanation(&[0], "Check failed.\n\u{1b}[31mMissing input.");
+    row["next_step"] = json!("Include the manifest.\n\u{1b}[0m");
+    input["fix_explanations"] = json!([row]);
+    for flags in [&["--no-color"][..], &["--sarif"][..]] {
+        let output = replay_report(&input, flags);
+        assert_eq!(output.status.code(), Some(1));
+        let text = stdout(&output);
+        assert!(!text.contains('\u{1b}'), "{text}");
+        assert!(
+            text.contains("Check failed.") && text.contains("Missing input."),
+            "{text}"
+        );
+        assert!(
+            text.contains("Include the manifest.") && text.contains("[0m"),
+            "{text}"
+        );
+        assert!(text.contains(r"\u") && text.contains(r"\n"), "{text}");
     }
 }
 
