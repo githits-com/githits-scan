@@ -714,12 +714,12 @@ fn audit_search_unfamiliar_evidence_and_omissions_do_not_invent_causes() {
         entries[0]["summary"]
             .as_str()
             .expect("summary")
-            .contains("cannot explain the supplied reason")
+            .contains("the service reported future reason")
     );
     let detail = entries[0]["details"][0].as_str().expect("coverage detail");
     assert!(
         detail.starts_with("Dependency list:")
-            && detail.contains("cannot explain the supplied reason"),
+            && detail.contains("the service reported future coverage"),
         "{detail}"
     );
     assert!(!detail.contains("check could not be completed"), "{detail}");
@@ -727,7 +727,7 @@ fn audit_search_unfamiliar_evidence_and_omissions_do_not_invent_causes() {
         let summary = entries[index]["summary"].as_str().expect("summary");
         assert!(
             summary.contains("check could not be completed")
-                && summary.contains("cannot explain the supplied reason"),
+                && summary.contains("the service reported future reason"),
             "{summary}"
         );
     }
@@ -766,7 +766,7 @@ fn audit_search_unfamiliar_evidence_and_omissions_do_not_invent_causes() {
             text.contains("cannot identify")
                 && (text.contains("lookup failed")
                     || text.contains("time limit")
-                    || text.contains("cannot explain")),
+                    || text.contains("the service reported future reason")),
             "{text}"
         );
         assert_eq!(text.matches("JSON").count(), 1, "{text}");
@@ -1015,5 +1015,93 @@ fn audit_search_names_registry_and_workspace_limits_in_checks_and_summaries() {
             );
         }
         assert_eq!(doc["audit"]["remediation"]["limits"]["reasons"][0], reason);
+    }
+}
+
+#[test]
+fn audit_search_names_recorded_inputs_of_unavailable_checks() {
+    use crate::api::audit::remediation::decisions::Cause;
+    use crate::commands::audit::presentation::search::recommendation_checks;
+
+    let target = coordinate("example-parent", "3.0.0");
+    let source = json!({"path":"server/uv.lock","coordinate":target});
+    let examples = [
+        (
+            "inventory",
+            "replacement_dependency_list_unknown",
+            json!({"coordinate":target,"target":coordinate("other-release","9.0.0")}),
+            "GitHits could not read the complete dependency list of example-parent 3.0.0",
+        ),
+        (
+            "release",
+            "target_release_identity_mismatch",
+            json!({"source":source,"acquisition":"lookup_failed"}),
+            "The registry's data for the candidate release did not match the requested release",
+        ),
+        (
+            "advisories",
+            "cve_status_unknown",
+            json!({"target":target,"advisory_ids":["CVE-2026-1234"]}),
+            "The CVE record for CVE-2026-1234 does not say clearly whether example-parent 3.0.0 is affected.",
+        ),
+        (
+            "advisories",
+            "cve_outside_custom_rules",
+            json!({"target":target}),
+            "The version rules in a CVE record do not cover example-parent 3.0.0",
+        ),
+        (
+            "python_project",
+            "python_override_policy_not_in_manifest",
+            json!({"source":source,"issue":{"operation":"closure",
+                "reason":"python_override_policy_not_in_manifest","coordinate":target,
+                "owner":"example-declarer","requested_requirement":"~=2.0"}}),
+            "example-parent 3.0.0 does not meet example-declarer's requirement ~=2.0 in the combination GitHits checked",
+        ),
+        (
+            "python_project",
+            "uv_recorded_project_unverified",
+            json!({"source":source,"coverage":{"status":"missing","reasons":[]},"issue":{"operation":"closure",
+                "reason":"uv_recorded_project_unverified","coordinate":target,
+                "requirements":["private diagnostic"],"path":"server/pyproject.toml"}}),
+            "GitHits could not match server/uv.lock to server/pyproject.toml",
+        ),
+    ];
+    for (operation, reason, witness, expected) in examples {
+        let cause: Cause = serde_json::from_value(json!({
+            "kind":"unavailable","operation":operation,"reason":reason,
+            "witness":witness,"next_action":"none_available"
+        }))
+        .expect("cause");
+        let text = serde_json::to_string(&recommendation_checks(&[cause.clone(), cause], false))
+            .expect("decision");
+        assert!(text.contains(expected), "{text}");
+        assert!(!text.contains("private diagnostic"), "{text}");
+        assert!(!text.contains("cannot explain"), "{text}");
+        if matches!(operation, "release" | "python_project")
+            && reason != "python_override_policy_not_in_manifest"
+        {
+            assert!(
+                text.contains("cargo:example-parent@3.0.0 [server/uv.lock]"),
+                "{text}"
+            );
+        }
+        if operation == "release" {
+            assert!(text.contains("Release lookup: lookup failed."), "{text}");
+        }
+        if reason == "uv_recorded_project_unverified" {
+            assert!(
+                text.contains("The report contains no dependency inventory for this check."),
+                "{text}"
+            );
+        }
+        if reason == "python_override_policy_not_in_manifest" {
+            assert!(
+                text.contains("example-declarer") && text.contains("~=2.0"),
+                "{text}"
+            );
+            assert_eq!(text.matches(expected).count(), 1, "{text}");
+            assert!(!text.contains("locked at 3.0.0"), "{text}");
+        }
     }
 }

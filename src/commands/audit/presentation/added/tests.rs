@@ -51,7 +51,7 @@ fn audit_cargo_workspace_replay_explains_observed_inputs_and_future_causes() {
                 "operation": "cargo_project", "reason": "future_cargo_cause",
                 "path": "Cargo.lock", "package": {"path": "member-b/Cargo.toml"}
             }),
-            "Checking the Cargo workspace edit for member-b/Cargo.toml stopped in Cargo.lock. The service supplied a cause Scan cannot explain. See JSON for the supplied reason.",
+            "Checking the Cargo workspace edit for member-b/Cargo.toml stopped in Cargo.lock. The service reported future cargo cause.",
         ),
     ] {
         let branch = branch("crates", &issue);
@@ -288,7 +288,7 @@ fn audit_added_dependencies_keeps_one_explanation_for_each_advisory_gap() {
     assert!(
         lines
             .iter()
-            .any(|line| line.contains("Scan cannot explain the supplied reason"))
+            .any(|line| line.contains("the service reported future reason"))
     );
     assert!(lines.iter().any(|line| line.contains("Advisory check for npm:uncovered@1.0.0 could not run because advisory checks do not cover this registry")));
     assert!(!lines.iter().any(|line| line.contains("future_reason")));
@@ -366,4 +366,36 @@ fn audit_added_dependencies_names_conflict_even_when_candidate_release_is_absent
             "The checked versions conflict with dependency requirements."
         )
     );
+}
+
+#[test]
+fn audit_added_dependencies_keeps_the_partial_python_project_inputs() {
+    let uv = branch(
+        "pypi",
+        &json!({
+            "operation":"closure","reason":"uv_recorded_project_unverified",
+            "path":"server/pyproject.toml"
+        }),
+    );
+    let lines = issue_lines(&uv.issues[0], (&uv).into());
+    assert!(
+        lines[0].starts_with("GitHits could not match server/uv.lock to server/pyproject.toml")
+    );
+    let mut without_path = uv;
+    without_path.issues[0].path = None;
+    let lines = issue_lines(&without_path.issues[0], (&without_path).into());
+    assert!(
+        lines[0].starts_with("GitHits could not match the project's uv.lock to its pyproject.toml")
+    );
+    let override_branch = branch(
+        "pypi",
+        &json!({
+            "operation":"closure","reason":"python_override_policy_not_in_manifest",
+            "requested_requirement":"~=2.0",
+            "coordinate":{"registry":"pypi","name":"example-parent","version":"3.1.0"}
+        }),
+    );
+    let lines = issue_lines(&override_branch.issues[0], (&override_branch).into());
+    assert!(lines[0].starts_with("example-parent 3.1.0 does not meet a requirement"));
+    assert_eq!(lines[1], "Recorded requirement: ~=2.0.");
 }

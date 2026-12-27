@@ -100,8 +100,8 @@ fn explanation(
         Reason::Unavailable if detail == ReasonDetail::Evidence => {
             "The report does not include a checked explanation for this change.".into()
         }
-        Reason::Unknown { .. } if detail == ReasonDetail::Evidence => {
-            super::UNFAMILIAR_REASON.into()
+        Reason::Unknown { code } if detail == ReasonDetail::Evidence => {
+            super::super::search::reported_reason(code)
         }
         // The Go directive appears in the action itself.
         Reason::GoDirective(_) | Reason::Unavailable | Reason::Unknown { .. } => return None,

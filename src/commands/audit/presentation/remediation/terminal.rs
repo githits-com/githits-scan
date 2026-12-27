@@ -6,7 +6,7 @@ use super::{
 };
 use crate::commands::audit::presentation::{added, search};
 use crate::commands::audit::view::remediation::reasons::Reason;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Report-wide limits that qualify the completeness of the displayed guidance.
 pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<String> {
@@ -35,8 +35,75 @@ pub(in crate::commands::audit) fn report_limit(data: &Remediation) -> Option<Str
     Some(lines.join(" "))
 }
 
+/// Link a recommendation to the project input explanation already shown.
+pub(in crate::commands::audit) const SHARED_UV_CHECK: &str =
+    "See the shared uv project check above.";
+
+/// Link an unselected candidate to the project input explanation already shown.
+pub(in crate::commands::audit) const SHARED_UV_CANDIDATE: &str =
+    "The uv project check described above also applies to this candidate.";
+
+/// Project verification wording shared by a native report's recommendations.
+#[derive(Default)]
+pub(in crate::commands::audit) struct SharedVerification {
+    /// Every proposal had the routine unchecked outcome.
+    pub routine: bool,
+    /// Full uv notes and the number of recommendations each note covers.
+    pub uv_notes: BTreeMap<String, usize>,
+}
+
+impl SharedVerification {
+    /// Count each identical uv note at most once per displayed recommendation.
+    pub(in crate::commands::audit) fn new(data: &Remediation, details: bool) -> Self {
+        let mut uv_notes = BTreeMap::new();
+        let notes = data.recommendations.iter().flat_map(|record| {
+            super::project_verification::selected_uv_notes(record)
+                .chain(
+                    record
+                        .causes
+                        .iter()
+                        .flatten()
+                        .filter_map(super::project_verification::uv_cause_note),
+                )
+                .collect::<BTreeSet<_>>()
+        });
+        for note in notes {
+            *uv_notes.entry(note).or_default() += 1;
+        }
+        uv_notes.retain(|_, count| *count > 1 && *count > data.recommendations.len() / 2);
+        Self {
+            routine: !details && unchecked_proposals(data),
+            uv_notes,
+        }
+    }
+
+    /// Keep scoped evidence with any shared note reference in its original position.
+    pub(in crate::commands::audit) fn details<'a>(
+        &'a self,
+        lines: &'a [String],
+        reference: &'a str,
+        shown: &'a mut bool,
+    ) -> impl Iterator<Item = &'a str> {
+        lines
+            .iter()
+            .filter_map(move |line| self.detail(line.as_str(), reference, shown))
+    }
+
+    fn detail<'a, T: AsRef<str> + From<&'a str>>(
+        &self,
+        line: T,
+        reference: &'a str,
+        shown: &mut bool,
+    ) -> Option<T> {
+        if self.uv_notes.contains_key(line.as_ref().trim()) {
+            return (!std::mem::replace(shown, true)).then(|| reference.into());
+        }
+        Some(line)
+    }
+}
+
 /// Only share the caveat if every proposal has the same routine verification outcome.
-pub(in crate::commands::audit) fn unchecked_proposals(data: &Remediation) -> bool {
+fn unchecked_proposals(data: &Remediation) -> bool {
     let mut proposals = data
         .recommendations
         .iter()
@@ -54,7 +121,7 @@ impl Plan {
     pub(in crate::commands::audit) fn terminal(
         &self,
         record: &Record,
-        shared_verification: bool,
+        shared: &SharedVerification,
         report_limits: &[String],
         leading_advisory: Option<&Finding>,
         checks_in_details: bool,
@@ -69,11 +136,22 @@ impl Plan {
         let causes = record.causes.as_deref().unwrap_or_default();
         let checks_in_details =
             checks_in_details && !search::has_action(causes, record.project_verification.as_ref());
-        let mut lines = self.terminal_action(record, self.qualification);
-        if !shared_verification && let Some(verification) = &self.project_verification {
+        let mut shared_check = false;
+        let mut lines: Vec<_> = self
+            .terminal_action(record, self.qualification)
+            .into_iter()
+            .filter_map(|line| shared.detail(line, SHARED_UV_CHECK, &mut shared_check))
+            .collect();
+        if !shared.routine
+            && let Some(verification) = &self.project_verification
+        {
             lines.push(verification.summary.into());
-            let details = verification.details.iter().filter(|_| !checks_in_details);
-            lines.extend(details.map(|line| format!("  {line}")));
+            lines.extend(
+                shared
+                    .details(&verification.details, SHARED_UV_CHECK, &mut shared_check)
+                    .filter(|_| !checks_in_details)
+                    .map(|line| format!("  {line}")),
+            );
         }
         lines.extend(self.terminal_impact(record, leading_advisory));
         for constraint in &self.constraints {
@@ -82,15 +160,25 @@ impl Plan {
         }
         lines.extend(candidate_declaration);
         lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound));
-        for rejected in self.rejected_project_verifications(record) {
+        for (rejected, _) in self.rejected_project_verifications(record) {
+            let mut shown = false;
             lines.push(rejected.summary.clone());
-            lines.extend(rejected.details.iter().map(|line| format!("  {line}")));
-        }
-        if !checks_in_details {
             lines.extend(
-                search::selected(causes)
+                shared
+                    .details(&rejected.details, SHARED_UV_CANDIDATE, &mut shown)
+                    .map(|line| format!("  {line}")),
+            );
+        }
+        for cause in search::recommendation_checks(causes, true)
+            .into_iter()
+            .filter(|_| !checks_in_details)
+        {
+            lines.push(cause.summary);
+            lines.extend(
+                cause
+                    .details
                     .into_iter()
-                    .flat_map(|cause| std::iter::once(cause.summary).chain(cause.details)),
+                    .filter_map(|line| shared.detail(line, SHARED_UV_CHECK, &mut shared_check)),
             );
         }
         (lines, search_notes)

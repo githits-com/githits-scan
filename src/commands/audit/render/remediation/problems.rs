@@ -7,7 +7,7 @@ use crate::commands::audit::{
     presentation::{
         Plan,
         context::{Context, facts},
-        remediation::{Qualification, go_choices, terminal},
+        remediation::{Qualification, go_choices, terminal::SharedVerification},
     },
     view::remediation::{Finding, Record, Remediation},
 };
@@ -44,6 +44,7 @@ pub(super) fn write(
     data: &Remediation,
     details: bool,
     covered: &BTreeSet<usize>,
+    shared: &SharedVerification,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<()> {
@@ -52,11 +53,19 @@ pub(super) fn write(
     if !details {
         order.sort_by_key(|subject| !groups.get(subject).is_some_and(|group| group.suggested));
     }
-    let shared_verification = !details && terminal::unchecked_proposals(data);
-    if shared_verification {
+    if shared.routine {
         writeln!(
             out,
             "\nThe service did not check whether any proposed update works with the whole project."
+        )?;
+    }
+    for (note, count) in &shared.uv_notes {
+        writeln!(out)?;
+        let total = data.recommendations.len();
+        super::line(
+            &format!("{note} This affects {count} of {total} recommendations."),
+            if details { "  " } else { "" },
+            out,
         )?;
     }
     let mut previous = None;
@@ -76,7 +85,7 @@ pub(super) fn write(
                 "    ",
                 out,
             )?;
-            detailed_alternatives(&group.alternatives, &data.status, &context, out)?;
+            detailed_alternatives(&group.alternatives, &data.status, &context, shared, out)?;
             continue;
         }
         if previous != Some(group.suggested) {
@@ -91,7 +100,7 @@ pub(super) fn write(
             notes,
             (subject, &group),
             data,
-            shared_verification,
+            shared,
             &displayed,
             covered,
             out,
@@ -164,13 +173,14 @@ fn detailed_alternatives(
     alternatives: &[Alternative<'_>],
     status: &str,
     context: &Context<'_>,
+    shared: &SharedVerification,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     for (index, alternative) in alternatives.iter().enumerate() {
         if alternatives.len() > 1 {
             writeln!(out, "\n    Alternative {}", index + 1)?;
         }
-        super::detailed_plan(&alternative.plan(status, context), out)?;
+        super::detailed_plan(&alternative.plan(status, context), shared, out)?;
     }
     Ok(())
 }
@@ -179,7 +189,7 @@ fn compact_group(
     notes: &mut FindingNotes<'_>,
     (subject, group): (&str, &Group<'_>),
     data: &Remediation,
-    shared_verification: bool,
+    shared: &SharedVerification,
     findings: &[&Finding],
     covered: &BTreeSet<usize>,
     out: &mut dyn Write,
@@ -219,7 +229,7 @@ fn compact_group(
             !a.record.finding_indices.is_empty() && a.record.finding_indices.is_subset(covered);
         let (lines, limits) = a.plan(&data.status, &context).terminal(
             a.record,
-            shared_verification,
+            shared,
             &data.limits.reasons,
             leading_advisory,
             covered,

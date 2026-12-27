@@ -656,9 +656,13 @@ fn reason(value: &str) -> &str {
 }
 
 fn reasons(values: &[String]) -> String {
+    reasons_with(values, reason)
+}
+
+fn reasons_with(values: &[String], describe: impl Fn(&str) -> &str) -> String {
     values
         .iter()
-        .map(|v| reason(v))
+        .map(|v| describe(v))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>()

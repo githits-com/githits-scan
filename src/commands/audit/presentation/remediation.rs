@@ -4,7 +4,10 @@ use super::{
     requirement_status, safe,
 };
 use crate::api::audit::remediation::{Blocker, Checks};
-use crate::api::audit::remediation::{project_verification::Outcome, search::Detail};
+use crate::api::audit::remediation::{
+    project_verification::{Outcome, Verification},
+    search::Detail,
+};
 use crate::catalog::{self, Role};
 use crate::commands::audit::view::remediation::{
     Change as ChangeView, Finding, Record, Remediation, State, reasons::Reason,
@@ -18,9 +21,6 @@ mod reasons;
 pub(in crate::commands::audit) mod terminal;
 pub(in crate::commands::audit) use go::choices as go_choices;
 pub(in crate::commands::audit) use reasons::ReasonDetail;
-
-const UNFAMILIAR_REASON: &str =
-    "the service supplied an unfamiliar reason; see JSON for the supplied value";
 
 /// Shared evidence for qualifying an alternative before choosing its display order.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -307,12 +307,8 @@ impl Plan {
             })
             .collect();
         let search_explanations = super::search::explain(r, &mut installer_note_pending);
-        let decision_causes: Vec<_> = r
-            .causes
-            .iter()
-            .flatten()
-            .map(super::search::decision)
-            .collect();
+        let decision_causes =
+            super::search::recommendation_checks(r.causes.as_deref().unwrap_or_default(), false);
         let has_details = !decision_causes.is_empty()
             || !constraints.is_empty()
             || !checks.is_empty()
@@ -426,9 +422,11 @@ impl Plan {
         }
         sentences.extend(target_problems);
         sentences.extend(issue);
-        self.compact_verification(r, &mut sentences);
+        let checks =
+            super::search::recommendation_checks(r.causes.as_deref().unwrap_or_default(), true);
+        self.compact_verification(r, &checks, &mut sentences);
         sentences.extend(search_notes);
-        for cause in super::search::selected(r.causes.as_deref().unwrap_or_default()) {
+        for cause in checks {
             sentences.push(cause.summary);
             sentences.extend(cause.details);
         }
@@ -440,7 +438,12 @@ impl Plan {
         (summary, details_recommended)
     }
 
-    fn compact_verification(&self, r: &Record, sentences: &mut Vec<String>) {
+    fn compact_verification(
+        &self,
+        r: &Record,
+        checks: &[super::search::Decision],
+        sentences: &mut Vec<String>,
+    ) {
         if r.project_verification.is_some() {
             sentences.extend(
                 self.project_verification
@@ -448,21 +451,33 @@ impl Plan {
                     .map(|result| result.summary.into()),
             );
         }
-        sentences.extend(
-            self.rejected_project_verifications(r)
-                .map(|result| result.summary.clone()),
-        );
+        let uv_notes: BTreeSet<_> = project_verification::selected_uv_notes(r)
+            .filter(|note| !checks.iter().any(|check| check.details.contains(note)))
+            .collect();
+        sentences.extend(uv_notes);
+        for (result, verification) in self.rejected_project_verifications(r) {
+            sentences.push(result.summary.clone());
+            sentences.extend(
+                verification
+                    .scopes
+                    .iter()
+                    .filter_map(project_verification::uv_scope_note),
+            );
+        }
     }
 
     fn rejected_project_verifications<'a>(
         &'a self,
         record: &'a Record,
-    ) -> impl Iterator<Item = &'a super::search::Explanation> {
+    ) -> impl Iterator<Item = (&'a super::search::Explanation, &'a Verification)> {
         self.search_explanations
             .iter()
             .zip(record.search_details.iter().flatten())
-            .filter_map(|(explanation, detail)| {
-                matches!(detail, Detail::ProjectVerification(_)).then_some(explanation)
+            .filter_map(|(explanation, detail)| match detail {
+                Detail::ProjectVerification(action) => {
+                    Some((explanation, &action.project_verification))
+                }
+                _ => None,
             })
     }
 
@@ -1389,6 +1404,7 @@ fn explanation(value: &str) -> String {
         "no_checked_leaf" => "no upgrade of this vulnerable dependency was verified".into(),
         "project_preference_change" => "applying this change requires updating the project preference".into(),
         "unresolved_manifest_activation" => "manifest applicability is unresolved".into(),
-        _ => UNFAMILIAR_REASON.into(),
+        _ => super::search::known_cause(value)
+            .map_or_else(|| super::search::reported_reason(value), str::to_owned),
     }
 }

@@ -1,6 +1,10 @@
 //! Plain-language evidence for added branches, shared by changes and search.
 use super::{
-    list, remediation::request_requirement, requirement_status, safe, search::known_cause,
+    list,
+    project_verification::{self, PYTHON_OVERRIDE, UV_UNVERIFIED},
+    remediation::request_requirement,
+    requirement_status, safe,
+    search::{known_cause, reported_reason},
 };
 use crate::api::audit::remediation::{
     added::{Branch, CheckedCoordinate, Issue},
@@ -227,6 +231,9 @@ impl SearchProblem<'_> {
     fn explain(&self, branch: &Branch) -> String {
         match self {
             Self::Affected(checked) | Self::Unchecked(checked) => advisory_check(checked),
+            Self::Issue(issue) if issue.reason == PYTHON_OVERRIDE => {
+                issue_lines(issue, branch.into()).join(" ")
+            }
             Self::Issue(issue) => issue_summary(issue, branch.into()),
         }
     }
@@ -394,12 +401,22 @@ pub(super) fn issue_lines(issue: &Issue, branch: IssueSubject<'_>) -> Vec<String
         lines.extend(go::issue_details(issue));
         return lines;
     }
-    version_conflict(issue, &mut lines);
+    if issue.reason != UV_UNVERIFIED {
+        version_conflict(issue, &mut lines);
+    }
+    if issue.reason == PYTHON_OVERRIDE {
+        lines.extend(partial_override_input(issue));
+    }
     activation_input(issue, &mut lines);
     lines
 }
 
 fn issue_summary(issue: &Issue, branch: IssueSubject<'_>) -> String {
+    match issue.reason.as_str() {
+        UV_UNVERIFIED => return project_verification::uv_note(issue.path.as_deref()),
+        PYTHON_OVERRIDE => return python_override(issue),
+        _ => {}
+    }
     let operation = match issue.operation.as_str() {
         "catalog" => "Registry version catalog lookup",
         "selection" => "Registry version selection",
@@ -411,7 +428,47 @@ fn issue_summary(issue: &Issue, branch: IssueSubject<'_>) -> String {
         _ => "Check the service did not identify in terms Scan recognizes",
     };
     let input = issue_input(issue, branch);
-    issue_message(operation, &input, cause(issue), issue.http_status)
+    issue_message(operation, &input, &cause(issue), issue.http_status)
+}
+
+fn python_override(issue: &Issue) -> String {
+    let candidate = issue.coordinate.as_ref().map_or_else(
+        || {
+            issue
+                .name
+                .as_deref()
+                .map_or_else(|| "A package".into(), safe)
+        },
+        |candidate| format!("{} {}", safe(&candidate.name), safe(&candidate.version)),
+    );
+    let owner = issue.owner.as_ref().and_then(Option::as_deref);
+    let requirement = issue
+        .requested_requirement
+        .as_ref()
+        .and_then(Option::as_deref);
+    let request = match (owner, requirement) {
+        (Some(owner), Some(requirement)) => {
+            format!("{}'s requirement {}", safe(owner), safe(requirement))
+        }
+        _ => "a requirement".into(),
+    };
+    format!(
+        "{candidate} does not meet {request} in the combination GitHits checked, and GitHits found no override that allows it."
+    )
+}
+
+fn partial_override_input(issue: &Issue) -> Option<String> {
+    match (
+        issue.owner.as_ref().and_then(Option::as_deref),
+        issue
+            .requested_requirement
+            .as_ref()
+            .and_then(Option::as_deref),
+    ) {
+        (None, Some(requirement)) => Some(format!("Recorded requirement: {}.", safe(requirement))),
+        (Some(owner), None) => Some(format!("Recorded requester: {}.", safe(owner))),
+        _ => None,
+    }
 }
 
 fn issue_message(operation: &str, input: &str, cause: &str, http_status: Option<u16>) -> String {
@@ -528,7 +585,7 @@ fn activation_input(issue: &Issue, lines: &mut Vec<String>) {
     }
 }
 
-fn cause(issue: &Issue) -> &'static str {
+fn cause(issue: &Issue) -> String {
     match issue.reason.as_str() {
         "package_not_found" => "the registry did not find the package",
         "not_found" => "the registry did not find the requested metadata",
@@ -592,10 +649,13 @@ fn cause(issue: &Issue) -> &'static str {
         "python_extra_request_unrecorded" => {
             "the lockfile did not record which Python extras the incoming request enables"
         }
-        reason => go::cause(reason)
-            .or_else(|| known_cause(reason))
-            .unwrap_or("Scan cannot explain the supplied reason. See JSON for the original value"),
+        reason => {
+            return go::cause(reason)
+                .or_else(|| known_cause(reason))
+                .map_or_else(|| reported_reason(reason), str::to_owned);
+        }
     }
+    .into()
 }
 
 #[cfg(test)]

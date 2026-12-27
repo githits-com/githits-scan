@@ -287,7 +287,7 @@ fn audit_change_reason_absence_future_and_unavailable_do_not_invent_summaries() 
         let expected = if reason["code"] == "unavailable" {
             "The report does not include a checked explanation for this change."
         } else {
-            "the service supplied an unfamiliar reason; see JSON for the supplied value"
+            r"the service reported future\nreason"
         };
         assert!(detail.contains(expected), "{detail}");
         let value = json_report(&input);

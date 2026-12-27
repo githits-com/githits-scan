@@ -1524,10 +1524,11 @@ source, and supplied cause in a short statement. Do not repeat a search prefix o
 add a generic reassurance about the selected fix. Known local/shared budget scope
 remains in JSON; unfamiliar scope stays explicit.
 
-Name the affected package/version, request or source and the operation that failed
-or stopped. Translate a supplied cause; if Scan cannot interpret it, state that
-explicitly and keep the original value in JSON. Do not derive a specific failed
-lookup or request from flattened limitation strings. Legacy limitations identify
+Name the affected package, version, request or source and the operation that
+failed or stopped. Translate known reasons using the evidence carried by the
+check. For a new reason, show the service's reported words and keep the exact
+code in JSON. Do not derive a specific failed lookup or request from flattened
+limitation strings. Legacy limitations identify
 the operation and explicitly state when that limitation does not identify a
 specific check. A report lacking detailed search evidence says so. Text names
 the size limit when the report records both omission and the size limit. Evidence
@@ -1588,6 +1589,15 @@ Generic prompts to review a requirement or consider another release appear only
 in the full explanations. `--details`, focused replay and presentation JSON keep
 the individual candidate paths, requirements and scoped checks. Report-size omissions remain
 visible even when the report retained the verified upgrade.
+
+When the same uv project matching check affects a majority of recommendations,
+native text shows the file pair and the number of affected recommendations
+once. Affected recommendations and candidates refer to the shared note. The
+failed match alone does not establish whether a project file was uploaded. An
+override check describes the package combination examined and
+includes the recorded requirement when supplied. Focused replay, presentation
+JSON and SARIF keep the relevant note with individual candidates. Factual JSON
+retains the original reasons and evidence.
 
 ### Checked additions
 

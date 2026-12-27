@@ -1,7 +1,10 @@
 //! Native layout of the shared remediation presentation model.
 use super::file_list;
 use crate::commands::audit::{
-    presentation::{self, Plan},
+    presentation::{
+        self, Plan,
+        remediation::terminal::{SHARED_UV_CANDIDATE, SHARED_UV_CHECK, SharedVerification},
+    },
     view::remediation::{Record, Remediation, State},
 };
 use crate::commands::plural;
@@ -37,6 +40,7 @@ pub(super) fn write(
     if data.quiet() && view.vulnerabilities.is_empty() {
         return Ok(());
     }
+    let shared = SharedVerification::new(data, details);
     let guidance = details || data.recommendations.is_empty();
     if guidance {
         writeln!(out, "\n{}", palette.bold("Fix guidance"))?;
@@ -44,8 +48,8 @@ pub(super) fn write(
             writeln!(out, "  {message}")?;
         }
     }
-    problems::write(notes, data, details, &covered, out, palette)?;
-    write_decisions(data, (!details).then_some(&covered), out)?;
+    problems::write(notes, data, details, &covered, &shared, out, palette)?;
+    write_decisions(data, (!details).then_some(&covered), &shared, out)?;
     if guidance {
         return shared_limits(data, out);
     }
@@ -69,10 +73,10 @@ pub(in crate::commands::audit) fn guidance(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let plan = Plan::new(r, status, context, detail);
-    detailed_plan(&plan, out)
+    detailed_plan(&plan, &SharedVerification::default(), out)
 }
 
-fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
+fn detailed_plan(plan: &Plan, shared: &SharedVerification, out: &mut dyn Write) -> io::Result<()> {
     if let Some(outcome) = &plan.outcome {
         writeln!(out)?;
         line(outcome, "    ", out)?;
@@ -88,10 +92,18 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
     } else {
         ("    ", "      ", "        ")
     };
+    let mut shared_check = false;
     for change in &plan.changes {
         line(&change.summary, change_indent, out)?;
         file_list("files", &change.files, detail_indent, out)?;
-        lines(&change.details, detail_indent, out)?;
+        visible_lines(
+            &change.details,
+            detail_indent,
+            shared,
+            SHARED_UV_CHECK,
+            &mut shared_check,
+            out,
+        )?;
         for reason in &change.reasons {
             line(&reason.summary, detail_indent, out)?;
             lines(&reason.evidence, evidence_indent, out)?;
@@ -101,7 +113,14 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
     lines(&plan.checked_together, "    ", out)?;
     if let Some(verification) = &plan.project_verification {
         line(verification.summary, "    ", out)?;
-        lines(&verification.details, "      ", out)?;
+        visible_lines(
+            &verification.details,
+            "      ",
+            shared,
+            SHARED_UV_CHECK,
+            &mut shared_check,
+            out,
+        )?;
     }
     lines(&plan.context, "    ", out)?;
     lines(&plan.impact, "    ", out)?;
@@ -116,11 +135,25 @@ fn detailed_plan(plan: &Plan, out: &mut dyn Write) -> io::Result<()> {
     }
     for cause in &plan.decision_causes {
         line(&cause.summary, "      ", out)?;
-        lines(&cause.details, "        ", out)?;
+        visible_lines(
+            &cause.details,
+            "        ",
+            shared,
+            SHARED_UV_CHECK,
+            &mut shared_check,
+            out,
+        )?;
     }
     for search in &plan.search_explanations {
         line(&search.summary, "      ", out)?;
-        lines(&search.details, "        ", out)?;
+        visible_lines(
+            &search.details,
+            "        ",
+            shared,
+            SHARED_UV_CANDIDATE,
+            &mut false,
+            out,
+        )?;
     }
     Ok(())
 }
@@ -129,12 +162,13 @@ pub(in crate::commands::audit) fn decisions(
     data: &Remediation,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    write_decisions(data, None, out)
+    write_decisions(data, None, &SharedVerification::default(), out)
 }
 
 fn write_decisions(
     data: &Remediation,
     preview: Option<&BTreeSet<usize>>,
+    shared: &SharedVerification,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let (sections, omitted) = preview.map_or_else(
@@ -148,7 +182,7 @@ fn write_decisions(
         )?;
     }
     for section in sections {
-        decision(section, out)?;
+        write_decision(section, shared, out)?;
     }
     if omitted != 0 {
         let attempts = plural(omitted, "more candidate attempt");
@@ -161,16 +195,39 @@ pub(in crate::commands::audit) fn decision(
     section: presentation::Section,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    write_decision(section, &SharedVerification::default(), out)
+}
+
+fn write_decision(
+    section: presentation::Section,
+    shared: &SharedVerification,
+    out: &mut dyn Write,
+) -> io::Result<()> {
     writeln!(out)?;
     line(&section.summary, "  ", out)?;
     lines(&section.changes, "    ", out)?;
+    let mut shared_check = false;
     if let Some(verification) = section.project_verification {
         line(verification.summary, "    ", out)?;
-        lines(&verification.details, "      ", out)?;
+        visible_lines(
+            &verification.details,
+            "      ",
+            shared,
+            SHARED_UV_CANDIDATE,
+            &mut shared_check,
+            out,
+        )?;
     }
     for check in section.checks {
         line(&check.summary, "    ", out)?;
-        lines(&check.details, "      ", out)?;
+        visible_lines(
+            &check.details,
+            "      ",
+            shared,
+            SHARED_UV_CANDIDATE,
+            &mut shared_check,
+            out,
+        )?;
     }
     Ok(())
 }
@@ -183,6 +240,20 @@ pub(in crate::commands::audit) fn shared_limits(
 }
 fn lines(lines: &[String], indent: &str, out: &mut dyn Write) -> io::Result<()> {
     for text in lines {
+        line(text, indent, out)?;
+    }
+    Ok(())
+}
+
+fn visible_lines(
+    texts: &[String],
+    indent: &str,
+    shared: &SharedVerification,
+    reference: &str,
+    shown: &mut bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    for text in shared.details(texts, reference, shown) {
         line(text, indent, out)?;
     }
     Ok(())

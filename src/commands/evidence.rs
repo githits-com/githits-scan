@@ -87,3 +87,14 @@ pub(super) fn completeness(value: &str) -> &'static str {
         _ => "unrecognized inventory evidence (retained in JSON)",
     }
 }
+
+/// Explain a CVE coverage reason in human-facing output.
+pub(super) fn cve_reason(value: &str) -> Option<&'static str> {
+    match value {
+        "cve_status_unknown" => {
+            Some("a CVE record does not clearly say whether the version is affected")
+        }
+        "cve_outside_custom_rules" => Some("a CVE record's version rules do not cover the release"),
+        _ => None,
+    }
+}

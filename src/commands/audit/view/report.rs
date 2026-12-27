@@ -5,7 +5,8 @@ use std::num::NonZeroU64;
 use super::super::Format;
 use super::{
     Duplicate, DuplicateVersion, Finding, Issue, Issues, MissingRequest, Origin, Unattributed,
-    View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, report_issues,
+    View, add_issue, compact_issue, coordinate, coverage_issues, reason, reasons, reasons_with,
+    report_issues,
 };
 use crate::api::audit::report::{Data, Requester, ResolutionGap, SourceGap, VulnerabilityGap};
 use crate::api::audit::wire::{AdvisoryCheckGap, Coordinate};
@@ -265,7 +266,14 @@ fn vulnerability_issue(g: &VulnerabilityGap, format: Format) -> Issue {
     Issue {
         check: g.check.clone(),
         status: g.status.clone(),
-        reason: reasons(&g.reasons),
+        reason: reasons_with(&g.reasons, |value| {
+            if !format.includes_fact_json()
+                && let Some(message) = crate::commands::evidence::cve_reason(value)
+            {
+                return message;
+            }
+            reason(value)
+        }),
         packages: BTreeSet::from([coordinate(&g.coordinate)]),
         registries: BTreeSet::from([g.coordinate.registry.clone()]),
         files: g.paths.iter().cloned().collect(),
