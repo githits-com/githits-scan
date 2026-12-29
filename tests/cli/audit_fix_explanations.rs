@@ -186,10 +186,7 @@ fn audit_fix_explanations_save_unresolved_target_advisory_evidence() {
         Some(&mocked.origin()),
         &["--save-analysis", path, "--no-color"],
     ));
-    assert!(
-        live.contains(MESSAGE) && !live.contains("No checked update fixes these findings."),
-        "{live}"
-    );
+    assert!(live.contains(MESSAGE), "{live}");
     assert!(rendered(&offline(&saved, &["--no-color"])).ends_with(&live));
     let stored: Value =
         serde_json::from_slice(&fs::read(saved).expect("saved report")).expect("report JSON");

@@ -1172,7 +1172,7 @@ fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
     assert!(details.contains("advisory-reported fix versions: 1.1.1, 1.9.0, 1.10.0, 1.1.4, 1.1.5"));
 }
 
-const NO_CHECKED_UPDATE: &str = "No checked update fixes these findings.";
+const OPEN_FINDINGS: &str = "Still open";
 const NO_UPGRADE: &str = "No upgrade path found among releases known to the service, under the dependency requirements considered.";
 
 fn reports_without_reasons() -> (Value, Value, Value) {
@@ -1223,7 +1223,7 @@ fn failed_lookup() -> Value {
 }
 
 #[test]
-fn audit_fix_explanations_keep_the_same_fallback_without_a_reason() {
+fn audit_fix_explanations_keep_findings_open_without_a_reason() {
     let (base, outcome_only, _) = reports_without_reasons();
     let mut empty_outcome = outcome_only.clone();
     record_path(&mut empty_outcome, "outcome", "".into());
@@ -1232,19 +1232,14 @@ fn audit_fix_explanations_keep_the_same_fallback_without_a_reason() {
         json!([{"scope":{"finding_refs":[2]}, "cause":failed_lookup()}]);
     let no_path = no_upgrade_report(&outcome_only);
     assert_reason_table([
-        ("nothing recorded", base, NO_CHECKED_UPDATE, None),
-        ("empty outcome", empty_outcome, NO_CHECKED_UPDATE, None),
-        ("unrelated reason", unrelated, NO_CHECKED_UPDATE, None),
-        (
-            "indeterminate outcome",
-            outcome_only,
-            NO_CHECKED_UPDATE,
-            None,
-        ),
+        ("nothing recorded", base, OPEN_FINDINGS, None),
+        ("empty outcome", empty_outcome, OPEN_FINDINGS, None),
+        ("unrelated reason", unrelated, OPEN_FINDINGS, None),
+        ("indeterminate outcome", outcome_only, OPEN_FINDINGS, None),
         (
             "no path, no cause",
             no_path,
-            NO_CHECKED_UPDATE,
+            OPEN_FINDINGS,
             Some(NO_UPGRADE),
         ),
     ]);
@@ -1365,7 +1360,7 @@ fn audit_fix_explanations_show_recorded_reasons_directly() {
         (
             "proposal checks another finding",
             unrelated_check,
-            NO_CHECKED_UPDATE,
+            OPEN_FINDINGS,
             Some("demo 1.8.8 is still affected by GHSA-example."),
         ),
         ("record cause", record_cause, release, Some(release)),
@@ -1411,6 +1406,10 @@ fn assert_reason_table<const N: usize>(table: [(&str, Value, &str, Option<&str>)
         let package = super::prose(&package);
         assert!(package.contains(expected), "{name}: {package}");
         assert!(!package.contains("See --details."), "{name}: {package}");
+        assert!(
+            !package.contains("No checked update fixes these findings."),
+            "{name}: {package}"
+        );
         assert!(
             !package.contains("proposal without any changes"),
             "{name}: {package}"

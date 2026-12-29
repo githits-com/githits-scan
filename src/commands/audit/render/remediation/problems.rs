@@ -686,17 +686,9 @@ fn write_entry(
         && group.explanations.is_empty()
         && group.explanation_links.is_empty()
         && group.failed_checks.is_empty()
+        && let Some(reason) = presentation::finding_fix_reason(view, data, &open)
     {
-        if let Some(reason) = presentation::finding_fix_reason(view, data, &open) {
-            super::line(&reason, "    ", out)?;
-        } else if !view.coverage_notes.contains_key(subject)
-            && !preview
-                .groups
-                .iter()
-                .any(|explanation| explanation.applies_to(subject))
-        {
-            super::line("No checked update fixes these findings.", "    ", out)?;
-        }
+        super::line(&reason, "    ", out)?;
     }
     let fix_hints = if has_candidate { &[][..] } else { &open };
     write_finding_context(view, subject, group, data, fix_hints, out)?;
