@@ -322,6 +322,29 @@ fn audit_fix_explanations_keep_branch_advisory_failures_for_other_releases() {
         compact.contains("Advisory check for npm:added@2.0.1"),
         "{compact}"
     );
+
+    input["remediation"]["recommendations"][0]["causes"][0]["next_action"] = "retry".into();
+    let retries = [
+        "Run the audit again to retry the check.",
+        "Run the audit again to retry this check.",
+    ];
+    for step in retries {
+        input["fix_explanations"][0]["next_step"] = step.into();
+        let text = rendered(&replay_report(&input, &["--no-color"]));
+        assert!(text.contains(&format!("action: {step}")), "{text}");
+        assert_eq!(
+            retries
+                .iter()
+                .map(|retry| text.matches(*retry).count())
+                .sum::<usize>(),
+            1,
+            "{text}"
+        );
+        assert!(
+            text.contains("Advisory applicability for npm:added@2.0.0"),
+            "{text}"
+        );
+    }
 }
 
 #[test]

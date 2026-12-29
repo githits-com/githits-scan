@@ -3,12 +3,14 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::{cmp::Reverse, collections::BTreeSet};
 
+use serde_json::Value;
+
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
 use crate::api::audit::wire::Coordinate;
 use crate::catalog::{Owner, Role, classify, sibling_path};
 use crate::commands::audit::presentation::{
-    Requirement, requirement_key, unchecked_candidate_dependencies,
+    RETRY_CHECK, Requirement, requirement_key, unchecked_candidate_dependencies,
 };
 use crate::commands::audit::view::remediation::{Record, Remediation};
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
@@ -35,11 +37,7 @@ impl Group<'_> {
 
     pub(super) fn unfinished_checks(&self, data: &Remediation) -> Option<String> {
         let candidate = self.candidate()?;
-        let source = self
-            .row
-            .facts
-            .get("path")
-            .and_then(serde_json::Value::as_str);
+        let source = self.row.facts.get("path").and_then(Value::as_str);
         unchecked_candidate_dependencies(data, &self.row.finding_refs, &candidate, |path| {
             source.is_none_or(|source| same_requirement_source(path, source))
                 && self
@@ -54,8 +52,8 @@ impl Group<'_> {
         (!step.trim().is_empty()).then_some(step)
     }
 
-    pub(super) fn retry_action(&self) -> Option<&str> {
-        self.action().filter(|&step| step == RETRY_ACTION)
+    pub(super) fn retry_action(&self) -> Option<&'static str> {
+        matches!(self.action(), Some(RETRY_ACTION | RETRY_CHECK)).then_some(RETRY_CHECK)
     }
 }
 
@@ -151,13 +149,9 @@ impl<'a> Group<'a> {
         if let Some(target) = self.candidate_version() {
             return version == target;
         }
-        if let Some(highest) = self
-            .row
-            .facts
-            .get("fixes")
-            .and_then(|fixes| fixes.get("highest"))
-            .and_then(serde_json::Value::as_str)
-        {
+        let facts = &self.row.facts;
+        let highest = facts.get("fixes").and_then(|fixes| fixes.get("highest"));
+        if let Some(highest) = highest.and_then(Value::as_str) {
             return version == highest;
         }
         // Some checked-attempt explanations retain their exact target only in the message.
@@ -416,7 +410,9 @@ impl<'a> Preview<'a> {
             .action_note()
             .and_then(|note| step.strip_suffix(note))
             .map_or(step, str::trim_end);
-        let version = group.candidate_version().filter(|_| step != RETRY_ACTION);
+        let version = group
+            .candidate_version()
+            .filter(|_| group.retry_action().is_none());
         let label = version.map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
         let action = format!("{label}: {}", safe(step));
         let mut lines = [message, action];

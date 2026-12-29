@@ -910,7 +910,7 @@ fn next_action(action: &str) -> Option<&'static str> {
         "supply_project_input" => {
             Some("Supply the project input identified by the check, then run the audit again.")
         }
-        "retry" => Some("Run the audit again to retry this check."),
+        "retry" => Some(super::super::RETRY_CHECK),
         "retry_after_provider_recovers" => Some("Retry the check after the provider recovers."),
         _ => None,
     }

@@ -19,6 +19,9 @@ pub(super) use search::{
     unresolved_transitive,
 };
 
+/// A recovery action that retries the audit check.
+pub(super) const RETRY_CHECK: &str = "Run the audit again to retry this check.";
+
 pub(super) fn capitalize(mut text: String) -> String {
     if let Some(initial) = text.get_mut(..1) {
         initial.make_ascii_uppercase();
