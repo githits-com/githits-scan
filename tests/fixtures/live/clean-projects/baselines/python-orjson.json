@@ -1,0 +1,39 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "GHSA-8w9h-qcf8-jg86",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:orjson@3.10.15"
+        },
+        {
+          "advisory": "GHSA-hx9q-6w63-j58v",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:orjson@3.10.15"
+        },
+        {
+          "advisory": "GHSA-x24x-6cph-g679",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:orjson@3.10.15"
+        },
+        {
+          "advisory": "GHSA-xx49-6mph-j9xm",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:orjson@3.10.15"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": []
+    }
+  }
+}

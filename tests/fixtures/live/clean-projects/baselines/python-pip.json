@@ -1,0 +1,150 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "CVE-2026-133949",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        },
+        {
+          "advisory": "GHSA-58qw-9mgm-455v",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        },
+        {
+          "advisory": "GHSA-6vgw-5pg2-w6jp",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        },
+        {
+          "advisory": "GHSA-jp4c-xjxw-mgf9",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        },
+        {
+          "advisory": "GHSA-qwm4-qh6w-59xr",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        },
+        {
+          "advisory": "GHSA-wf93-45jw-7689",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:pip@25.3"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": [
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "10 advisories (CVE-2024-37891, CVE-2025-50181, CVE-2025-66418, CVE-2025-66471, CVE-2026-141412, CVE-2026-141414, CVE-2026-21441, CVE-2026-44431, CVE-2026-97687, CVE-2026-97689). This wheel ships code based on urllib3 1.26.20 under \"pip/_vendor/urllib3\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "2 advisories (GHSA-8v28-6h89-pmvr, GHSA-pmqj-r2x2-vx88). This wheel ships code based on truststore 0.10.4 under \"pip/_vendor/truststore\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "3 advisories (CVE-2026-114613, CVE-2026-57585, GHSA-j8c6-9vc5-hj6x). This wheel ships code based on msgpack 1.1.2 under \"pip/_vendor/msgpack\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "5 advisories (GHSA-2gh9-8m4r-2xwh, GHSA-5pjc-393q-rwmf, GHSA-9w45-w2cj-r5hx, GHSA-jmm4-8x35-q6fq, GHSA-rjcv-6975-fwqp). This wheel ships code based on platformdirs 4.5.0 under \"pip/_vendor/platformdirs\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "CVE-2026-144304 \u2014 pip 25.3 vendors certifi 2025.10.5 under \"pip/_vendor/certifi\". Its certifi/cacert.pem is byte-identical to upstream 2025.10.5, and pip changed certifi/core.py. The advisory covers this release. Its version range names no affected file, so GitHits cannot tell whether the source change matters.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "CVE-2026-25645 \u2014 This wheel ships code based on requests 2.32.5 under \"pip/_vendor/requests\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "CVE-2026-4539 \u2014 This wheel ships code based on pygments 2.19.2 under \"pip/_vendor/pygments\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "sha256:9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+          "files": [
+            "/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl"
+          ],
+          "message": "CVE-2026-45409 \u2014 This wheel ships code based on idna 3.10 under \"pip/_vendor/idna\". The upstream advisory covers that release, and the wheel does not prove that the affected files match.",
+          "package": "pypi:pip@25.3",
+          "platform": "any",
+          "reason": "bundled_nested_scope_unresolved"
+        }
+      ]
+    }
+  }
+}

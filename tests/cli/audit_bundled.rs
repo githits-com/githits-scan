@@ -22,6 +22,22 @@ fn bundle_only() -> Value {
     report
 }
 
+pub(super) fn with_archive_actionability(mut bundled: Value, first_actionable: bool) -> Value {
+    let coverage = &mut bundled["coverage"];
+    for (index, row) in coverage["checked_artifacts"]
+        .as_array_mut()
+        .expect("archive results")
+        .iter_mut()
+        .enumerate()
+    {
+        row["actionable"] = (index == 0 && first_actionable).into();
+    }
+    for gap in coverage["gaps"].as_array_mut().expect("explicit gaps") {
+        gap["actionable"] = true.into();
+    }
+    bundled
+}
+
 #[test]
 fn audit_combined_live_keeps_lifecycle_and_compact_decisions_in_one_result() {
     let mut report = combined_decisions();
@@ -33,7 +49,10 @@ fn audit_combined_live_keeps_lifecycle_and_compact_decisions_in_one_result() {
     let facts = &document["audit"];
     assert_eq!(facts["summary"]["vulnerabilities"], 1);
     assert_eq!(facts["lifecycle"], report["lifecycle"]);
-    assert_eq!(facts["bundled"], report["bundled"]);
+    assert_eq!(
+        facts["bundled"],
+        with_archive_actionability(report["bundled"].clone(), false)
+    );
     let decisions = &facts["remediation"];
     assert_eq!(
         decisions["recommendations"][0]["changes"][0]["target_version"],
@@ -107,7 +126,10 @@ fn audit_bundled_only_is_conditional_and_details_keep_evidence() {
     assert_eq!(facts["summary"]["vulnerabilities"], 0);
     assert_eq!(facts["remediation"]["status"], "not_needed");
     assert_eq!(facts["incomplete"], false);
-    assert_eq!(facts["bundled"], report["bundled"]);
+    assert_eq!(
+        facts["bundled"],
+        with_archive_actionability(report["bundled"].clone(), false)
+    );
 }
 
 fn write_ignores(root: &Path) {
@@ -163,7 +185,8 @@ fn audit_bundled_exact_ignores_survive_archive_and_keep_a_separate_gap() {
             live["bundled"]["groups"][0]["ignored_advisories"][0],
             json!({"id":"BUNDLE-1","reason":"First fixture exception"})
         );
-        assert_eq!(live["bundled"]["coverage"], report["bundled"]["coverage"]);
+        let expected = with_archive_actionability(report["bundled"].clone(), gap);
+        assert_eq!(live["bundled"]["coverage"], expected["coverage"]);
         let stored: Value =
             serde_json::from_slice(&fs::read(&archive).expect("archive")).expect("JSON");
         assert_eq!(stored["schema_version"], 2);
@@ -207,6 +230,10 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
     let ignored_limit = document(&show(&report, &["--json"]), 0);
     assert_eq!(ignored_limit["incomplete"], true);
     assert_eq!(ignored_limit["actionable_incomplete"], false);
+    assert_eq!(
+        ignored_limit["bundled"]["coverage"]["checked_artifacts"][0]["actionable"],
+        false
+    );
     let compact = stdout(&show(&report, &["--quiet"]));
     assert!(compact.contains("The service does not support checking 1 archive in this report"));
     assert!(!compact.contains("build-fixture-linux-x64-2.0.0.tgz"));
@@ -221,6 +248,11 @@ fn audit_bundled_report_distinguishes_absence_empty_and_unanswered_checks() {
     assert_eq!(unchecked.status.code(), Some(1));
     assert!(prose(&stdout(&unchecked)).contains("could not confirm what the service checked"));
     assert!(!stdout(&unchecked).contains("future-status"));
+    let unchecked = document(&show(&report, &["--json"]), 1);
+    assert_eq!(
+        unchecked["bundled"]["coverage"]["checked_artifacts"][0]["actionable"],
+        true
+    );
     report.as_object_mut().expect("report").remove("bundled");
     assert!(
         document(&show(&report, &["--json"]), 0)
@@ -309,7 +341,7 @@ fn audit_bundled_gradle_identifies_the_api_upload_once_for_matching_gaps() {
     }
     assert_eq!(
         document(&show(&report, &["--json"]), 1)["bundled"],
-        report["bundled"]
+        with_archive_actionability(report["bundled"].clone(), false)
     );
 }
 
@@ -376,7 +408,10 @@ fn audit_bundled_raw_v5_and_old_envelopes_keep_archive_bindings() {
         fs::write(&path, serde_json::to_vec(&saved).expect("saved report")).expect("analysis");
         let output = document(&offline(&path, &["--json"]), 1);
         assert_eq!(output["analysis"]["producer_schema_version"], version);
-        assert_eq!(output["bundled"], raw["bundled"]);
+        assert_eq!(
+            output["bundled"],
+            with_archive_actionability(raw["bundled"].clone(), false)
+        );
     }
 }
 
@@ -411,7 +446,10 @@ fn audit_combined_bad_references_do_not_hide_lifecycle_or_bundle_facts() {
     report["remediation"]["scope_causes"][0]["scope"]["finding_refs"] = json!([7]);
     let facts = document(&show(&report, &["--json"]), 1);
     assert_eq!(facts["incomplete"], true);
-    assert_eq!(facts["bundled"], report["bundled"]);
+    assert_eq!(
+        facts["bundled"],
+        with_archive_actionability(report["bundled"].clone(), false)
+    );
     assert_eq!(facts["lifecycle"], report["lifecycle"]);
     assert!(facts.get("remediation").is_none());
 }

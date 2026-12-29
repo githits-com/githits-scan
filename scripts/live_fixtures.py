@@ -285,7 +285,7 @@ def detect(binary, fixture, root, environment):
         )
 
 
-def observe_fixture(binary, fixture, root, environment, workspace):
+def observe_fixture(binary, fixture, root, environment, workspace, project_report=reports.project):
     checks = fixture["checks"]
     snapshot = {}
     sbom = None
@@ -309,7 +309,7 @@ def observe_fixture(binary, fixture, root, environment, workspace):
             acquire_token(environment, workspace) if name in ONLINE else None,
         )
         try:
-            snapshot[name] = reports.project(name, document, code, checks[name])
+            snapshot[name] = project_report(name, document, code, checks[name])
         except (reports.BadReport, reports.Regression) as error:
             raise type(error)(f"{context}: {error}") from error
         if name == "sbom" and "license_policy" in checks:
@@ -374,7 +374,12 @@ def write_baseline(path, contents):
 def execute(options, workspace=ROOT, fixtures_path=FIXTURES, environment=None):
     if environment is None:
         environment = os.environ
+    clean_projects = getattr(options, "clean_projects", False)
+    if clean_projects:
+        fixtures_path /= "clean-projects"
     selected = select_fixtures(fixtures_path / "fixtures.json", getattr(options, "fixture", None))
+    if clean_projects and any(fixture["checks"].keys() != {"audit"} for fixture in selected):
+        raise UsageError("Clean-project fixtures need exactly one audit")
     jobs = sum(len(fixture["checks"].keys() & set(ONLINE)) for fixture in selected)
     if options.command == "list":
         for fixture in selected:
@@ -388,10 +393,21 @@ def execute(options, workspace=ROOT, fixtures_path=FIXTURES, environment=None):
         fixture["id"]: baseline_at(baseline_dir / f"{fixture['id']}.json", fixture["checks"], creating)
         for fixture in selected
     }
+    if clean_projects:
+        for fixture_id, baseline in baselines.items():
+            if baseline:
+                try:
+                    reports.clean_project_evidence(baseline["audit"])
+                except (KeyError, reports.BadReport) as error:
+                    raise UsageError(
+                        f"{fixture_id} has an invalid clean-project baseline. "
+                        "Restore the reviewed baseline before checking this project."
+                    ) from error
     check_count = sum(len(fixture["checks"]) for fixture in selected)
     print(f"{options.command}: {', '.join(baselines)}. {check_count} checks, {jobs} planned API jobs.",
           flush=True)
     binary = scan_binary(options.binary, workspace, environment)
+    project_report = reports.clean_project_audit if clean_projects else reports.project
     snapshots = {}
     with tempfile.TemporaryDirectory(prefix="scan-live-fixtures-") as temp:
         for fixture in selected:
@@ -402,17 +418,27 @@ def execute(options, workspace=ROOT, fixtures_path=FIXTURES, environment=None):
             fixture_id = fixture["id"]
             print(f"Running {fixture_id}", flush=True)
             snapshots[fixture_id] = observe_fixture(
-                binary, fixture, Path(temp) / fixture_id, environment, workspace
+                binary, fixture, Path(temp) / fixture_id, environment, workspace, project_report
             )
 
     changed = False
     for fixture_id, snapshot in snapshots.items():
-        changed |= compare(fixture_id, baselines[fixture_id], snapshot, creating)
+        if clean_projects:
+            baseline = baselines[fixture_id]
+            changed |= reports.compare_clean_project(fixture_id, baseline.get("audit"), snapshot["audit"])
+        else:
+            changed |= compare(fixture_id, baselines[fixture_id], snapshot, creating)
     if creating:
         baseline_dir.mkdir(parents=True, exist_ok=True)
         for fixture_id, snapshot in snapshots.items():
             write_baseline(baseline_dir / f"{fixture_id}.json", json_lines(snapshot))
         print(f"Refreshed {len(snapshots)} baselines. Review their git diff before committing.")
+        return 0
+    if clean_projects:
+        if changed:
+            print("Scan reported new unfinished checks that contribute to audit exit 1.")
+            return 1
+        print(f"No new unfinished checks that contribute to audit exit 1 across {len(snapshots)} projects.")
         return 0
     if changed:
         print("Stable evidence changed. Review the differences before refreshing a baseline.")
@@ -424,12 +450,15 @@ def execute(options, workspace=ROOT, fixtures_path=FIXTURES, environment=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="Show fixture IDs and checks without contacting the API")
     for command, help_text in (
+        ("list", "Show fixture IDs and checks without contacting the API"),
         ("check", "Verify fixtures against their baselines"),
         ("refresh", "Verify authored expectations and update selected baselines"),
     ):
         subparser = commands.add_parser(command, help=help_text)
+        subparser.add_argument("--clean-projects", action="store_true", help="Use the clean-project corpus")
+        if command == "list":
+            continue
         subparser.add_argument("--fixture", metavar="ID", help="Run one fixture. Default is all.")
         subparser.add_argument("--binary", type=Path, metavar="PATH", help="Use an existing Scan binary")
     try:

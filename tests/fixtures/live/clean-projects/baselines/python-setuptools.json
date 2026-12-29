@@ -1,0 +1,109 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "CVE-2026-145817",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-2gh9-8m4r-2xwh",
+          "bundled_component": "platformdirs 4.2.2",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/platformdirs/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-58pv-8j8x-9vj2",
+          "bundled_component": "jaraco-context 5.3.0",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/jaraco/context.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-5pjc-393q-rwmf",
+          "bundled_component": "platformdirs 4.2.2",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/platformdirs/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-8rrh-rw8j-w5fx",
+          "bundled_component": "wheel 0.45.1",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/wheel/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-9w45-w2cj-r5hx",
+          "bundled_component": "platformdirs 4.2.2",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/platformdirs/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-h35f-9h28-mq5c",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-jmm4-8x35-q6fq",
+          "bundled_component": "platformdirs 4.2.2",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/platformdirs/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-rjcv-6975-fwqp",
+          "bundled_component": "platformdirs 4.2.2",
+          "files": [
+            "/packages/a3/dc/17031897dae0efacfea57dfd3a82fdd2a2aeb58e0ff71b77b87e44edc772/setuptools-80.9.0-py3-none-any.whl"
+          ],
+          "member_paths": [
+            "setuptools/_vendor/platformdirs/__init__.py"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        },
+        {
+          "advisory": "GHSA-xmj3-9gf7-h52w",
+          "files": [
+            "uv.lock"
+          ],
+          "package": "pypi:setuptools@80.9.0"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": []
+    }
+  }
+}

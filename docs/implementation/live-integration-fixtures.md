@@ -86,6 +86,55 @@ The runner uses exit 0 for success, 1 for failed expectations or stable
 differences, 2 for invalid invocation or fixture data, and 3 when it cannot
 stage an input, authenticate, execute Scan or get a usable document.
 
+## Check for newly unfinished audits
+
+Run the clean-project corpus before a service change reaches users.
+
+```sh
+python3 scripts/live_fixtures.py check --clean-projects
+```
+
+The command runs ten audits and uses one analysis unit per project. It needs
+the current Scan binary and uses the same credential handling as the other
+fixtures. To check a different service origin, set `GITHITS_API_URL` and
+provide a matching `GITHITS_API_TOKEN`.
+
+Exit 1 identifies new unfinished checks that Scan marks as contributing to
+audit exit 1. Existing unfinished checks are part of the reviewed baseline.
+The report shows cleared checks and new confirmed or archive-specific
+advisories separately. New advisories, updates and deprecations pass.
+Baselines and reports must include Scan's per-check actionability. When the
+service identifies vendored paths only in its explanation, the runner uses
+those paths to distinguish unfinished checks inside the same archive.
+
+The release rehearsal uses the default fixture corpus. To record updated
+clean-project baselines, run `refresh --clean-projects` against the reference
+service and review the diffs before committing them. Use `--fixture ID` to
+limit a check or refresh to one project.
+
+### Clean-project inputs
+
+The authored projects pin direct requirements and the committed locks pin
+transitive versions and artifact evidence. npm 11.21.3 generated the npm
+locks with `install --package-lock-only --ignore-scripts`. uv 0.13.15
+generated the Python locks from PyPI for Python 3.12 without installing
+packages. The torch lock targets Linux ARM64 to keep the project small while
+selecting a Linux wheel. The Gradle project reuses the authored classpath
+lock below.
+
+| Fixture | What it exercises |
+| --- | --- |
+| esbuild 0.28.2 | Separate npm platform tarballs containing Go executables on a release with a history of unfinished checks |
+| Rollup 4.34.8 | Separate GNU and musl Linux npm packages containing native bindings |
+| is-number 7.0.0 | Plain JavaScript package |
+| jiter 0.21.0 | Native Python extension in manylinux and musllinux wheels, including the musllinux release previously affected by unfinished checks |
+| orjson 3.10.15 | Native Python extension with a separate set of platform wheels |
+| torch 2.7.0 | Linux wheel containing PyTorch native libraries |
+| pip 25.3 | Universal wheel with vendored Python and known open checks |
+| setuptools 80.9.0 | Universal wheel with a separate set of vendored Python packages and known advisories |
+| packaging 25.0 | Pure Python wheel |
+| Commons Lang 3.12.0 | Gradle JAR selection and the known gap when Scan cannot establish its checksum |
+
 ## Add coverage
 
 Give each fixture a unique ID, ecosystem and set of checks. Pin a public GitHub
@@ -150,6 +199,7 @@ specify the files. Set `actionable` to `false` for a non-actionable exclusion.
 
 The Python runner owns acquisition, fixture verification and comparison against
 Scan's public JSON. Scan owns discovery, upload selection, authentication of
-API requests, report decoding and retry behavior. Ordinary CI runs offline
-runner tests. The [release-candidate rehearsal](release-process.md#rehearsal-and-release-gates)
+API requests, report decoding and retry behavior.
+Run the runner's [offline tests](../guidelines/TESTING.md#running-tests)
+when changing it. The [release-candidate rehearsal](release-process.md#rehearsal-and-release-gates)
 checks the whole corpus against its verified commit before tagging.

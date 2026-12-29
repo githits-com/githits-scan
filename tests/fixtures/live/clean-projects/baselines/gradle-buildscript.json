@@ -1,0 +1,61 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "CVE-2026-159123",
+          "files": [
+            "buildscript-gradle.lockfile"
+          ],
+          "package": "maven:org.apache.commons:commons-lang3@3.12.0"
+        },
+        {
+          "advisory": "CVE-2026-159125",
+          "files": [
+            "buildscript-gradle.lockfile"
+          ],
+          "package": "maven:org.apache.commons:commons-lang3@3.12.0"
+        },
+        {
+          "advisory": "CVE-2026-159126",
+          "files": [
+            "buildscript-gradle.lockfile"
+          ],
+          "package": "maven:org.apache.commons:commons-lang3@3.12.0"
+        },
+        {
+          "advisory": "GHSA-j288-q9x7-2f5v",
+          "files": [
+            "buildscript-gradle.lockfile"
+          ],
+          "package": "maven:org.apache.commons:commons-lang3@3.12.0"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": [
+        {
+          "actionable": true,
+          "advisories": [],
+          "check": "dependency information",
+          "files": [
+            "buildscript-gradle.lockfile"
+          ],
+          "message": "dependency relationships not recorded",
+          "package": "",
+          "reason": "dependency relationships not recorded"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "digest": "",
+          "files": [],
+          "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
+          "package": "maven:org.apache.commons:commons-lang3@3.12.0",
+          "platform": "",
+          "reason": "gradle_jar_checksum_unrecorded"
+        }
+      ]
+    }
+  }
+}

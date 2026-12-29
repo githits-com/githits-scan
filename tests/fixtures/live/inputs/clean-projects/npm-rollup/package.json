@@ -1,0 +1,8 @@
+{
+  "name": "fixture-rollup",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "rollup": "4.34.8"
+  }
+}
