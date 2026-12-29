@@ -56,7 +56,14 @@ impl State {
             recommendations: data
                 .recommendations
                 .iter()
-                .map(|record| Record::new(record, &r.findings.vulnerabilities, &requesters))
+                .map(|record| {
+                    Record::new(
+                        record,
+                        &r.findings.vulnerabilities,
+                        &requesters,
+                        &data.trace,
+                    )
+                })
                 .collect(),
             path_explanations: data
                 .path_explanations
@@ -216,6 +223,9 @@ pub(in crate::commands::audit) struct Record {
     pub addressed_indices: Vec<usize>,
     #[serde(skip)]
     pub remaining_indices: Vec<usize>,
+    /// Old coordinates left in their original lockfile after a scoped edit.
+    #[serde(skip)]
+    pub unchanged_copies: BTreeSet<(String, String)>,
     /// Findings represented anywhere in this alternative.
     #[serde(skip)]
     pub finding_indices: BTreeSet<usize>,
@@ -299,7 +309,13 @@ impl Record {
         r: &wire::Recommendation,
         findings: &[Vulnerability],
         requesters: &Requesters<'_>,
+        trace: &wire::Trace,
     ) -> Self {
+        let edited: BTreeSet<_> = r
+            .changes
+            .iter()
+            .flat_map(|c| c.occurrence_refs.iter().flatten())
+            .collect();
         Self {
             occurrence_scope: None,
             subject: coordinate(&r.subject),
@@ -339,6 +355,19 @@ impl Record {
             request_checks: r.request_checks.clone(),
             addressed_indices: r.addressed_finding_refs.clone(),
             remaining_indices: r.remaining_finding_refs.clone(),
+            unchanged_copies: r
+                .remaining_occurrence_refs
+                .iter()
+                .flatten()
+                .filter(|i| !edited.contains(i))
+                .filter_map(|&i| {
+                    let finding = trace.occurrences.get(i)?;
+                    Some((
+                        coordinate(finding.coordinate.as_ref()?),
+                        finding.path.clone(),
+                    ))
+                })
+                .collect(),
             finding_indices: r.finding_refs().copied().collect(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),
             remaining_findings: resolve(&r.remaining_finding_refs, findings),

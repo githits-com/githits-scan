@@ -165,6 +165,86 @@ fn audit_fix_explanations_scope_advisories_to_the_displayed_candidate() {
 }
 
 #[test]
+fn audit_fix_explanations_save_unresolved_target_advisory_evidence() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    input["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!(["1.1.1"]);
+    let record = &mut input["remediation"]["recommendations"][0];
+    record["outcome"] = "indeterminate".into();
+    record["addressed_finding_refs"] = json!([]);
+    record["remaining_finding_refs"] = json!([0]);
+    record["advisory_checks"] = json!([{
+        "registry":"npm", "name":"demo", "version":"1.1.1", "advisory_status":"unknown",
+        "advisory_ids":[], "unresolved_advisory_ids":["GHSA-demo"]
+    }]);
+    let root = repo();
+    let mocked = server(&serde_json::to_vec(&input).expect("report"));
+    let saved = root.path().join("unresolved.json");
+    let path = saved.to_str().expect("save path");
+    let live = rendered(&run(
+        root.path(),
+        Some(&mocked.origin()),
+        &["--save-analysis", path, "--no-color"],
+    ));
+    assert!(
+        live.contains("No checked update fixes these findings."),
+        "{live}"
+    );
+    assert!(rendered(&offline(&saved, &["--no-color"])).ends_with(&live));
+    let stored: Value =
+        serde_json::from_slice(&fs::read(saved).expect("saved report")).expect("report JSON");
+    assert_eq!(
+        stored["producer_report"]["remediation"]["recommendations"][0]["advisory_checks"][0]["unresolved_advisory_ids"],
+        json!(["GHSA-demo"])
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_a_rejected_path_blocker_with_its_retry() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    input["remediation"]["path_explanations"][0]["causes"] = json!([
+        {"kind":"blocker", "operation":"advisories", "reason":"introduced_affected_release", "next_action":"consider_another_release",
+         "witness":{"coordinate":{"name":"demo", "version":"2.0.0", "registry":"npm"}, "advisory_ids":["GHSA-path"]}},
+        {"kind":"unavailable", "operation":"advisories", "reason":"source_incomplete", "next_action":"retry_after_provider_recovers", "witness":{}}
+    ]);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        compact.contains("The advisory check for npm:demo@2.0.0 found GHSA-path."),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Retry the check after the provider recovers."),
+        "{compact}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_added_branch_advisories_and_lookup_failures() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    input["remediation"]["recommendations"][0]["changes"][0]["added_dependencies"] = json!([{
+        "name":"added", "authored_name":"added", "registry":"npm", "scope":"runtime",
+        "requested_requirement":"^2", "requirement_status":"recorded", "selection_basis":"registry_resolution",
+        "selected_version":"2.0.0", "coordinates":[{"name":"added", "version":"2.0.0", "registry":"npm", "advisory_status":"affected", "advisory_ids":["GHSA-branch"]}],
+        "issues":[{"operation":"release", "reason":"timeout", "coordinate":{"name":"child", "version":"1.0.0", "registry":"npm"}}]
+    }]);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        compact.contains("Adds added 2.0.0, which is affected by GHSA-branch."),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Release metadata lookup for npm:child@1.0.0"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("the registry lookup timed out"),
+        "{compact}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_keep_an_unscoped_source_limit_visible() {
     let mut input = combined_decisions();
     input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
@@ -818,9 +898,9 @@ fn audit_fix_explanations_keep_explicit_project_action_with_its_candidate() {
     row["reason"] = "project_requirement_blocks_fix".into();
     row["facts"] = json!({
         "package": {"name": "demo"}, "path": "package.json", "requirement": "^1",
-        "candidate": {"name": "demo", "version": "2.0.0"}
+        "candidate": {"name": "demo", "version": "1.1.1"}
     });
-    row["next_step"] = "Allow demo 2.0.0 in package.json.".into();
+    row["next_step"] = "Allow demo 1.1.1 in package.json.".into();
     input["fix_explanations"] = json!([row]);
     input["remediation"]["recommendations"][0]["causes"] = json!([{
         "kind":"blocker","operation":"request","reason":"project_request_change",
@@ -845,11 +925,23 @@ fn audit_fix_explanations_keep_explicit_project_action_with_its_candidate() {
             "{path}: {compact}"
         );
         assert!(
-            compact.contains("To try 2.0.0: Allow demo 2.0.0 in package.json."),
+            compact.contains("To try 1.1.1: Allow demo 1.1.1 in package.json."),
             "{compact}"
         );
         assert!(compact.contains("npm:demo 1.0.0 -> 1.1.1"), "{compact}");
     }
+    input["fix_explanations"][0]["facts"]["path"] = "package.json".into();
+    input["fix_explanations"][0]["facts"]["candidate"]["version"] = "2.0.0".into();
+    input["fix_explanations"][0]["next_step"] = "Allow demo 2.0.0 in package.json.".into();
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        compact.contains("To try 2.0.0: Allow demo 2.0.0 in package.json."),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("would require changing the project requirement to allow 1.1.1."),
+        "{compact}"
+    );
 }
 
 #[test]

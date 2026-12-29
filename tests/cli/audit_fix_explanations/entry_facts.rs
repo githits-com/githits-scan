@@ -60,7 +60,7 @@ fn starts_update(line: &&str) -> bool {
 }
 
 fn update(entry: &[&str], changes: &[String]) -> String {
-    let update = find_update(entry, changes);
+    let update = find_update(entry, changes, |_| true);
     assert!(
         update.is_some(),
         "no update block contains {changes:?} in {entry:?}"
@@ -68,7 +68,11 @@ fn update(entry: &[&str], changes: &[String]) -> String {
     update.expect("matching update block")
 }
 
-fn find_update(entry: &[&str], changes: &[String]) -> Option<String> {
+fn find_update(
+    entry: &[&str],
+    changes: &[String],
+    matches_evidence: impl Fn(&str) -> bool,
+) -> Option<String> {
     let starts: Vec<_> = entry
         .iter()
         .enumerate()
@@ -94,6 +98,7 @@ fn find_update(entry: &[&str], changes: &[String]) -> Option<String> {
                 .filter(|change| contains_change(&edits, change))
                 .count();
             edits.matches(" -> ").count() == shown
+                && matches_evidence(block)
                 && (shown == changes.len()
                     || shown > 0
                         && edits.contains(&format!(
@@ -144,19 +149,16 @@ fn check_unchecked_request(request: &Value, block: &str, details: &str) {
     let owner = string(&request["owner"]["name"]);
     let dependency = string(&request["dependency_name"]);
     let range = string(&request["requested_requirement"]);
-    assert!(
-        block.contains(&format!("{dependency} requirements"))
-            && block.contains(&format!(
-                "{owner}@{} needs {range}",
-                string(&request["owner"]["version"])
-            )),
-        "missing unchecked requirement for {owner} {dependency} {range}: {block}"
+    let requirement = format!(
+        "{owner}@{} requires {dependency} {range}",
+        string(&request["owner"]["version"])
     );
     assert!(
-        details.contains(&format!(
-            "{owner}@{} requires {dependency} {range}",
-            string(&request["owner"]["version"])
-        )),
+        block.contains(&requirement),
+        "missing unchecked requirement {requirement}: {block}"
+    );
+    assert!(
+        details.contains(&requirement),
         "missing detailed unchecked requirement for {owner} {dependency} {range}"
     );
 }
@@ -225,6 +227,25 @@ fn check_remaining_advisory(record: &Value, finding: &Value, block: &str) {
     }
 }
 
+fn preserves_unchanged_findings(record: &Value, findings: &[Value], block: &str) -> bool {
+    let open = advisory_line(block, "Still open with this update");
+    finding_refs(record, "remaining_finding_refs", findings)
+        .filter(|f| direct_change(record, f).is_none())
+        .all(|f| {
+            open.contains(string(&f["advisory_id"])) || open.contains("(see --details or --json)")
+        })
+}
+
+fn finding_refs<'a>(
+    record: &'a Value,
+    field: &str,
+    findings: &'a [Value],
+) -> impl Iterator<Item = &'a Value> + Clone {
+    rows(&record[field])
+        .iter()
+        .filter_map(move |index| findings.get(usize::try_from(index.as_u64()?).ok()?))
+}
+
 fn check_omitted_update(record: &Value, recommendations: &[Value]) {
     let findings = rows(&record["addressed_finding_refs"]);
     if findings.is_empty() {
@@ -278,9 +299,7 @@ fn evidence(input: &Value) -> (String, String) {
         if changes.is_empty() {
             continue;
         }
-        let addressed = rows(&record["addressed_finding_refs"])
-            .iter()
-            .filter_map(|index| findings.get(usize::try_from(index.as_u64()?).ok()?));
+        let addressed = finding_refs(record, "addressed_finding_refs", findings);
         let original = coordinate(&record["subject"]);
         let subject = if record["outcome"] == "partial"
             && !addressed
@@ -301,7 +320,9 @@ fn evidence(input: &Value) -> (String, String) {
                 "detail omitted {subject}: {change}"
             );
         }
-        let Some(block) = find_update(&subject_entry, &changes) else {
+        let Some(block) = find_update(&subject_entry, &changes, |block| {
+            preserves_unchanged_findings(record, findings, block)
+        }) else {
             check_omitted_update(record, recommendations);
             continue;
         };
@@ -313,10 +334,7 @@ fn evidence(input: &Value) -> (String, String) {
             "Advisory fixes to verify"
         };
         check_update_advisories(&block, addressed.clone(), label);
-        let remaining = rows(&record["remaining_finding_refs"])
-            .iter()
-            .filter_map(|index| findings.get(usize::try_from(index.as_u64()?).ok()?));
-        for finding in remaining {
+        for finding in finding_refs(record, "remaining_finding_refs", findings) {
             check_remaining_advisory(record, finding, &block);
         }
         let block = super::prose(&block);
@@ -411,6 +429,62 @@ fn synthetic_report() -> Value {
     ]);
     report["remediation"]["recommendations"] = json!([a, b, c]);
     report
+}
+
+#[test]
+fn audit_fix_explanations_do_not_credit_a_fix_to_an_untouched_copy() {
+    let mut report = synthetic_report();
+    report["findings"]["vulnerabilities"][1]["verified_remedies"] = json!(["1.1.1"]);
+    let remediation = &mut report["remediation"];
+    let old = remediation["trace"]["occurrences"][0].clone();
+    remediation["trace"]["occurrences"]
+        .as_array_mut()
+        .expect("trace")
+        .push(old);
+    let mut candidate = remediation["recommendations"][0].clone();
+    candidate["outcome"] = "partial".into();
+    candidate["occurrence_refs"] = json!([0, 3]);
+    candidate["remaining_occurrence_refs"] = json!([3]);
+    remediation["recommendations"] = json!([candidate]);
+    let compact = output(&report, &["--no-color"]);
+    let entry = entry(&compact, "npm:demo@1.0.0").join("\n");
+    assert!(
+        advisory_line(&entry, "Still installed on another route").contains("GHSA-overlap"),
+        "{entry}"
+    );
+    assert!(
+        !advisory_line(&entry, "Would address").contains("GHSA-overlap"),
+        "{entry}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_distinct_project_and_target_conflicts() {
+    let mut report = synthetic_report();
+    let mut first = report["remediation"]["recommendations"][0].clone();
+    first["checks"]["requirements"] = "blocked".into();
+    first["limitations"] = json!(["incompatible_recommendations"]);
+    let mut second = first.clone();
+    second["changes"][0]["conflicting_target_versions"] = json!(["1.1.9"]);
+    second["project_verification"] = json!({"outcome":"not_checked", "scopes":[{
+        "outcome":"not_checked", "change_refs":[0,1], "paths":["package-lock.json"]
+    }]});
+    report["remediation"]["recommendations"] = json!([first, second]);
+    let output = output(&report, &["--no-color"]);
+    let entry = entry(&output, "npm:demo@1.0.0").join("\n");
+    assert_eq!(
+        entry.matches("npm:demo 1.0.0 -> 1.1.1").count(),
+        2,
+        "{entry}"
+    );
+    assert!(
+        entry.contains("conflicts with selecting demo 1.1.9"),
+        "{entry}"
+    );
+    assert!(
+        entry.contains("Do not combine conflicting recommendations."),
+        "{entry}"
+    );
 }
 
 #[test]

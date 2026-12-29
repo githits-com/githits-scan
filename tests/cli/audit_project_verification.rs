@@ -668,7 +668,7 @@ fn audit_project_verification_compact_names_each_blocker_and_affected_release_on
         "finding_refs": [0], "reason": "dependency_requirement_blocks_fix", "message": explanation,
         "next_step": null, "facts": {
             "blocker": {"name": "Werkzeug", "version": "2.3.8"}, "package": {"name": "flask"},
-            "requirement": "<3", "path": "uv.lock"
+            "requirement": "<3", "path": "uv.lock", "candidate":{"version":"3.1.3"}
         }
     }]);
     let action = &mut producer["remediation"]["recommendations"][0];

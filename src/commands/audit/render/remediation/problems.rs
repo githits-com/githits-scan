@@ -568,12 +568,7 @@ fn write_entry(
         out,
     )?;
     let view = notes.view;
-    let shown = group
-        .explanations
-        .iter()
-        .filter_map(|&i| preview.groups[i].requirement())
-        .collect();
-    write_alternatives(view, group, data, scope, &shown, out)?;
+    write_alternatives(view, group, data, scope, preview, out)?;
     let mut has_candidate = group
         .alternatives
         .iter()
@@ -692,7 +687,7 @@ fn write_alternatives(
     group: &Group<'_>,
     data: &Remediation,
     scope: &CompactChecks<'_>,
-    shown: &BTreeSet<presentation::Requirement>,
+    preview: &super::fix_explanations::Preview<'_>,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let context = Context::new(group.alternatives.iter().flat_map(|a| facts(a.record)));
@@ -706,11 +701,16 @@ fn write_alternatives(
         }
         let mut checks = BTreeSet::new();
         let render = |action: &Alternative<'_>| {
+            let mut shown = group
+                .explanations
+                .iter()
+                .filter_map(|&i| preview.groups[i].requirement(action.record))
+                .collect();
             action.plan(&data.status, &context).compact_terminal(
                 action.record,
                 scope,
                 &data.limits.reasons,
-                &mut shown.clone(),
+                &mut shown,
             )
         };
         let first = render(alternative);
@@ -741,6 +741,7 @@ fn write_alternatives(
             "Advisory fixes to verify",
             "Fix not confirmed",
             "Still open with this update",
+            "Still installed on another route",
         ] {
             let indices = effects.remove(label).unwrap_or_default();
             super::lines(
@@ -826,6 +827,13 @@ fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<
     let Some(change) = changes.next() else {
         return Some("Still open with this update");
     };
+    if record
+        .unchanged_copies
+        .iter()
+        .any(|(package, path)| package == &finding.package && finding.files.contains(path))
+    {
+        return Some("Still installed on another route");
+    }
     if changes.next().is_some() {
         return Some("Fix not confirmed");
     }
@@ -895,6 +903,10 @@ fn same_update(block: &[&Alternative<'_>], b: &Alternative<'_>, scope: &CompactC
     let b_record = b.record;
     a.qualification == b.qualification
         && a_record.checks.advisories == b_record.checks.advisories
+        && a_record.checks.requirements == b_record.checks.requirements
+        && a_record.project_verification == b_record.project_verification
+        && a_record.blockers() == b_record.blockers()
+        && a_record.causes == b_record.causes
         && scope.needs_project_file(a_record) == scope.needs_project_file(b_record)
         && a_record.changes.len() == b_record.changes.len()
         && a_record
@@ -923,6 +935,7 @@ fn same_edit(a: &Change, b: &Change) -> bool {
         && a.strategy == b.strategy
         && a.paths == b.paths
         && a.occurrence_refs == b.occurrence_refs
+        && a.conflicting_target_versions == b.conflicting_target_versions
 }
 
 fn scoped_advisory_lines(

@@ -7,7 +7,7 @@ use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
 use crate::catalog::{Owner, Role, classify, sibling_path};
 use crate::commands::audit::presentation::{Requirement, requirement_key};
-use crate::commands::audit::view::remediation::Remediation;
+use crate::commands::audit::view::remediation::{Record, Remediation};
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
 use crate::style::Palette;
@@ -41,9 +41,17 @@ impl<'a> Group<'a> {
     }
 
     /// Compare a displayed requirement to native check evidence without changing the message.
-    pub(super) fn requirement(&self) -> Option<Requirement> {
+    pub(super) fn requirement(&self, record: &Record) -> Option<Requirement> {
         let facts = &self.row.facts;
         let package = facts.get("package")?.get("name")?.as_str()?;
+        let target = self.candidate_version()?;
+        if !record
+            .changes
+            .iter()
+            .any(|c| c.data.name == package && c.data.target_version == target)
+        {
+            return None;
+        }
         let range = facts.get("requirement")?.as_str()?;
         let path = facts.get("path")?.as_str()?;
         let (owner, version) = match self.row.reason.as_str() {
@@ -358,9 +366,9 @@ impl<'a> Preview<'a> {
         {
             let _ = write!(
                 message,
-                " Include {} with {} when you rerun the audit.",
-                safe(&sibling_path(file, manifest)),
-                safe(file)
+                " If you only supplied {}, include {} in the audit.",
+                safe(file),
+                safe(&sibling_path(file, manifest))
             );
         }
         message

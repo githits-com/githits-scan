@@ -179,7 +179,7 @@ impl Change {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Blocker {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,

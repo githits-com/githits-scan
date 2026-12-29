@@ -15,7 +15,7 @@ use crate::commands::audit::view::remediation::{
     Change, Finding, PathExplanation, Record, Remediation,
 };
 
-use super::{SearchWitness, context, owner, request_text, safe, stopped, subject, unavailable};
+use super::{SearchWitness, context, request_text, safe, stopped, subject, unavailable};
 
 /// One observed check and the supplied evidence that supports it.
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -288,6 +288,18 @@ fn affected(check: &crate::api::audit::remediation::added::CheckedCoordinate) ->
     check.comparison_side.is_none() && check.advisory_status == "affected"
 }
 
+fn release_checks(
+    record: &Record,
+) -> impl Iterator<Item = &crate::api::audit::remediation::added::CheckedCoordinate> {
+    record.advisory_checks.iter().chain(
+        record
+            .changes
+            .iter()
+            .flat_map(|change| change.data.added_dependencies.iter().flatten())
+            .flat_map(|branch| &branch.coordinates),
+    )
+}
+
 /// Keep advisory evidence with the candidate that was actually displayed.
 pub(in crate::commands::audit) fn candidate_advisories<'a>(
     records: &(impl Iterator<Item = &'a Record> + Clone),
@@ -295,7 +307,7 @@ pub(in crate::commands::audit) fn candidate_advisories<'a>(
 ) -> Vec<String> {
     let checks = records
         .clone()
-        .flat_map(|r| &r.advisory_checks)
+        .flat_map(release_checks)
         .filter(|c| affected(c))
         .map(|c| {
             (
@@ -400,11 +412,8 @@ pub(in crate::commands::audit::presentation) fn native_checks(
     shown: &mut BTreeSet<Requirement>,
 ) -> (Vec<Decision>, bool) {
     let mut checks = Vec::new();
-    let mut known_advisories = record
-        .advisory_checks
-        .iter()
-        .any(|c| affected(c) && !c.advisory_ids.is_empty());
-    let mut unchecked = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut known_advisories =
+        release_checks(record).any(|c| affected(c) && !c.advisory_ids.is_empty());
     let mut selectors = BTreeMap::<_, BTreeSet<_>>::new();
     let causes = record.causes.iter().flatten();
     let evidence: Vec<_> = causes
@@ -458,9 +467,6 @@ pub(in crate::commands::audit::presentation) fn native_checks(
             shown.extend(key.iter().cloned());
             continue;
         }
-        if group_unchecked(cause, &mut unchecked) {
-            continue;
-        }
         shown.extend(key.iter().cloned());
         append_check(
             &mut checks,
@@ -480,11 +486,6 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 ),
                 details: Vec::new(),
             }),
-    );
-    checks.extend(
-        unchecked
-            .into_iter()
-            .map(|(dependency, requests)| unchecked_check(&dependency, requests)),
     );
     (checks, known_advisories)
 }
@@ -517,17 +518,6 @@ fn native_decision(cause: &Cause, record: &Record, request: Option<&Request>) ->
     check
 }
 
-fn unchecked_check(dependency: &str, requests: BTreeSet<String>) -> Decision {
-    Decision {
-        summary: format!(
-            "GitHits did not check these {} requirements: {}.",
-            safe(dependency),
-            requests.into_iter().collect::<Vec<_>>().join(", ")
-        ),
-        details: Vec::new(),
-    }
-}
-
 fn compact_request<'a>(
     cause: &Cause,
     target: impl Fn(&Request) -> Option<&'a str>,
@@ -541,40 +531,6 @@ fn compact_request<'a>(
         ));
     }
     None
-}
-
-fn group_unchecked(cause: &Cause, groups: &mut BTreeMap<String, BTreeSet<String>>) -> bool {
-    let routine =
-        cause.reason == "native_applicability_not_checked" && cause.next_action == "none_available";
-    let mut requests = routine
-        .then(|| {
-            serde_json::from_value::<SearchWitness>(Value::Object(cause.witness.clone()))
-                .ok()?
-                .request_checks
-        })
-        .flatten()
-        .into_iter()
-        .flatten()
-        .flat_map(|check| check.clauses)
-        .filter(|clause| {
-            clause.effective_membership.reason.as_deref()
-                == Some("native_applicability_not_checked")
-        })
-        .filter_map(|clause| {
-            let request = clause.request;
-            let owner = owner(&request.owner.name, request.owner.version.as_deref());
-            let requirement = safe(request.requested_requirement.as_deref()?);
-            Some((
-                request.dependency_name?,
-                format!("{owner} needs {requirement} [{}]", safe(&request.path)),
-            ))
-        })
-        .peekable();
-    let found = requests.peek().is_some();
-    for (dependency, request) in requests {
-        groups.entry(dependency).or_default().insert(request);
-    }
-    found
 }
 
 fn unrecorded_selector(cause: &Cause) -> Option<(String, String, String)> {
@@ -795,7 +751,7 @@ pub(in crate::commands::audit) fn actionable_candidates<'a>(
                 path,
                 path.causes
                     .iter()
-                    .filter(|cause| specific_action(&cause.next_action))
+                    .filter(|cause| cause.kind == "blocker" || specific_action(&cause.next_action))
                     .map(|cause| explain_check(cause, true))
                     .collect(),
             )

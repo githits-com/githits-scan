@@ -453,8 +453,6 @@ pub(in crate::commands::audit) struct CompactChecks<'a> {
     /// The report flags recommendations that could conflict if combined.
     conflicts: bool,
     recheck: bool,
-    /// More than one direct npm edit shares the same install steps.
-    npm: bool,
 }
 
 impl<'a> CompactChecks<'a> {
@@ -484,21 +482,22 @@ impl<'a> CompactChecks<'a> {
                 .reasons
                 .iter()
                 .any(|r| r == CHECKED_DEPENDENCY_CHANGED),
-            npm: data
-                .recommendations
-                .iter()
-                .filter(|r| npm_notes(r).next().is_some())
-                .nth(1)
-                .is_some(),
         }
     }
 
     /// Common instructions shown once above the native package entries.
     pub(in crate::commands::audit) fn scope_lines(&self) -> impl Iterator<Item = String> {
-        self.file.iter().map(|file| format!("Lockfile: {}.", safe(file)))
-            .chain(self.conflicts.then(|| "Do not combine changes marked as conflicting.".into()))
-            .chain(self.recheck.then(|| "Recheck combined changes when one update changes a dependency used by another.".into()))
-            .chain(self.npm.then(|| "For checked npm requirement edits, align any override with the new requirement. Run npm install and confirm the target version in the lockfile. Audit again if npm selects a different version.".into()))
+        self.file
+            .iter()
+            .map(|file| format!("Lockfile: {}.", safe(file)))
+            .chain(
+                self.conflicts
+                    .then(|| "Do not combine changes marked as conflicting.".into()),
+            )
+            .chain(self.recheck.then(|| {
+                "Recheck combined changes when one update changes a dependency used by another."
+                    .into()
+            }))
     }
 
     /// Avoid repeating the common lockfile beside a package entry.
@@ -570,8 +569,7 @@ impl<'a> CompactChecks<'a> {
                 .filter(|line| {
                     Some(*line) != input.as_ref() && !self.shared.uv_notes.contains_key(line.trim())
                 })
-                .filter(|line| !self.npm || !npm_notes(record).any(|note| note == line.as_str()))
-                .map(|line| format!("  {}", second_copies(line).unwrap_or_else(|| line.clone()))),
+                .map(|line| format!("  {line}")),
         );
         lines
     }
@@ -630,6 +628,14 @@ impl Plan {
                     .map(|reason| sentence(capitalize(reason.summary.clone()))),
             );
         }
+        let causes = record.causes.as_deref().unwrap_or_default();
+        lines.extend(
+            record
+                .changes
+                .iter()
+                .flat_map(added_branches)
+                .flat_map(|branch| added::branch_issues(branch, causes)),
+        );
         for constraint in &self.constraints {
             lines.push(sentence(capitalize(constraint.summary.clone())));
             lines.extend(constraint.details.iter().cloned());
@@ -640,7 +646,7 @@ impl Plan {
             lines.push(self.unidentified_advisory());
         }
         lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound).into_iter()
-            .filter(|text| !matches!(text.as_str(), "The upgrade conflicts with dependency requirements." | "Do not combine conflicting recommendations." | "Recheck before combining recommendations."))
+            .filter(|text| !matches!(text.as_str(), "The upgrade conflicts with dependency requirements." | "Recheck before combining recommendations."))
             .filter(|text| !shared_uv || text != "The report does not establish whether the project's dependency requirements allow this change.")
             .filter(|text| text != "A proposed version is still affected by known advisories."));
         for cause in checks {
@@ -710,49 +716,5 @@ fn primary_change(record: &Record) -> Option<usize> {
     record.changes.iter().position(|change| {
         let c = &change.data;
         record.subject == format!("{}:{}@{}", c.registry, c.name, c.from_version)
-    })
-}
-
-fn npm_notes(record: &Record) -> impl Iterator<Item = &str> {
-    record
-        .project_verification
-        .iter()
-        .flat_map(|v| &v.scopes)
-        .flat_map(|scope| {
-            let reason = scope.reason.as_ref().filter(|r| {
-                r.code == "npm_recorded_requirements_checked"
-                    && scope
-                        .edits
-                        .iter()
-                        .flatten()
-                        .any(|e| e.kind == "requirement")
-            });
-            scope
-                .conditions
-                .iter()
-                .flatten()
-                .filter(move |c| reason.is_some() && c.code == "npm_direct_override")
-                .map(|c| c.message.as_str())
-                .chain(reason.map(|r| r.message.as_str()))
-                .chain(reason.map(|_| "Review the recorded requirement."))
-        })
-}
-
-fn second_copies(message: &str) -> Option<String> {
-    const END: &str = ". This placement was not checked.";
-    let names = message
-        .strip_suffix(END)?
-        .split(". This placement was not checked. ")
-        .map(|part| {
-            part.strip_prefix("The package manager may install a second copy of ")
-                .and_then(|part| part.split_once(" for "))
-                .map(|(name, _)| name)
-        })
-        .collect::<Option<BTreeSet<_>>>()?;
-    (names.len() > 1).then(|| {
-        format!(
-            "The package manager may install separate copies of {}. Placement was not checked.",
-            names.into_iter().collect::<Vec<_>>().join(", ")
-        )
     })
 }

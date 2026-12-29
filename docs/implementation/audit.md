@@ -277,14 +277,14 @@ updates by package. Within each section packages are ordered by severity.
 Long lists show the three highest severity advisories, an omitted count and
 links to details or JSON. Section notes point to unresolved transitive
 requirements and unchecked project effects. Details retain individual checks
-and candidates. Unchecked requests for the same dependency share a line with
-their owners and ranges. An entry without a candidate keeps available support
-notes and shows up to four fix versions
+and candidates. Unchecked requests retain the individual owners and ranges.
+An entry without a candidate keeps available support notes and shows up to four fix versions
 named in advisories in report order, with a count and a details pointer for
 any more.
 Candidate advisory lines use the exact checks for the displayed action and
 its added releases. Each checked affected target supplies its advisory list
-once. Other
+once. An unchanged installed copy is attributed to its own route, and saved
+analyses preserve undetermined advisory IDs on exact release checks. Other
 rejected releases are available in details. An action names its own target when
 the service supplies one. Whole-project checks that were not run share one
 note per section. A candidate marked as needing a project file has scoped

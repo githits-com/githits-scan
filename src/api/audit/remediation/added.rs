@@ -44,7 +44,11 @@ pub(crate) struct CheckedCoordinate {
     /// Applicable advisory identifiers reported for the coordinate.
     pub advisory_ids: Vec<String>,
     /// Advisory comparisons that the exact release check could not settle.
-    #[serde(default, deserialize_with = "optional", skip_serializing)]
+    #[serde(
+        default,
+        deserialize_with = "optional",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub unresolved_advisory_ids: Option<Vec<String>>,
     /// The installed side, when this is not a candidate advisory check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
