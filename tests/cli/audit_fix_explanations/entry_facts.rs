@@ -779,6 +779,11 @@ fn audit_fix_explanations_distinguish_release_ids_from_locked_component_matches(
         details.contains("BUNDLE-1") && details.contains("BUNDLE-2"),
         "{details}"
     );
+
+    report["remediation"]["recommendations"][0]["advisory_checks"][0]["advisory_ids"] =
+        json!(["BUNDLE-1", "BUNDLE-2"]);
+    let compact = super::prose(&output(&report, &["--no-color"]));
+    assert!(compact.contains("The release check for demo 1.1.1 flagged 2 advisories that also concern components bundled with the locked demo 1.0.0."), "{compact}");
 }
 
 #[test]
@@ -856,6 +861,9 @@ fn audit_fix_explanations_group_unchecked_requirements_for_the_exact_target() {
 #[test]
 fn audit_fix_explanations_render_an_incompatible_joint_assignment_as_a_failed_check() {
     let mut report = synthetic_report();
+    report["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!(["1.1.1"]);
+    report["findings"]["vulnerabilities"][2]["coordinate"] =
+        json!({"registry":"npm", "name":"parent", "version":"2.0.0"});
     let mut attempt = report["remediation"]["recommendations"][0].clone();
     attempt["checks"]["requirements"] = "blocked".into();
     let mut check =
@@ -879,14 +887,17 @@ fn audit_fix_explanations_render_an_incompatible_joint_assignment_as_a_failed_ch
         "{compact}"
     );
     assert!(!compact.contains("Candidate together"), "{compact}");
+    assert!(!compact.contains("gives no specific reason"), "{compact}");
     assert!(compact.contains("For npm:demo@1.1.1, GHSA-example has an invalid affected range. Retry the check after the provider recovers."), "{compact}");
     let checks = &mut report["remediation"]["recommendations"][0]["request_checks"];
     checks[0]["path"] = "other/package-lock.json".into();
     checks[0]["clauses"][0]["request"]["path"] = "other/package-lock.json".into();
+    report["remediation"]["recommendations"][0]["causes"][0]["witness"]["advisory_gaps"][0]["next_step"] =
+        "Check the publisher's version ranges.".into();
     let compact = output(&report, &["--no-color"]);
     assert!(compact.contains("Candidate together"), "{compact}");
     assert!(!compact.contains("Failed check:"), "{compact}");
-    assert!(super::prose(&compact).contains("For npm:demo@1.1.1, GHSA-example has an invalid affected range. Retry the check after the provider recovers."), "{compact}");
+    assert!(super::prose(&compact).contains("For npm:demo@1.1.1, GHSA-example has an invalid affected range. Check the publisher's version ranges. Retry the check after the provider recovers."), "{compact}");
 }
 
 #[test]
@@ -1044,7 +1055,7 @@ fn audit_fix_explanations_keep_a_search_lookup_gap_separate_from_an_observed_tar
     record["limitations"] = json!(["release_existence_unverified"]);
     report["remediation"]["recommendations"] = json!([record]);
     let text = super::prose(&output(&report, &["--no-color"]));
-    assert!(text.contains("A release lookup was incomplete."), "{text}");
+    assert!(text.contains("GitHits found the proposed release. Availability was not verified for every release considered for this upgrade."), "{text}");
     assert!(
         !text.contains("Target release availability not verified."),
         "{text}"

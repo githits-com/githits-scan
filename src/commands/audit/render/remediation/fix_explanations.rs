@@ -403,18 +403,25 @@ impl<'a> Preview<'a> {
     }
 
     fn write_message(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
-        if let Some(step) = group.action() {
-            let step = self
-                .action_note()
-                .and_then(|note| step.strip_suffix(note))
-                .map_or(step, str::trim_end);
-            let label = group
-                .candidate_version()
-                .filter(|_| step != "Run the audit again to retry the check.")
-                .map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
-            super::line(&format!("{label}: {}", safe(step)), "    ", out)?;
-        }
-        super::line(&self.message(group), "    ", out)
+        let message = self.message(group);
+        let Some(step) = group.action() else {
+            return super::line(&message, "    ", out);
+        };
+        let step = self
+            .action_note()
+            .and_then(|note| step.strip_suffix(note))
+            .map_or(step, str::trim_end);
+        let version = group
+            .candidate_version()
+            .filter(|_| step != "Run the audit again to retry the check.");
+        let label = version.map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
+        let action = format!("{label}: {}", safe(step));
+        let lines = if version.is_some() {
+            [action, message]
+        } else {
+            [message, action]
+        };
+        super::lines(&lines, "    ", out)
     }
 
     fn message(&self, group: &Group<'_>) -> String {

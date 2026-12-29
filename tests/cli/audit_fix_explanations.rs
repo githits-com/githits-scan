@@ -510,7 +510,10 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     );
     assert_eq!(text.matches(MESSAGE).count(), 1);
     assert_eq!(text.matches(NEXT_STEP).count(), 1);
-    assert!(text.contains(&format!("action: {NEXT_STEP}")), "{text}");
+    assert!(
+        text.contains(&format!("{MESSAGE} action: {NEXT_STEP}")),
+        "{text}"
+    );
     assert!(!text.contains(REASON) && !text.contains("future_fact"));
 
     let details = rendered(&replay_report(&archive, &["--details", "--no-color"]));

@@ -222,11 +222,11 @@ fn candidate_owner<'a>(request: &Request, record: &'a Record) -> Option<&'a Chan
 }
 
 /// A checked requirement excludes another release in the same assignment.
-pub(in crate::commands::audit) fn failed_joint_check(record: &Record) -> Option<String> {
+pub(in crate::commands::audit) fn failed_joint_check(record: &Record) -> Option<Decision> {
     if record.checks.requirements != "blocked" || record.changes.len() < 2 {
         return None;
     }
-    record
+    let summary = record
         .request_checks
         .iter()
         .flatten()
@@ -261,7 +261,18 @@ pub(in crate::commands::audit) fn failed_joint_check(record: &Record) -> Option<
                 safe(&check.target.version),
                 safe(&check.path)
             ))
+        })?;
+    let details = record
+        .causes
+        .iter()
+        .flatten()
+        .filter(|cause| recovery_action(cause).is_some())
+        .flat_map(|cause| {
+            let check = native_decision(cause, record, None);
+            std::iter::once(check.summary).chain(check.details)
         })
+        .collect();
+    Some(Decision { summary, details })
 }
 
 fn candidate_request(request: &Request, record: &Record) -> Option<String> {
@@ -473,8 +484,7 @@ pub(in crate::commands::audit::presentation) fn native_checks(
     for (cause, request, key) in &evidence {
         let affected = candidate_advisory(cause).is_some_and(|(_, ids)| !ids.is_empty());
         known_advisories |= affected;
-        let recovery =
-            specific_action(&cause.next_action) && next_action(&cause.next_action).is_some();
+        let recovery = recovery_action(cause).is_some();
         let shown_elsewhere = affected
             || cause.reason == "checked_occurrence_changed_by_other_recommendation"
             || requirements
@@ -819,14 +829,12 @@ fn specific_advisory_gap(cause: &Cause) -> Option<Decision> {
         serde_json::from_value(cause.witness.get("coordinate")?.clone()).ok()?;
     Some(Decision {
         summary: format!("For {}, {}", safe(&release.to_string()), safe(&gap.message)),
-        details: if gap.next_step.trim().is_empty() {
-            next_action(&cause.next_action).filter(|_| specific_action(&cause.next_action))
-        } else {
-            Some(gap.next_step.as_str())
-        }
-        .into_iter()
-        .map(safe)
-        .collect(),
+        details: (!gap.next_step.trim().is_empty())
+            .then_some(gap.next_step.as_str())
+            .into_iter()
+            .chain(recovery_action(cause).filter(|&action| action != gap.next_step.trim()))
+            .map(safe)
+            .collect(),
     })
 }
 
@@ -986,20 +994,8 @@ fn specific_action(action: &str) -> bool {
     )
 }
 
-/// Keep independent recovery instructions for a checked assignment that failed.
-pub(in crate::commands::audit) fn failed_joint_recovery(record: &Record) -> Vec<String> {
-    record
-        .causes
-        .iter()
-        .flatten()
-        .filter(|cause| {
-            specific_action(&cause.next_action) && next_action(&cause.next_action).is_some()
-        })
-        .flat_map(|cause| {
-            let check = native_decision(cause, record, None);
-            std::iter::once(check.summary).chain(check.details)
-        })
-        .collect()
+fn recovery_action(cause: &Cause) -> Option<&'static str> {
+    next_action(&cause.next_action).filter(|_| specific_action(&cause.next_action))
 }
 
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {

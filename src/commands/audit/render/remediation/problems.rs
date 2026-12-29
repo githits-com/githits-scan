@@ -32,7 +32,7 @@ struct Group<'a> {
     findings: Vec<usize>,
     explanations: Vec<usize>,
     explanation_links: BTreeSet<&'a str>,
-    failed_checks: BTreeSet<String>,
+    failed_checks: BTreeSet<presentation::Decision>,
 }
 
 struct Alternative<'a> {
@@ -211,9 +211,9 @@ fn detailed_alternatives(
         }
         let mut plan = alternative.plan(status, context);
         if explain_failed_checks
-            && let Some(message) = presentation::failed_joint_check(alternative.record)
+            && let Some(failure) = presentation::failed_joint_check(alternative.record)
         {
-            super::line(&message, "    ", out)?;
+            super::line(&failure.summary, "    ", out)?;
             plan.heading = Some("Versions checked together".into());
         }
         super::detailed_plan(&plan, shared, out)?;
@@ -441,10 +441,10 @@ fn compact_groups<'a>(
     let mut shown = compact_candidates(view, data);
     let mut failed = Vec::new();
     shown.retain(|record| {
-        let Some(message) = presentation::failed_joint_check(record) else {
+        let Some(failure) = presentation::failed_joint_check(record) else {
             return true;
         };
-        failed.push((*record, format!("{message} See --details.")));
+        failed.push((record.subject.as_str(), failure));
         false
     });
     let without_edits = data.recommendations.iter().filter(|r| {
@@ -454,8 +454,7 @@ fn compact_groups<'a>(
                 .any(|&i| !view.vulnerabilities[i].ignored)
     });
     let (mut groups, mut order) = groups(data, shown.iter().copied().chain(without_edits));
-    for (record, message) in failed {
-        let subject = &record.subject;
+    for (subject, failure) in failed {
         groups
             .entry(subject)
             .or_insert_with(|| {
@@ -463,12 +462,7 @@ fn compact_groups<'a>(
                 Group::default()
             })
             .failed_checks
-            .insert(
-                std::iter::once(message)
-                    .chain(presentation::failed_joint_recovery(record))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            );
+            .insert(failure);
     }
     for (index, finding) in view
         .vulnerabilities
@@ -635,7 +629,8 @@ fn write_entry(
         super::decision(candidate, out)?;
     }
     for failure in &group.failed_checks {
-        super::line(failure, "    ", out)?;
+        super::line(&format!("{} See --details.", failure.summary), "    ", out)?;
+        super::lines(&failure.details, "    ", out)?;
     }
     if !has_candidate
         && let Some(reason) = group
@@ -679,14 +674,8 @@ fn write_entry(
         .copied()
         .filter(|i| !covered.contains(i))
         .collect();
-    write_finding_context(
-        view,
-        subject,
-        group,
-        data,
-        if has_candidate { &[] } else { &open },
-        out,
-    )?;
+    let fix_hints = if has_candidate { &[][..] } else { &open };
+    write_finding_context(view, subject, group, data, fix_hints, out)?;
     super::lines(
         &scoped_advisory_lines(view, &open, "Still open", subject, scope),
         "    ",
@@ -748,7 +737,7 @@ fn write_finding_context(
         .filter(|version| seen.insert(*version))
         .collect();
     if !versions.is_empty() {
-        if group.explanations.is_empty() {
+        if group.explanations.is_empty() && group.failed_checks.is_empty() {
             let reason = presentation::no_candidate_reason(data, open).unwrap_or_else(||
                 "The report gives no specific reason why it could not verify an update for this package.".into());
             super::line(&reason, "    ", out)?;
@@ -1037,19 +1026,21 @@ fn write_release_advisories(
         super::line(&message, "    ", out)?;
     }
     if let Some(change) = change.filter(|_| bundled != 0) {
-        let more = if already_named || !ids.is_empty() {
-            " more"
-        } else {
-            ""
-        };
         let (advisories, verb) = if bundled == 1 {
             ("advisory", "concerns")
         } else {
             ("advisories", "concern")
         };
         let locked = format!("{} {}", safe(&change.name), safe(&change.from_version));
+        let subject = if already_named || !ids.is_empty() {
+            format!("{bundled} more {advisories} {verb}")
+        } else {
+            format!(
+                "The release check for {target} flagged {bundled} {advisories} that also {verb}"
+            )
+        };
         let message = format!(
-            "{bundled}{more} {advisories} {verb} components bundled with the locked {locked}. \
+            "{subject} components bundled with the locked {locked}. \
              See the bundled components section. The check does not show which archives of \
              {target} contain those components."
         );

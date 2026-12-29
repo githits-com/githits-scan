@@ -259,8 +259,8 @@ next step. When every displayed action shares a final sentence, text shows it
 once. JSON and SARIF retain the complete steps.
 
 When a usable remediation report includes explanation rows, compact text puts
-each package coordinate in one entry. A package's specific explanation and
-action precede the proposed updates. A shared explanation can cover multiple
+each package coordinate in one entry. A specific explanation and action appear
+with the checked update when they apply to it. A shared explanation can cover multiple
 packages and names up to four of them before pointing to details. A supported
 change lists the findings it addresses in severity order. Findings that still
 need a verified fix keep their advisory IDs and recorded severity. The report
@@ -800,7 +800,8 @@ The compact candidate preview accounts for each checked advisory once. If a
 finding under Still open already represents an advisory for the displayed
 target, it also accounts for that ID in the release check. Other IDs can link to
 the bundled components section when a checked archive for the exact locked
-package and input lists them. The release check does not identify which target
+package and input lists them. The compact line still names what the target's
+release check found. The release check does not identify which target
 archives contain those components. The detailed candidate retains the complete
 list of checked advisory IDs for each release.
 
