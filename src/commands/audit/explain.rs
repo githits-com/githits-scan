@@ -188,7 +188,7 @@ fn problem_details(
             render::remediation::line(note, "  ", out)?;
         }
     }
-    render::FindingNotes::new(view, false).write(&first.package, "  ", out)?;
+    render::FindingNotes::new(view).write(&first.package, "  ", out)?;
     let files = problems
         .iter()
         .flat_map(|f| f.files.iter().cloned())

@@ -60,13 +60,22 @@ fn starts_update(line: &&str) -> bool {
 }
 
 fn update(entry: &[&str], changes: &[String]) -> String {
+    let update = find_update(entry, changes);
+    assert!(
+        update.is_some(),
+        "no update block contains {changes:?} in {entry:?}"
+    );
+    update.expect("matching update block")
+}
+
+fn find_update(entry: &[&str], changes: &[String]) -> Option<String> {
     let starts: Vec<_> = entry
         .iter()
         .enumerate()
         .filter(|(_, line)| starts_update(line))
         .map(|(i, _)| i)
         .collect();
-    let found = starts
+    starts
         .iter()
         .enumerate()
         .map(|(i, &start)| {
@@ -91,12 +100,7 @@ fn update(entry: &[&str], changes: &[String]) -> String {
                             "with {} other dependency changes (see --details)",
                             changes.len() - shown
                         )))
-        });
-    assert!(
-        found.is_some(),
-        "no update block contains {changes:?} in {entry:?}"
-    );
-    found.expect("matching update block")
+        })
 }
 
 fn contains_change(text: &str, change: &str) -> bool {
@@ -119,6 +123,7 @@ fn advisory_line(block: &str, label: &str) -> String {
         .next()
         .into_iter()
         .chain(lines.take_while(|line| line.starts_with("        ")))
+        .map(str::trim)
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -176,20 +181,76 @@ fn check_blocking_request(request: &Value, block: &str, entry: &str, details: &s
 
 fn check_update_advisories<'a>(
     block: &str,
-    addressed: impl Iterator<Item = &'a Value>,
-    subject: &str,
+    findings: impl Iterator<Item = &'a Value>,
+    label: &str,
 ) {
-    if !block.trim_start().starts_with("Upgrade") {
-        return;
-    }
-    let fixes = advisory_line(block, "Fixes");
-    for finding in addressed.filter(|f| coordinate(&f["coordinate"]) == subject) {
-        let id = string(&finding["advisory_id"]);
+    let advertised = advisory_line(block, label);
+    for id in findings.filter_map(|finding| finding["advisory_id"].as_str()) {
         assert!(
-            fixes.contains(id),
-            "{subject} does not show {id} under its update: {block}"
+            advertised.contains(id) || advertised.contains("(see --details or --json)"),
+            "{label} omits {id}: {block}"
         );
     }
+}
+
+fn direct_change<'a>(record: &'a Value, finding: &Value) -> Option<&'a Value> {
+    let coordinate = &finding["coordinate"];
+    rows(&record["changes"]).iter().find(|change| {
+        change["registry"] == coordinate["registry"]
+            && change["name"] == coordinate["name"]
+            && change["from_version"] == coordinate["version"]
+            && rows(&finding["paths"])
+                .iter()
+                .any(|path| rows(&change["paths"]).contains(path))
+    })
+}
+
+fn check_remaining_advisory(record: &Value, finding: &Value, block: &str) {
+    let open = advisory_line(block, "Still open with this update");
+    let id = string(&finding["advisory_id"]);
+    let Some(change) = direct_change(record, finding) else {
+        check_update_advisories(
+            block,
+            std::iter::once(finding),
+            "Still open with this update",
+        );
+        return;
+    };
+    let target = &change["target_version"];
+    let listed = ["verified_remedies", "fixed_in_versions"]
+        .iter()
+        .any(|field| rows(&finding[*field]).contains(target));
+    if listed {
+        assert!(!open.contains(id), "{id} lists {target} as a fix: {block}");
+    }
+}
+
+fn check_omitted_update(record: &Value, recommendations: &[Value]) {
+    let findings = rows(&record["addressed_finding_refs"]);
+    if findings.is_empty() {
+        return;
+    }
+    assert!(
+        recommendations.iter().any(|other| {
+            other["checks"]["requirements"] == "matched"
+                && other["checks"]["advisories"] == "non_affecting"
+                && rows(&record["changes"])
+                    .iter()
+                    .all(|edit| contains_edit(other, edit))
+                && findings
+                    .iter()
+                    .all(|i| rows(&other["addressed_finding_refs"]).contains(i))
+        }),
+        "unexpectedly omitted {}",
+        coordinate(&record["subject"])
+    );
+}
+
+fn contains_edit(record: &Value, edit: &Value) -> bool {
+    rows(&record["changes"]).iter().any(|selected| {
+        change_text(edit) == change_text(selected)
+            && edit["occurrence_refs"] == selected["occurrence_refs"]
+    })
 }
 
 fn evidence(input: &Value) -> (String, String) {
@@ -202,8 +263,12 @@ fn evidence(input: &Value) -> (String, String) {
     for finding in findings {
         let subject = coordinate(&finding["coordinate"]);
         let id = string(&finding["advisory_id"]);
+        let package = super::prose(&entry(&compact, &subject).join("\n"));
         assert!(
-            entry(&compact, &subject).join(" ").contains(id),
+            package.contains(id)
+                || package.contains("(see --details or --json)")
+                || package.contains("advisories. See --details.")
+                || package.contains("See the update for "),
             "{subject} {id}"
         );
         assert!(details.contains(id), "detail omitted {subject} {id}");
@@ -230,14 +295,30 @@ fn evidence(input: &Value) -> (String, String) {
             original
         };
         let subject_entry = entry(&compact, &subject);
-        let block = update(&subject_entry, &changes);
         for change in &changes {
             assert!(
                 contains_change(&details, change),
                 "detail omitted {subject}: {change}"
             );
         }
-        check_update_advisories(&block, addressed, &subject);
+        let Some(block) = find_update(&subject_entry, &changes) else {
+            check_omitted_update(record, recommendations);
+            continue;
+        };
+        let label = if block.trim_start().starts_with("Upgrade") {
+            "Fixes"
+        } else if record["checks"]["advisories"] == "non_affecting" {
+            "Would address"
+        } else {
+            "Advisory fixes to verify"
+        };
+        check_update_advisories(&block, addressed.clone(), label);
+        let remaining = rows(&record["remaining_finding_refs"])
+            .iter()
+            .filter_map(|index| findings.get(usize::try_from(index.as_u64()?).ok()?));
+        for finding in remaining {
+            check_remaining_advisory(record, finding, &block);
+        }
         let block = super::prose(&block);
         for request in unchecked_requests(record) {
             check_unchecked_request(request, &block, &details);
@@ -248,17 +329,21 @@ fn evidence(input: &Value) -> (String, String) {
             .take_while(|line| !starts_update(line))
             .collect();
         let preamble = super::prose(&preamble.join("\n"));
-        for cause in rows(&record["causes"])
+        for request in rows(&record["causes"])
             .iter()
             .filter(|cause| cause["reason"] == "required_request_excludes_target")
+            .map(|cause| &cause["witness"])
+            .map(|witness| witness.get("request").unwrap_or(witness))
+            .filter(|request| {
+                !compact.contains("unresolved transitive requirements")
+                    || request["kind"] != "RUNTIME"
+            })
         {
-            let witness = &cause["witness"];
-            let request = witness.get("request").unwrap_or(witness);
             check_blocking_request(request, &block, &preamble, &details);
         }
     }
 
-    if recommendations.is_empty() {
+    if recommendations.is_empty() && !findings.is_empty() {
         let limitation =
             "no recommendations returned; this does not establish that no mitigation exists";
         assert!(compact.contains(limitation));
@@ -291,7 +376,8 @@ fn synthetic_report() -> Value {
         serde_json::from_slice(include_bytes!("../../fixtures/audit/analysis.json"))
             .expect("audit archive");
     let mut report = combined(archive["producer_report"].clone());
-    let first = report["findings"]["vulnerabilities"][0].clone();
+    let mut first = report["findings"]["vulnerabilities"][0].clone();
+    first["fixed_in_versions"] = json!([]);
     let mut second = first.clone();
     second["advisory_id"] = "GHSA-overlap".into();
     let mut third = first.clone();
@@ -328,6 +414,109 @@ fn synthetic_report() -> Value {
 }
 
 #[test]
+fn audit_fix_explanations_reports_what_an_unverified_candidate_would_address() {
+    let mut report = synthetic_report();
+    let mut candidate = report["remediation"]["recommendations"][2].clone();
+    candidate["remaining_finding_refs"] = json!([]);
+    report["remediation"]["recommendations"] = json!([candidate]);
+    let text = output(&report, &["--no-color"]);
+    let block = update(
+        &entry(&text, "npm:demo@1.0.0"),
+        &[
+            "npm:demo 1.0.0 -> 1.1.3".into(),
+            "npm:parent 2.0.0 -> 2.1.0".into(),
+        ],
+    );
+    assert!(
+        advisory_line(&block, "Would address").contains("GHSA-example"),
+        "{block}"
+    );
+    assert!(
+        ["Still open", "Still open with this update"]
+            .iter()
+            .all(|label| !advisory_line(&block, label).contains("GHSA-example")),
+        "{block}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_distinguishes_a_blocked_fix_from_new_affected_dependencies() {
+    let mut report = synthetic_report();
+    report["findings"]["vulnerabilities"][0]["verified_remedies"] = json!(["1.1.1"]);
+    report["findings"]["vulnerabilities"][1]["fixed_in_versions"] = json!(["1.1.1"]);
+    let mut candidate = report["remediation"]["recommendations"][0].clone();
+    candidate["outcome"] = "indeterminate".into();
+    candidate["checks"]["advisories"] = "affected".into();
+    candidate["addressed_finding_refs"] = json!([]);
+    candidate["remaining_finding_refs"] = json!([0, 1, 2]);
+    candidate["advisory_checks"] = json!([
+        {"registry":"npm", "name":"added", "version":"2.0.0", "advisory_status":"affected", "advisory_ids":["GHSA-new"]}
+    ]);
+    report["remediation"]["recommendations"] = json!([candidate]);
+    let text = output(&report, &["--no-color"]);
+    let block = update(
+        &entry(&text, "npm:demo@1.0.0"),
+        &[
+            "npm:demo 1.0.0 -> 1.1.1".into(),
+            "npm:parent 2.0.0 -> 2.1.0".into(),
+        ],
+    );
+    assert!(
+        advisory_line(&block, "Would address").contains("GHSA-example"),
+        "{block}"
+    );
+    assert!(
+        advisory_line(&block, "Advisory fixes to verify").contains("GHSA-overlap"),
+        "{block}"
+    );
+    assert!(
+        advisory_line(&block, "Fix not confirmed").contains("GHSA-still-open"),
+        "{block}"
+    );
+    assert!(!block.contains("Still open with this update"), "{block}");
+    assert!(super::prose(&block).contains("Adds added 2.0.0, which is affected by GHSA-new."));
+}
+
+#[test]
+fn audit_fix_explanations_omit_candidates_that_address_nothing() {
+    let mut report = synthetic_report();
+    let mut candidate = report["remediation"]["recommendations"][0].clone();
+    candidate["addressed_finding_refs"] = json!([]);
+    candidate["remaining_finding_refs"] = json!([0, 1, 2]);
+    report["remediation"]["recommendations"] = json!([candidate]);
+    let text = output(&report, &["--no-color"]);
+    assert!(!text.contains("npm:demo 1.0.0 -> 1.1.1"), "{text}");
+    assert!(
+        text.contains("No checked update fixes these findings."),
+        "{text}"
+    );
+    assert!(output(&report, &["--details"]).contains("npm:demo 1.0.0 -> 1.1.1"));
+}
+
+#[test]
+fn audit_fix_explanations_shows_a_shared_edit_only_once() {
+    let mut report = synthetic_report();
+    report["findings"]["vulnerabilities"][1]["coordinate"]["name"] = "untouched".into();
+    let direct = report["remediation"]["recommendations"][0].clone();
+    let mut overlapping = direct.clone();
+    overlapping["outcome"] = "partial".into();
+    overlapping["checks"]["parent_search"] = "limited".into();
+    overlapping["remaining_finding_refs"] = json!([2]);
+    report["remediation"]["recommendations"] = json!([overlapping, direct]);
+    let text = output(&report, &["--no-color"]);
+    let block = entry(&text, "npm:demo@1.0.0").join(" ");
+    assert_eq!(
+        block.matches("npm:demo 1.0.0 -> 1.1.1").count(),
+        1,
+        "{block}"
+    );
+    assert!(
+        block.contains("Still open with this update:") && block.contains("GHSA-overlap"),
+        "{block}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
     let mut report = synthetic_report();
     let (compact, details) = evidence(&report);
@@ -338,7 +527,7 @@ fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
             "npm:parent 2.0.0 -> 2.1.0".into(),
         ],
     );
-    assert!(first.contains("Still open with this update:") && first.contains("GHSA-overlap"));
+    assert!(advisory_line(&first, "Fix not confirmed").contains("GHSA-overlap"));
     assert!(details.contains("GHSA-still-open"));
 
     report["remediation"]["status"] = "limited".into();

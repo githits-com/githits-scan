@@ -54,8 +54,6 @@ pub(super) struct View {
     pub fix_explanations: Option<Vec<FixExplanation>>,
     #[serde(skip)]
     pub coverage_notes: BTreeMap<String, Vec<String>>,
-    #[serde(skip)]
-    pub compact_coverage_notes: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -426,7 +424,6 @@ impl View {
             vulnerabilities: Vec::new(),
             fix_explanations: None,
             coverage_notes: BTreeMap::new(),
-            compact_coverage_notes: BTreeMap::new(),
             dependency_copies: BTreeMap::new(),
             bundled: Bundled::new(report, a),
             components: report

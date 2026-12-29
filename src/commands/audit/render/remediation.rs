@@ -74,29 +74,11 @@ pub(super) fn compact<'a>(
     palette: Palette,
 ) -> io::Result<()> {
     let view = notes.view;
-    let preview = fix_explanations::Preview::new(view);
+    let preview = fix_explanations::Preview::new(view, data);
     preview.write(out, palette)?;
-    problems::write_compact(notes, data, &preview, out, palette)?;
+    let source_shown = problems::write_compact(notes, data, &preview, out, palette)?;
     preview.omitted(out)?;
-    let active = view
-        .vulnerabilities
-        .iter()
-        .enumerate()
-        .filter_map(|(i, f)| (!f.ignored).then_some(i))
-        .collect();
-    let (reasons, mut counted) = presentation::search_reasons(data, &active);
-    let source_shown = data
-        .recommendations
-        .iter()
-        .filter(|record| record.finding_indices.iter().any(|i| active.contains(i)))
-        .flat_map(|record| record.causes.iter().flatten())
-        .any(|cause| cause.reason == "source_incomplete");
-    counted.extend(source_shown.then_some("source_incomplete"));
-    if !reasons.is_empty() {
-        writeln!(out, "\nWhat limited the upgrade search")?;
-        lines(&reasons, "  ", out)?;
-        writeln!(out, "  See --details for individual attempts.")?;
-    }
+    let counted = BTreeSet::from_iter(source_shown.then_some("source_incomplete"));
     if data.recommendations.is_empty() || !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {
             writeln!(out, "\n{message}")?;

@@ -555,10 +555,11 @@ impl<'a> CompactChecks<'a> {
             return Vec::new();
         }
         let mut lines = Vec::new();
-        if record
-            .project_verification
-            .as_ref()
-            .is_none_or(super::project_verification::has_details)
+        if !Self::unchecked(record)
+            && record
+                .project_verification
+                .as_ref()
+                .is_none_or(super::project_verification::has_details)
         {
             lines.push(verification.summary.into());
         }
@@ -611,15 +612,6 @@ impl Plan {
             self.compact_search_notes(record, report_limits);
         let mut lines = self.compact_edits(record, scope);
         let edits = lines.len();
-        if self.qualification.suggested() && self.constraints.is_empty() {
-            lines.extend(
-                record
-                    .requester
-                    .as_ref()
-                    .or_else(|| record.recorded_requests.first())
-                    .map(requester_line),
-            );
-        }
         let shared = scope.shared;
         let shared_uv = scope.shared_uv(record);
         if !shared.routine
@@ -689,12 +681,7 @@ impl Plan {
             location(&self.files)
         };
         let [first, remaining @ ..] = self.changes.as_slice() else {
-            return self
-                .outcome
-                .iter()
-                .filter(|_| record.outcome != "indeterminate")
-                .cloned()
-                .collect();
+            return Vec::new();
         };
         if remaining.is_empty() {
             return vec![format!("{label}: {}{location}", first.compact)];
@@ -719,15 +706,6 @@ impl Plan {
     }
 }
 
-fn requester_line(request: &crate::audit::explain::RecordedRequest) -> String {
-    format!(
-        "{} requires {} {} [{}].",
-        owner(&request.owner_name, request.owner_version.as_deref()),
-        safe(&request.target.name),
-        safe(&request.requirement),
-        safe(&request.path)
-    )
-}
 fn primary_change(record: &Record) -> Option<usize> {
     record.changes.iter().position(|change| {
         let c = &change.data;

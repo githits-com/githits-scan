@@ -144,22 +144,22 @@ fn audit_fix_explanations_scope_advisories_to_the_displayed_candidate() {
         "{saved_text}"
     );
     assert!(
-        text.contains("demo 1.1.1 is still affected by GHSA-selected, 1 of the advisories below."),
+        text.contains("demo 1.1.1 is still affected by GHSA-demo, GHSA-selected."),
         "{text}"
     );
     assert!(
-        text.contains("added 2.0.0 is still affected by GHSA-added."),
+        text.contains("Adds added 2.0.0, which is affected by GHSA-added."),
         "{text}"
     );
     assert!(
-        text.contains("Other checked versions are also affected."),
+        !text.contains("Other checked versions are also affected."),
         "{text}"
     );
     assert!(
         !text.contains("GHSA-installed") && !text.contains("GHSA-rejected"),
         "{text}"
     );
-    assert_eq!(text.matches("GHSA-demo").count(), 1, "{text}");
+    assert_eq!(text.matches("GHSA-demo").count(), 2, "{text}");
     let details = rendered(&offline(&saved, &["--details", "--no-color"]));
     assert!(details.contains("GHSA-rejected"), "{details}");
 }
@@ -208,7 +208,7 @@ fn audit_fix_explanations_group_shared_scope_and_preserve_archive_matches() {
 }
 
 #[test]
-fn audit_fix_explanations_separate_required_project_files_from_other_checks() {
+fn audit_fix_explanations_keep_required_project_files_in_incomplete_checks() {
     let mut input = combined_decisions();
     input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
     input["unknowns"]["sources"] =
@@ -218,22 +218,19 @@ fn audit_fix_explanations_separate_required_project_files_from_other_checks() {
     ]);
     input["summary"]["incomplete_sources"] = 1.into();
     let text = rendered(&replay_report(&input, &[]));
-    let needed = text
-        .split_once("Project files needed for checks")
+    let incomplete = text
+        .split_once("Incomplete checks")
         .expect("required files")
         .1;
-    let (needed, other) = needed
-        .split_once("Incomplete checks")
-        .expect("independent checks");
-    assert!(needed.contains("packages/member/package.json"), "{text}");
     assert!(
-        needed.contains("githits-scan detect") && !other.contains("githits-scan detect"),
+        incomplete.contains("packages/member/package.json"),
         "{text}"
     );
+    assert!(incomplete.contains("githits-scan detect"), "{text}");
 }
 
 #[test]
-fn audit_fix_explanations_keep_a_blocked_alternative_separate_from_a_joint_upgrade() {
+fn audit_fix_explanations_omit_a_blocked_subset_of_a_joint_upgrade() {
     let mut archive: Value =
         serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
     let input = &mut archive["producer_report"];
@@ -259,12 +256,56 @@ fn audit_fix_explanations_keep_a_blocked_alternative_separate_from_a_joint_upgra
         "{compact}"
     );
     assert!(
-        compact.contains("Blocked or unverified alternatives Candidate: npm:parent 2.0.0 -> 2.1.0"),
+        !compact.contains("Blocked or unverified alternatives"),
         "{compact}"
     );
-    assert!(compact.contains("also needs demo >=1.1.0"), "{compact}");
     let detailed = rendered(&replay_report(&archive, &["--details"]));
     assert!(detailed.contains("requires demo >=1.1.0"), "{detailed}");
+    assert!(
+        detailed.contains("1 transitive requirement unresolved"),
+        "{detailed}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_share_the_transitive_notice_in_each_section() {
+    let mut archive: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
+    let input = &mut archive["producer_report"];
+    *input = combined(input.take());
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    let original = &input["remediation"]["recommendations"][0];
+    let blocked: Vec<_> = ["2.1.1", "2.1.2"].into_iter().map(|version| {
+        let mut candidate = original.clone();
+        candidate["checks"]["requirements"] = "blocked".into();
+        candidate["changes"][1]["target_version"] = version.into();
+        candidate["causes"] = json!([{
+            "kind":"blocker","operation":"request","reason":"required_request_excludes_target",
+            "next_action":"review_requirement", "witness":{
+                "basis":"exact_parent","owner":{"name":"parent","version":version},
+                "path":"package-lock.json","kind":"RUNTIME","owner_role":"third_party",
+                "dependency_name":"other","requested_requirement":">=1.1.0","requirement_status":"recorded"
+            }
+        }]);
+        candidate
+    }).collect();
+    input["remediation"]["recommendations"] = json!(blocked);
+    let compact = rendered(&replay_report(&archive, &[]));
+    assert_eq!(
+        compact
+            .matches("Some proposed updates have unresolved transitive requirements.")
+            .count(),
+        1,
+        "{compact}"
+    );
+    let detailed = rendered(&replay_report(&archive, &["--details"]));
+    assert_eq!(
+        detailed
+            .matches("1 transitive requirement unresolved")
+            .count(),
+        2,
+        "{detailed}"
+    );
 }
 
 #[test]
@@ -557,13 +598,11 @@ fn audit_fix_explanations_share_a_common_action_note_only_in_text() {
             text.contains(&format!("Applies to every action below: {note}")),
             "{text}"
         );
-        let heading = text
-            .find("Why fixes could not be verified")
-            .expect("fix heading");
-        let preface = text
-            .find("Applies to every action below:")
-            .expect("shared note");
-        assert!(heading < preface, "{text}");
+        assert_eq!(
+            text.contains("Why fixes could not be verified"),
+            flags.contains(&"--details"),
+            "{text}"
+        );
         for package in ["minimist", "lodash"] {
             assert!(
                 text.contains(&format!(
@@ -751,15 +790,11 @@ fn audit_fix_explanations_preserve_distinct_candidate_evidence_in_details() {
     let compact = rendered(&replay_report(&input, &["--no-color"]));
     assert!(compact.contains(MESSAGE));
     assert!(
-        compact.contains("What limited the upgrade search"),
+        !compact.contains("What limited the upgrade search"),
         "{compact}"
     );
     assert!(
-        compact.contains("Advisories affected candidate releases — 1 finding"),
-        "{compact}"
-    );
-    assert!(
-        compact.contains("Other checked versions are also affected."),
+        !compact.contains("Other checked versions are also affected."),
         "{compact}"
     );
     assert!(!compact.contains("example-parent@1.0.0"), "{compact}");
@@ -810,7 +845,7 @@ fn audit_fix_explanations_keep_explicit_project_action_with_its_candidate() {
             "{path}: {compact}"
         );
         assert!(
-            compact.contains("Action for candidate 2.0.0: Allow demo 2.0.0 in package.json."),
+            compact.contains("To try 2.0.0: Allow demo 2.0.0 in package.json."),
             "{compact}"
         );
         assert!(compact.contains("npm:demo 1.0.0 -> 1.1.1"), "{compact}");
@@ -833,12 +868,12 @@ fn audit_fix_explanations_omit_repeated_search_reasons_from_the_limit_note() {
         1,
         "{compact}"
     );
-    let (top, search) = compact
-        .split_once("What limited the upgrade search")
-        .expect("search limits");
-    assert!(top.contains("Recheck combined changes"), "{compact}");
-    assert!(!search.contains("Recheck combined changes"), "{compact}");
-    assert!(!compact.contains("Fix guidance is incomplete"), "{compact}");
+    assert!(compact.contains("Recheck combined changes"), "{compact}");
+    assert!(
+        !compact.contains("What limited the upgrade search"),
+        "{compact}"
+    );
+    assert!(compact.contains("Fix guidance is incomplete"), "{compact}");
 }
 
 #[test]

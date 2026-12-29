@@ -100,11 +100,6 @@ pub(super) fn attach_coverage_notes(view: &mut View, report: &Data) {
             continue;
         };
         let pin = malicious.contains(&finding.coordinate);
-        let compact = compact_coverage(&finding.coordinate, &gaps, pin);
-        if !compact.is_empty() {
-            view.compact_coverage_notes
-                .insert(coordinate(&finding.coordinate), compact);
-        }
         let mut seen = BTreeSet::new();
         let notes = gaps
             .into_iter()
@@ -114,33 +109,6 @@ pub(super) fn attach_coverage_notes(view: &mut View, report: &Data) {
         view.coverage_notes
             .insert(coordinate(&finding.coordinate), notes);
     }
-}
-
-fn compact_coverage(c: &Coordinate, gaps: &[&AdvisoryCheckGap], pin: bool) -> Vec<String> {
-    let named = |gap: &&AdvisoryCheckGap| {
-        gap.reason == "related_package_named" && gap.advisory_id.is_some()
-    };
-    let related: BTreeSet<_> = gaps
-        .iter()
-        .copied()
-        .filter(named)
-        .filter_map(|g| g.advisory_id.as_ref())
-        .collect();
-    if related.len() < 2 {
-        return Vec::new();
-    }
-    let summary = format!(
-        "{} name other packages. The service could not tell whether the affected code ships here.",
-        super::super::presentation::list(related)
-    );
-    let mut seen = BTreeSet::new();
-    std::iter::once(summary)
-        .chain(gaps.iter().flat_map(|gap| {
-            let [message, action] = coverage_advice(c, gap, pin);
-            (!named(gap)).then_some(message).into_iter().chain([action])
-        }))
-        .filter(|text| !text.is_empty() && seen.insert(text.clone()))
-        .collect()
 }
 
 fn coverage_advice(c: &Coordinate, gap: &AdvisoryCheckGap, malicious: bool) -> [String; 2] {

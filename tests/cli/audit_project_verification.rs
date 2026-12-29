@@ -346,15 +346,15 @@ fn audit_project_verification_unchecked_keeps_peer_conflicts_in_both_text_modes(
         let path = file(&saved, root.path());
         for args in [&[][..], &["--details"][..]] {
             let text = prose(&stdout(&replay(&path, args)));
-            let (_, after) = text.split_once(UNCHECKED).expect("unchecked verdict");
+            let verdict = [
+                UNCHECKED,
+                "GitHits did not check these proposals against the rest of your project unless a candidate shows a project check result.",
+            ][usize::from(args.is_empty())];
+            let (_, after) = text.split_once(verdict).expect("unchecked verdict");
             assert_eq!(after.matches(peers).count(), 1, "{text}");
             assert_eq!(after.contains(&condition), structured, "{text}");
             assert!(!text.contains("replay"), "{text}");
-            assert_eq!(
-                text.contains("GitHits did not check these proposals against the rest of your project unless a candidate shows a project check result."),
-                args.is_empty(),
-                "{text}"
-            );
+            assert_ne!(text.contains(UNCHECKED), args.is_empty(), "{text}");
         }
         assert_eq!(
             json_record(&path, &["--json"])["project_verification"],

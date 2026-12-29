@@ -267,20 +267,29 @@ need a verified fix keep their advisory IDs and recorded severity. The report
 shares a common lockfile and identical project checks when the scope agrees.
 A missing project input explains matching root request checks. Independent
 requirements and conditions remain attached to their candidates. Compact text
-compares complete update blocks for duplication. Each keeps its changes,
-requirements, and advisories addressed by that update. Unchecked requests for
-the same dependency share a line with their owners and ranges. An entry without
-a candidate keeps available support notes and shows up to four fix versions
+combines repeated edits with compatible advisory outcomes in the same scope.
+The exact target's check and individual advisory remedy distinguish a fix from
+unresolved applicability or an affected release. A separate affected release
+can block the update without changing what the target fixes. The default omits
+candidates without a reported benefit and alternatives whose scoped edits and
+finding coverage are included in a suggested update. Entries link to related
+updates by package. Within each section packages are ordered by severity.
+Long lists show the three highest severity advisories, an omitted count and
+links to details or JSON. Section notes point to unresolved transitive
+requirements and unchecked project effects. Details retain individual checks
+and candidates. Unchecked requests for the same dependency share a line with
+their owners and ranges. An entry without a candidate keeps available support
+notes and shows up to four fix versions
 named in advisories in report order, with a count and a details pointer for
 any more.
-Candidate advisory lines use the
-exact checks for the displayed action and its added releases. Advisory IDs
-that already appear under Still open are counted rather than repeated. Other
+Candidate advisory lines use the exact checks for the displayed action and
+its added releases. Each checked affected target supplies its advisory list
+once. Other
 rejected releases are available in details. An action names its own target when
 the service supplies one. Whole-project checks that were not run share one
 note per section. A candidate marked as needing a project file has scoped
-evidence for the same missing-input check. Search summaries count distinct findings
-by reason. Report-wide limits supplement that summary.
+evidence for the same missing-input check. Details keep the individual
+search attempts, release-specific advisory checks and their limitations.
 Individual candidate attempts,
 advisory lists, and the complete explanations remain available in `--details`.
 Reports with an empty, missing or unusable explanation section use the existing

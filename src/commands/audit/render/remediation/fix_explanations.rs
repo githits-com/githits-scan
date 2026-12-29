@@ -1,10 +1,13 @@
 //! Reader-facing groups of service-authored fix explanations.
+use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::{cmp::Reverse, collections::BTreeSet};
 
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
+use crate::catalog::{Owner, Role, classify, sibling_path};
 use crate::commands::audit::presentation::{Requirement, requirement_key};
+use crate::commands::audit::view::remediation::Remediation;
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
 use crate::style::Palette;
@@ -18,6 +21,10 @@ pub(super) struct Group<'a> {
 }
 
 impl Group<'_> {
+    pub(super) fn candidate_version(&self) -> Option<&str> {
+        self.row.facts.get("candidate")?.get("version")?.as_str()
+    }
+
     fn action(&self) -> Option<&str> {
         let step = self.row.next_step.as_deref()?;
         (!step.trim().is_empty()).then_some(step)
@@ -211,15 +218,20 @@ fn rank(groups: &mut [Group<'_>]) -> usize {
 pub(super) struct Preview<'a> {
     pub groups: Vec<Group<'a>>,
     omitted: usize,
+    data: &'a Remediation,
 }
 
 impl<'a> Preview<'a> {
-    pub(super) fn new(view: &'a View) -> Self {
+    pub(super) fn new(view: &'a View, data: &'a Remediation) -> Self {
         let mut groups: Vec<_> = groups(view, false).collect();
         let shown = rank(&mut groups);
         let omitted = groups.len() - shown;
         groups.truncate(shown);
-        Self { groups, omitted }
+        Self {
+            groups,
+            omitted,
+            data,
+        }
     }
 
     pub(super) fn mentions_uv_upload(&self) -> bool {
@@ -229,17 +241,10 @@ impl<'a> Preview<'a> {
         })
     }
 
-    pub(super) fn covered(&self) -> BTreeSet<usize> {
-        self.groups
-            .iter()
-            .flat_map(|group| group.row.finding_refs.iter().copied())
-            .collect()
-    }
-
     pub(super) fn write(&self, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
         let shared = self.groups.iter().filter(|group| group.subject().is_none());
         let preface = self.action_note();
-        if preface.is_some() || shared.clone().next().is_some() {
+        if shared.clone().next().is_some() {
             writeln!(out, "\n{}", palette.bold("Why fixes could not be verified"))?;
         }
         if let Some(note) = preface {
@@ -292,25 +297,73 @@ impl<'a> Preview<'a> {
     }
 
     fn write_message(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
-        super::line(&safe(&group.row.message), "    ", out)?;
+        super::line(&self.message(group), "    ", out)?;
         if let Some(step) = group.action() {
             let step = self
                 .action_note()
                 .and_then(|note| step.strip_suffix(note))
                 .map_or(step, str::trim_end);
-            let version = group
-                .row
-                .facts
-                .get("candidate")
-                .and_then(|c| c.get("version"))
-                .and_then(serde_json::Value::as_str);
-            let label = version.map_or_else(
-                || "action".into(),
-                |v| format!("Action for candidate {}", safe(v)),
-            );
+            let label = group
+                .candidate_version()
+                .map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
             super::line(&format!("{label}: {}", safe(step)), "    ", out)?;
         }
         Ok(())
+    }
+
+    fn message(&self, group: &Group<'_>) -> String {
+        let original = group.row.message.as_str();
+        if group.row.reason == "upgrade_unconfirmed"
+            && original == "GitHits recorded no decisive check for this finding."
+        {
+            return self.introduction_message(group);
+        }
+        let shortened = original.rsplit_once(" Up to ").filter(|(_, suffix)| {
+            group.row.facts.get("other_blocker_count").is_some()
+                && suffix.ends_with("requirements did not match in a checked attempt.")
+        });
+        safe(shortened.map_or(original, |(text, _)| text))
+    }
+
+    fn introduction_message(&self, group: &Group<'_>) -> String {
+        let missing: BTreeSet<_> = self
+            .data
+            .recommendations
+            .iter()
+            .filter(|r| {
+                r.limitations
+                    .iter()
+                    .any(|reason| reason == "introduction_not_recorded")
+            })
+            .flat_map(|r| {
+                group
+                    .row
+                    .finding_refs
+                    .iter()
+                    .filter(|i| r.finding_indices.contains(i))
+            })
+            .collect();
+        if missing.is_empty() {
+            return "The report did not explain why a fix could not be verified.".into();
+        }
+        let count = plural(missing.len(), "finding");
+        let mut message = format!(
+            "For {count} in this group, the report does not say how the affected packages were introduced."
+        );
+        let files: BTreeSet<_> = group.findings.iter().flat_map(|f| &f.files).collect();
+        if files.len() == 1
+            && let Some(file) = files.first()
+            && let Some(Role::Lockfile(Owner::Named(manifest))) =
+                classify(std::path::Path::new(file)).map(|c| c.role)
+        {
+            let _ = write!(
+                message,
+                " Include {} with {} when you rerun the audit.",
+                safe(&sibling_path(file, manifest)),
+                safe(file)
+            );
+        }
+        message
     }
 
     pub(super) fn omitted(&self, out: &mut dyn Write) -> io::Result<()> {

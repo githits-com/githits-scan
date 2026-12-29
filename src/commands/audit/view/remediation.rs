@@ -214,6 +214,8 @@ pub(in crate::commands::audit) struct Record {
     // Preserve exact candidate scope when separate alerts share a displayed coordinate.
     #[serde(skip)]
     pub addressed_indices: Vec<usize>,
+    #[serde(skip)]
+    pub remaining_indices: Vec<usize>,
     /// Findings represented anywhere in this alternative.
     #[serde(skip)]
     pub finding_indices: BTreeSet<usize>,
@@ -336,6 +338,7 @@ impl Record {
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
             addressed_indices: r.addressed_finding_refs.clone(),
+            remaining_indices: r.remaining_finding_refs.clone(),
             finding_indices: r.finding_refs().copied().collect(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),
             remaining_findings: resolve(&r.remaining_finding_refs, findings),
