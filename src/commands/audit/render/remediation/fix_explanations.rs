@@ -352,7 +352,7 @@ impl<'a> Preview<'a> {
             })
             .collect();
         if missing.is_empty() {
-            return "The report did not explain why a fix could not be verified.".into();
+            return safe(&group.row.message);
         }
         let count = plural(missing.len(), "finding");
         let mut message = format!(

@@ -10,7 +10,7 @@ use crate::commands::audit::{
         context::{Context, facts},
         remediation::{
             Qualification, go_choices,
-            terminal::{CompactChecks, SharedVerification},
+            terminal::{CHECKED_DEPENDENCY_CHANGED, CompactChecks, SharedVerification},
         },
         unresolved_transitive,
     },
@@ -591,16 +591,14 @@ fn write_entry(
     let mut related = BTreeSet::new();
     for candidate in shown_candidates {
         let destination = candidate.guidance_subject();
-        let mut refs = candidate
-            .addressed_indices
-            .iter()
-            .chain(&candidate.remaining_indices)
-            .filter(|i| group.findings.contains(i))
-            .peekable();
-        if destination != subject && refs.peek().is_some() {
+        let applies = |i: &&usize| group.findings.contains(i);
+        let addressed = candidate.addressed_indices.iter().filter(applies);
+        let remaining = candidate.remaining_indices.iter().filter(applies);
+        let local = destination == subject;
+        if !local && addressed.clone().chain(remaining.clone()).next().is_some() {
             related.insert(destination);
         }
-        covered.extend(refs);
+        covered.extend(addressed.chain(remaining.filter(|_| local)));
     }
     if !has_candidate
         && related.is_empty()
@@ -611,13 +609,6 @@ fn write_entry(
     {
         super::line(
             "No checked update fixes these findings. See --details.",
-            "    ",
-            out,
-        )?;
-    }
-    for package in related {
-        super::line(
-            &format!("See the update for {}.", safe(package)),
             "    ",
             out,
         )?;
@@ -633,6 +624,13 @@ fn write_entry(
         "    ",
         out,
     )?;
+    for package in related {
+        super::line(
+            &format!("See the update for {}.", safe(package)),
+            "    ",
+            out,
+        )?;
+    }
     write_finding_context(view, subject, group, data, has_candidate, out)?;
     notes.write(subject, "    ", out)
 }
@@ -906,7 +904,8 @@ fn same_update(block: &[&Alternative<'_>], b: &Alternative<'_>, scope: &CompactC
         && a_record.checks.requirements == b_record.checks.requirements
         && a_record.project_verification == b_record.project_verification
         && a_record.blockers() == b_record.blockers()
-        && a_record.causes == b_record.causes
+        && a_record.causes.is_some() == b_record.causes.is_some()
+        && candidate_causes(a_record).eq(candidate_causes(b_record))
         && scope.needs_project_file(a_record) == scope.needs_project_file(b_record)
         && a_record.changes.len() == b_record.changes.len()
         && a_record
@@ -924,6 +923,16 @@ fn same_update(block: &[&Alternative<'_>], b: &Alternative<'_>, scope: &CompactC
                     .iter()
                     .any(|i| other.remaining_indices.contains(i))
         })
+}
+
+fn candidate_causes(
+    record: &Record,
+) -> impl Iterator<Item = &crate::api::audit::remediation::decisions::Cause> {
+    record
+        .causes
+        .iter()
+        .flatten()
+        .filter(|cause| cause.reason != CHECKED_DEPENDENCY_CHANGED)
 }
 
 fn same_edit(a: &Change, b: &Change) -> bool {

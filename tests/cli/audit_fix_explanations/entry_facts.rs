@@ -576,6 +576,11 @@ fn audit_fix_explanations_shows_a_shared_edit_only_once() {
     overlapping["outcome"] = "partial".into();
     overlapping["checks"]["parent_search"] = "limited".into();
     overlapping["remaining_finding_refs"] = json!([2]);
+    overlapping["causes"] = json!([{
+        "kind":"unavailable", "operation":"request",
+        "reason":"checked_occurrence_changed_by_other_recommendation",
+        "next_action":"none_available", "witness":{}
+    }]);
     report["remediation"]["recommendations"] = json!([overlapping, direct]);
     let text = output(&report, &["--no-color"]);
     let block = entry(&text, "npm:demo@1.0.0").join(" ");
@@ -587,6 +592,17 @@ fn audit_fix_explanations_shows_a_shared_edit_only_once() {
     assert!(
         block.contains("Still open with this update:") && block.contains("GHSA-overlap"),
         "{block}"
+    );
+    let remaining = entry(&text, "npm:untouched@1.0.0").join("\n");
+    assert!(
+        advisory_line(&remaining, "Still open").contains("GHSA-overlap"),
+        "{remaining}"
+    );
+    assert!(
+        remaining
+            .split_once("GHSA-overlap")
+            .is_some_and(|(_, tail)| tail.contains("See the update for npm:demo@1.0.0.")),
+        "{remaining}"
     );
 }
 

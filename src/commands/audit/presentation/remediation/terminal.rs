@@ -55,7 +55,9 @@ pub(in crate::commands::audit) const SHARED_UV_CHECK: &str =
 pub(in crate::commands::audit) const SHARED_UV_CANDIDATE: &str =
     "The uv project check described above also applies to this candidate.";
 
-const CHECKED_DEPENDENCY_CHANGED: &str = "checked_occurrence_changed_by_other_recommendation";
+/// A checked dependency is also changed by another action in the report.
+pub(in crate::commands::audit) const CHECKED_DEPENDENCY_CHANGED: &str =
+    "checked_occurrence_changed_by_other_recommendation";
 
 /// Project verification wording shared by a native report's recommendations.
 #[derive(Default)]
