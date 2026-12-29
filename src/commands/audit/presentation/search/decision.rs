@@ -11,6 +11,7 @@ use crate::api::audit::remediation::{
 };
 use crate::api::audit::wire::Coordinate;
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
+use crate::commands::audit::view::View;
 use crate::commands::audit::view::remediation::{
     Change, Finding, PathExplanation, Record, Remediation,
 };
@@ -1120,44 +1121,78 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
     })
 }
 
-/// Explain why a package has no verified candidate when the report gives scoped evidence.
-pub(in crate::commands::audit) fn no_candidate_reason(
+/// Select the reason retained for these exact findings. Both text layouts use
+/// this scope before making an absence claim.
+pub(in crate::commands::audit) fn finding_fix_reason(
+    view: &View,
     data: &Remediation,
     refs: &[usize],
 ) -> Option<String> {
-    let limitations: BTreeSet<_> = data
+    let matches = |indices: &[usize]| indices.iter().any(|i| refs.contains(i));
+    let mut records = data
         .recommendations
         .iter()
-        .filter(|record| refs.iter().any(|i| record.finding_indices.contains(i)))
-        .flat_map(|record| record.limitations.iter().map(String::as_str))
-        .collect();
-    if limitations.contains("introduction_not_recorded") {
+        .filter(|record| refs.iter().any(|i| record.finding_indices.contains(i)));
+    let has_limit = |code| {
+        records
+            .clone()
+            .flat_map(|r| &r.limitations)
+            .any(|l| l == code)
+    };
+    if has_limit("introduction_not_recorded") {
         return Some("The report does not say how this dependency was introduced.".into());
     }
-    let blocker = data
+    let mut paths = data
         .path_explanations
         .iter()
-        .filter(|path| refs.iter().any(|i| path.finding_refs.contains(i)))
-        .find_map(|path| {
-            path.causes
-                .iter()
-                .filter_map(blocking_request)
-                .find_map(|request| {
-                    let version = target(
-                        &request,
-                        path.changes
-                            .iter()
-                            .map(|change| (&change.coordinate.name, &change.target_version)),
-                    )?;
-                    Some(exclusion(&request, Some(version)))
-                })
-        });
-    blocker.or_else(|| {
+        .filter(|path| matches(&path.finding_refs));
+    let blocker = paths.clone().find_map(|path| {
+        path.causes
+            .iter()
+            .filter_map(blocking_request)
+            .find_map(|request| {
+                let version = target(
+                    &request,
+                    path.changes
+                        .iter()
+                        .map(|change| (&change.coordinate.name, &change.target_version)),
+                )?;
+                Some(exclusion(&request, Some(version)))
+            })
+    });
+    let scoped = blocker.or_else(|| {
         [
             ("added_dependencies_not_verified", "GitHits could not verify a new dependency during the upgrade search."),
             ("parent_candidate_limit", "GitHits reached its limit for checking upgrades to packages that request this dependency."),
-        ].into_iter().find(|(code, _)| limitations.contains(code)).map(|(_, text)| text.into())
-    })
+        ].into_iter().find(|(code, _)| has_limit(*code)).map(|(_, text)| text.into())
+    });
+    if scoped.is_some() {
+        return scoped;
+    }
+    if let Some(record) = records.clone().find(|r| r.outcome == "no_upgrade_path") {
+        let outcome = super::super::remediation::outcome(record, &data.status, true);
+        return Some(format!("{outcome} See --details."));
+    }
+    let has_reason = view
+        .fix_explanations
+        .iter()
+        .flatten()
+        .any(|row| matches(&row.finding_refs))
+        || refs.iter().any(|&i| {
+            view.coverage_notes
+                .contains_key(&view.vulnerabilities[i].package)
+        })
+        || paths.next().is_some()
+        || data
+            .scope_causes
+            .iter()
+            .any(|scope| scope.finding_refs.as_deref().is_none_or(matches))
+        || !data.limits.reasons.is_empty()
+        || data.decisions_omitted()
+        || data.limits.omitted_recommendations != 0
+        || data.limits.omitted_search_details.unwrap_or_default() != 0
+        || records.next().is_some();
+    has_reason.then(|| "See --details for the recorded upgrade search evidence.".into())
 }
 
 fn target<'a>(

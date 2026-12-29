@@ -3,14 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::{self, Write};
 
-use super::super::{FindingNotes, FixHints, file_list, fix_hints, list, noun, paths, safe};
+use super::super::{FindingNotes, FixHints, View, file_list, fix_hints, list, noun, paths, safe};
 use crate::api::audit::{remediation::Change as ProposedChange, wire::Coordinate};
 use crate::commands::audit::{
     presentation::{
         self, Plan,
         context::{Context, facts},
         remediation::{
-            Qualification, go_choices,
+            Qualification, go_choices, outcome,
             terminal::{CHECKED_DEPENDENCY_CHANGED, CompactChecks, SharedVerification},
         },
         unresolved_transitive,
@@ -98,19 +98,7 @@ pub(super) fn write(
                 "    ",
                 out,
             )?;
-            let explain_failed_checks = notes
-                .view
-                .fix_explanations
-                .as_ref()
-                .is_some_and(|rows| !rows.is_empty());
-            detailed_alternatives(
-                &group.alternatives,
-                &data.status,
-                &context,
-                shared,
-                explain_failed_checks,
-                out,
-            )?;
+            detailed_alternatives(&group.alternatives, data, notes.view, &context, shared, out)?;
             continue;
         }
         if previous != Some(group.suggested) {
@@ -199,20 +187,31 @@ fn take_context<'a>(
 
 fn detailed_alternatives(
     alternatives: &[Alternative<'_>],
-    status: &str,
+    data: &Remediation,
+    view: &View,
     context: &Context<'_>,
     shared: &SharedVerification,
-    explain_failed_checks: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    let has_explanations = view
+        .fix_explanations
+        .as_ref()
+        .is_some_and(|rows| !rows.is_empty());
     for (index, alternative) in alternatives.iter().enumerate() {
         if alternatives.len() > 1 {
             writeln!(out, "\n    Alternative {}", index + 1)?;
         }
-        let mut plan = alternative.plan(status, context);
-        if explain_failed_checks
-            && let Some(failure) = presentation::failed_joint_check(alternative.record)
+        let record = alternative.record;
+        let mut plan = alternative.plan(&data.status, context);
+        if has_explanations
+            && record.outcome == "indeterminate"
+            && !record.finding_indices.is_empty()
         {
+            let refs: Vec<_> = record.finding_indices.iter().copied().collect();
+            let has_reason = presentation::finding_fix_reason(view, data, &refs).is_some();
+            plan.outcome = Some(outcome(record, &data.status, has_reason));
+        }
+        if has_explanations && let Some(failure) = presentation::failed_joint_check(record) {
             super::line(&failure.summary, "    ", out)?;
             plan.heading = Some("Versions checked together".into());
         }
@@ -737,8 +736,11 @@ fn write_finding_context(
         .filter(|version| seen.insert(*version))
         .collect();
     if !versions.is_empty() {
-        if group.explanations.is_empty() && group.failed_checks.is_empty() {
-            let reason = presentation::no_candidate_reason(data, open).unwrap_or_else(||
+        if group.explanations.is_empty()
+            && group.explanation_links.is_empty()
+            && group.failed_checks.is_empty()
+        {
+            let reason = presentation::finding_fix_reason(view, data, open).unwrap_or_else(||
                 "The report gives no specific reason why it could not verify an update for this package.".into());
             super::line(&reason, "    ", out)?;
         }

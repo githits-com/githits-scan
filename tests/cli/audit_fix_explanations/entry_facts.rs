@@ -1188,9 +1188,129 @@ fn audit_fix_explanations_explain_named_fix_versions_without_a_candidate() {
     report["remediation"]["recommendations"] = json!([record]);
     let text = super::prose(&output(&report, &["--no-color"]));
     assert!(text.contains("The report does not say how this dependency was introduced. Advisories name these fixed versions: 1.1.1."), "{text}");
-    report["remediation"]["recommendations"][0]["limitations"] = json!([]);
-    let text = super::prose(&output(&report, &["--no-color"]));
-    assert!(text.contains("The report gives no specific reason why it could not verify an update for this package."), "{text}");
+
+    let record = &mut report["remediation"]["recommendations"][0];
+    record["outcome"] = "no_upgrade_path".into();
+    record["limitations"] = json!(["no_checked_parent_upgrade", "no_checked_leaf"]);
+    record["search_domain"] = json!({
+        "constraint_scope":"represented_requests", "release_scope":"observed_catalog_upgrades", "packages":[]
+    });
+    let compact = output(&report, &["--no-color"]);
+    let text = super::prose(&compact);
+    let outcome = "No upgrade path found among releases known to the service, under the dependency requirements considered.";
+    assert!(
+        text.contains(&format!(
+            "{outcome} See --details. Advisories name these fixed versions: 1.1.1."
+        )),
+        "{text}"
+    );
+    assert_no_false_reason_absence(&report, &compact);
+    assert!(super::prose(&output(&report, &["--details", "--no-color"])).contains(outcome));
+
+    report["remediation"]["recommendations"] = json!([]);
+    let compact = output(&report, &["--no-color"]);
+    assert!(compact.contains(NO_FIX_REASON), "{compact}");
+    assert_no_false_reason_absence(&report, &compact);
+
+    report["fix_explanations"][0]["finding_refs"] = json!([0, 2]);
+    report["fix_explanations"][0]["facts"]["package"] = json!({"registry":"npm","name":"parent"});
+    let compact = output(&report, &["--no-color"]);
+    assert!(
+        compact.contains("See the fix explanation for npm:parent@2.0.0."),
+        "{compact}"
+    );
+    assert_no_false_reason_absence(&report, &compact);
+    assert!(!compact.contains(NO_FIX_REASON), "{compact}");
+
+    report["fix_explanations"][0]["finding_refs"] = json!([2]);
+    let update = |name, version| json!({"registry":"npm","name":name,"version":version});
+    report["remediation"]["path_explanations"] = json!([{
+        "finding_refs":[0], "state":"blocked", "changes":[{
+            "coordinate":update("demo", "1.0.0"), "target_version":"1.1.1", "paths":["package-lock.json"]
+        }], "causes":[{
+            "kind":"blocker", "operation":"request", "reason":"required_request_excludes_target", "next_action":"review_requirement",
+            "witness":{"owner":{"name":"parent","version":"2.0.0"}, "owner_role":"third_party", "path":"package-lock.json",
+                "kind":"RUNTIME", "basis":"exact_parent", "dependency_name":"demo", "requested_requirement":"<1.1.1", "requirement_status":"recorded"}
+        }]
+    }]);
+    let compact = output(&report, &["--no-color"]);
+    assert!(
+        super::prose(&compact).contains(
+            "parent@2.0.0 requires demo <1.1.1, which excludes 1.1.1 [package-lock.json]."
+        ),
+        "{compact}"
+    );
+    assert_no_false_reason_absence(&report, &compact);
+
+    report["remediation"]["path_explanations"] = json!([]);
+    report["unknowns"]["vulnerabilities"] = json!([{
+        "coordinate":update("demo", "1.0.0"), "paths":["package-lock.json"], "check":"vulnerabilities",
+        "status":"incomplete", "reasons":["invalid_range"], "advisory_ids":["GHSA-example"],
+        "coverage_gaps":[{"check":"advisory_range", "reason":"invalid_range", "advisory_id":"GHSA-example",
+            "message":"The advisory does not identify an affected range.", "next_step":"Check the publisher's versions.", "retry_at":null}]
+    }]);
+    let compact = output(&report, &["--no-color"]);
+    assert_no_false_reason_absence(&report, &compact);
+    assert!(!compact.contains(NO_FIX_REASON), "{compact}");
+}
+
+const NO_FIX_REASON: &str =
+    "The report gives no specific reason why it could not verify an update for this package.";
+
+fn assert_no_false_reason_absence(report: &Value, text: &str) {
+    let remediation = &report["remediation"];
+    for (index, finding) in rows(&report["findings"]["vulnerabilities"])
+        .iter()
+        .enumerate()
+    {
+        let package = coordinate(&finding["coordinate"]);
+        if !entry(text, &package).join(" ").contains(NO_FIX_REASON) {
+            continue;
+        }
+        let refers = |row: &Value, field| rows(&row[field]).contains(&json!(index));
+        let explanation = rows(&report["fix_explanations"])
+            .iter()
+            .any(|row| refers(row, "finding_refs"));
+        let recommendation = rows(&remediation["recommendations"]).iter().any(|row| {
+            [
+                "finding_refs",
+                "addressed_finding_refs",
+                "remaining_finding_refs",
+            ]
+            .into_iter()
+            .any(|field| refers(row, field))
+        });
+        let path = rows(&remediation["path_explanations"])
+            .iter()
+            .any(|row| refers(row, "finding_refs"));
+        let scope = rows(&remediation["scope_causes"]).iter().any(|row| {
+            let scope = &row["scope"];
+            scope["report"] == true
+                || scope["all_vulnerability_findings"] == true
+                || refers(scope, "finding_refs")
+        });
+        let coverage = rows(&report["unknowns"]["vulnerabilities"])
+            .iter()
+            .any(|row| {
+                row["coordinate"] == finding["coordinate"]
+                    && !rows(&row["coverage_gaps"]).is_empty()
+            });
+        let limits = &remediation["limits"];
+        let omitted = [
+            "omitted_recommendations",
+            "omitted_search_details",
+            "omitted_path_explanations",
+            "omitted_scope_causes",
+        ];
+        let limited = !rows(&limits["reasons"]).is_empty()
+            || omitted
+                .into_iter()
+                .any(|name| limits[name].as_u64().unwrap_or_default() > 0);
+        assert!(
+            !(explanation || recommendation || path || scope || coverage || limited),
+            "{package} has recorded evidence: {text}"
+        );
+    }
 }
 
 #[test]
