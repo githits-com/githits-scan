@@ -403,9 +403,13 @@ fn compact_summary_names_conflicting_requests_in_a_joint_candidate() {
     r["changes"][1]["conflicting_target_versions"] = json!(["2.2.0", "2.3.0"]);
     r["changes"][1]["strategy"] = "override".into();
     let summary = compact_summary(&input);
-    assert!(summary.contains(
-        "npm:parent 2.0.0 -> 2.1.0 (conflicts with 2.2.0 and 2.3.0, deprecated, override proposal)"
-    ));
+    assert!(
+        summary.contains(concat!(
+            "npm:parent 2.0.0 -> 2.1.0 (",
+            "conflicts with selecting parent 2.2.0 or 2.3.0, deprecated, override proposal)"
+        )),
+        "{summary}"
+    );
     assert!(
         summary.contains(concat!(
             "Upgrade conflict on requirements (express@5.1.0 requires demo ~1.0 [package-lock.json]) ",
