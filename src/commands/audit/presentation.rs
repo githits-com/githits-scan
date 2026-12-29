@@ -14,8 +14,9 @@ mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
 pub(super) use search::{
     Requirement, Section, actionable_candidates, candidate_advisories, candidate_advisory_ids,
-    compact_sections, failed_joint_check, no_candidate_reason, requirement_key,
-    sections as decision_sections, unchecked_candidate_dependencies, unresolved_transitive,
+    compact_sections, failed_joint_check, failed_joint_recovery, no_candidate_reason,
+    requirement_key, sections as decision_sections, unchecked_candidate_dependencies,
+    unresolved_transitive,
 };
 
 pub(super) fn capitalize(mut text: String) -> String {

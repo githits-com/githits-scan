@@ -21,8 +21,8 @@ mod decision;
 pub(in crate::commands::audit) use decision::{Decision, Section, compact_sections, sections};
 pub(in crate::commands::audit) use decision::{
     Requirement, actionable_candidates, candidate_advisories, candidate_advisory_ids,
-    failed_joint_check, no_candidate_reason, requirement_key, unchecked_candidate_dependencies,
-    unresolved_transitive,
+    failed_joint_check, failed_joint_recovery, no_candidate_reason, requirement_key,
+    unchecked_candidate_dependencies, unresolved_transitive,
 };
 pub(super) use decision::{has_action, native_checks, recommendation_checks, request_witness};
 

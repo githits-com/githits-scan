@@ -433,7 +433,7 @@ impl Plan {
 fn compact_record_limit(record: &Record, limit: (&str, String)) -> String {
     if limit.0 == "release_existence_unverified" && record.checks.release_availability == "observed"
     {
-        return "A release lookup was incomplete. The report does not identify which release it concerns.".into();
+        return "A release lookup was incomplete.".into();
     }
     sentence(compact_limitation(limit))
 }

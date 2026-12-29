@@ -5,8 +5,11 @@ use std::{cmp::Reverse, collections::BTreeSet};
 
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
+use crate::api::audit::wire::Coordinate;
 use crate::catalog::{Owner, Role, classify, sibling_path};
-use crate::commands::audit::presentation::{Requirement, requirement_key};
+use crate::commands::audit::presentation::{
+    Requirement, requirement_key, unchecked_candidate_dependencies,
+};
 use crate::commands::audit::view::remediation::{Record, Remediation};
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
@@ -21,8 +24,28 @@ pub(super) struct Group<'a> {
 }
 
 impl Group<'_> {
-    pub(super) fn candidate_version(&self) -> Option<&str> {
+    fn candidate_version(&self) -> Option<&str> {
         self.row.facts.get("candidate")?.get("version")?.as_str()
+    }
+
+    fn candidate(&self) -> Option<Coordinate> {
+        serde_json::from_value(self.row.facts.get("candidate")?.clone()).ok()
+    }
+
+    pub(super) fn unfinished_checks(&self, data: &Remediation) -> Option<String> {
+        let candidate = self.candidate()?;
+        let source = self
+            .row
+            .facts
+            .get("path")
+            .and_then(serde_json::Value::as_str);
+        unchecked_candidate_dependencies(data, &self.row.finding_refs, &candidate, |path| {
+            source.is_none_or(|source| same_requirement_source(path, source))
+                && self
+                    .findings
+                    .iter()
+                    .any(|finding| finding.files.contains(path))
+        })
     }
 
     fn action(&self) -> Option<&str> {
@@ -46,14 +69,7 @@ impl<'a> Group<'a> {
 
     pub(super) fn candidate_subject(&self, records: &[&'a Record]) -> Option<&'a str> {
         self.subject()?;
-        let candidate = self.row.facts.get("candidate")?;
-        let registry = candidate.get("registry")?.as_str()?;
-        let name = candidate.get("name")?.as_str()?;
-        let target = self.candidate_version()?;
-        let matches = |change: &crate::commands::audit::view::remediation::Change| {
-            let c = &change.data;
-            c.registry == registry && c.name == name && c.target_version == target
-        };
+        let candidate = self.candidate()?;
         let mut subjects = records
             .iter()
             .filter(|record| {
@@ -64,7 +80,10 @@ impl<'a> Group<'a> {
                         .iter()
                         .any(|i| record.finding_indices.contains(i))
                     && self.requirement(record).is_some()
-                    && record.changes.iter().any(matches)
+                    && record
+                        .changes
+                        .iter()
+                        .any(|change| change.data.matches_target(&candidate))
             })
             .map(|record| record.guidance_subject());
         subjects

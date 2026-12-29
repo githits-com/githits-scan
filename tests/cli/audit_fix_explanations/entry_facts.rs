@@ -719,6 +719,11 @@ fn audit_fix_explanations_show_affected_websocket_driver_ids_for_the_candidate()
         "{open}"
     );
     assert!(!compact.contains("0.7.5 is still affected by"), "{compact}");
+    assert!(
+        super::prose(&compact)
+            .contains("The release check confirmed websocket-driver 0.7.5 is still affected."),
+        "{compact}"
+    );
     let details = output(&report, &["--details", "--no-color"]);
     assert!(
         remaining.iter().all(|id| details.contains(**id)),
@@ -803,13 +808,17 @@ fn audit_fix_explanations_group_unchecked_requirements_for_the_exact_target() {
         {"status":"captured", "kind":"marker", "expression":"python_version < \"3.10\""},
         {"status":"captured", "kind":"marker", "expression":"sys_platform != 'win32'"}
     ]);
+    let mut compared = check("comparison-parent", "^1.0", "1.1.3");
+    compared["witness"]["current"] = json!({"registry":"npm","name":"demo","version":"1.0.2"});
+    compared["witness"]["target"] = compared["witness"]["request_checks"][0]["target"].clone();
     record["causes"] = json!([
         check("first-owner", "^1.0", "1.1.3"),
         check("second-owner", "^1.1", "1.1.3"),
         check("third-owner", "^1.2", "1.2.0"),
         conditional,
         scoped,
-        marked
+        marked,
+        compared
     ]);
     report["remediation"]["recommendations"] = json!([record]);
     let concise = super::prose(&output(&report, &["--no-color"]));
@@ -841,6 +850,7 @@ fn audit_fix_explanations_group_unchecked_requirements_for_the_exact_target() {
         concise.contains("npm:demo@1.1.3 (comparison from npm:demo@1.0.0) applies to your project: updated-parent@2.1.0 (recorded from npm:updated-parent@1.0.0) needs ~1.0."),
         "{concise}"
     );
+    assert!(concise.contains("npm:demo@1.1.3 (comparison from npm:demo@1.0.2) applies to your project: comparison-parent@2.1.0 needs ^1.0."), "{concise}");
 }
 
 #[test]
@@ -854,6 +864,14 @@ fn audit_fix_explanations_render_an_incompatible_joint_assignment_as_a_failed_ch
     check["clauses"][0]["effective_membership"] =
         json!({"status":"mismatched", "strength":"required"});
     attempt["request_checks"] = json!([check]);
+    attempt["causes"] = json!([{
+        "kind":"unavailable", "operation":"advisories", "reason":"source_incomplete",
+        "next_action":"retry_after_provider_recovers", "witness":{
+            "coordinate":{"registry":"npm","name":"demo","version":"1.1.1"},
+            "advisory_gaps":[{"check":"advisory_range", "reason":"invalid_range",
+                "message":"GHSA-example has an invalid affected range.", "next_step":"", "retry_at":null}]
+        }
+    }]);
     report["remediation"]["recommendations"] = json!([attempt]);
     let compact = super::prose(&output(&report, &["--no-color"]));
     assert!(
@@ -861,12 +879,14 @@ fn audit_fix_explanations_render_an_incompatible_joint_assignment_as_a_failed_ch
         "{compact}"
     );
     assert!(!compact.contains("Candidate together"), "{compact}");
+    assert!(compact.contains("For npm:demo@1.1.1, GHSA-example has an invalid affected range. Retry the check after the provider recovers."), "{compact}");
     let checks = &mut report["remediation"]["recommendations"][0]["request_checks"];
     checks[0]["path"] = "other/package-lock.json".into();
     checks[0]["clauses"][0]["request"]["path"] = "other/package-lock.json".into();
     let compact = output(&report, &["--no-color"]);
     assert!(compact.contains("Candidate together"), "{compact}");
     assert!(!compact.contains("Failed check:"), "{compact}");
+    assert!(super::prose(&compact).contains("For npm:demo@1.1.1, GHSA-example has an invalid affected range. Retry the check after the provider recovers."), "{compact}");
 }
 
 #[test]
@@ -1024,11 +1044,18 @@ fn audit_fix_explanations_keep_a_search_lookup_gap_separate_from_an_observed_tar
     record["limitations"] = json!(["release_existence_unverified"]);
     report["remediation"]["recommendations"] = json!([record]);
     let text = super::prose(&output(&report, &["--no-color"]));
-    assert!(text.contains("A release lookup was incomplete. The report does not identify which release it concerns."), "{text}");
+    assert!(text.contains("A release lookup was incomplete."), "{text}");
     assert!(
         !text.contains("Target release availability not verified."),
         "{text}"
     );
+    report["remediation"]["recommendations"][0]["causes"] = json!([{
+        "kind":"unavailable", "operation":"release", "reason":"version_not_found",
+        "next_action":"none_available", "witness":{"coordinate":{"registry":"npm","name":"demo","version":"1.3.4"}}
+    }]);
+    let text = super::prose(&output(&report, &["--no-color"]));
+    assert!(text.contains("npm:demo@1.3.4"), "{text}");
+    assert!(!text.contains("does not identify which release"), "{text}");
 }
 
 #[test]
@@ -1153,4 +1180,55 @@ fn audit_fix_explanations_explain_named_fix_versions_without_a_candidate() {
     report["remediation"]["recommendations"][0]["limitations"] = json!([]);
     let text = super::prose(&output(&report, &["--no-color"]));
     assert!(text.contains("The report gives no specific reason why it could not verify an update for this package."), "{text}");
+}
+
+#[test]
+fn audit_fix_explanations_scope_unfinished_checks_to_the_named_candidate() {
+    let mut report = synthetic_report();
+    report["remediation"]["recommendations"] = json!([]);
+    report["fix_explanations"][0]["facts"] = json!({
+        "candidate":{"registry":"npm","name":"demo","version":"1.1.1"}, "path":"package.json"
+    });
+    let cause = |name, path, dependency| {
+        json!({
+            "operation":"selection", "kind":"stopped", "reason":"added_requirement_limit", "next_action":"none_available",
+            "witness":{"coordinate":{"registry":"npm","name":name,"version":"1.1.1"},
+                "source":{"path":path}, "dependency":{"name":dependency}}
+        })
+    };
+    report["remediation"]["path_explanations"] = json!([{
+        "finding_refs":[2], "state":"blocked", "changes":[{
+            "coordinate":{"registry":"npm","name":"demo","version":"1.0.0"},
+            "target_version":"1.1.1", "paths":["package-lock.json"]
+        }],
+        "causes":[cause("demo", "package-lock.json", "valid-branch"), cause("other", "package-lock.json", "wrong-package"), cause("demo", "web/package-lock.json", "wrong-file")]
+    }]);
+    let text = super::prose(&output(&report, &["--no-color"]));
+    assert!(
+        text.contains("GitHits did not finish checking valid-branch for candidate 1.1.1."),
+        "{text}"
+    );
+    assert!(
+        !text.contains("wrong-package") && !text.contains("wrong-file"),
+        "{text}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_omit_missing_fix_reason_for_findings_addressed_elsewhere() {
+    let mut report = synthetic_report();
+    report["findings"]["vulnerabilities"][1]["coordinate"] =
+        json!({"registry":"npm", "name":"parent", "version":"2.0.0"});
+    report["findings"]["vulnerabilities"][1]["fixed_in_versions"] = json!(["2.1.0"]);
+    let mut record = report["remediation"]["recommendations"][0].clone();
+    record["addressed_finding_refs"] = json!([0, 1]);
+    record["remaining_finding_refs"] = json!([2]);
+    report["remediation"]["recommendations"] = json!([record]);
+    let compact = output(&report, &["--no-color"]);
+    let parent = entry(&compact, "npm:parent@2.0.0").join(" ");
+    assert!(
+        parent.contains("See the update for npm:demo@1.0.0."),
+        "{parent}"
+    );
+    assert!(!parent.contains("could not verify an update"), "{parent}");
 }

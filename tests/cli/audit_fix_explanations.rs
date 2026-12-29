@@ -441,7 +441,7 @@ fn audit_fix_explanations_share_the_transitive_notice_in_each_section() {
         candidate["changes"][1]["target_version"] = version.into();
         candidate["causes"] = json!([{
             "kind":"blocker","operation":"request","reason":"required_request_excludes_target",
-            "next_action":"review_requirement", "witness":{
+            "next_action":if version == "2.1.1" { "supply_project_input" } else { "review_requirement" }, "witness":{
                 "basis":"exact_parent","owner":{"name":"parent","version":version},
                 "path":"package-lock.json","kind":"RUNTIME","owner_role":"third_party",
                 "dependency_name":"other","requested_requirement":">=1.1.0","requirement_status":"recorded"
@@ -456,6 +456,12 @@ fn audit_fix_explanations_share_the_transitive_notice_in_each_section() {
             .matches("Some proposed updates have unresolved transitive requirements.")
             .count(),
         1,
+        "{compact}"
+    );
+    assert!(
+        compact.contains(
+            "Supply the project input identified by the check, then run the audit again."
+        ),
         "{compact}"
     );
     let detailed = rendered(&replay_report(&archive, &["--details"]));

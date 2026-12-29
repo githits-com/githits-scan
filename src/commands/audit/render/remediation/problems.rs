@@ -444,7 +444,7 @@ fn compact_groups<'a>(
         let Some(message) = presentation::failed_joint_check(record) else {
             return true;
         };
-        failed.push((record.subject.as_str(), message));
+        failed.push((*record, format!("{message} See --details.")));
         false
     });
     let without_edits = data.recommendations.iter().filter(|r| {
@@ -454,7 +454,8 @@ fn compact_groups<'a>(
                 .any(|&i| !view.vulnerabilities[i].ignored)
     });
     let (mut groups, mut order) = groups(data, shown.iter().copied().chain(without_edits));
-    for (subject, message) in failed {
+    for (record, message) in failed {
+        let subject = &record.subject;
         groups
             .entry(subject)
             .or_insert_with(|| {
@@ -462,7 +463,12 @@ fn compact_groups<'a>(
                 Group::default()
             })
             .failed_checks
-            .insert(message);
+            .insert(
+                std::iter::once(message)
+                    .chain(presentation::failed_joint_recovery(record))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
     }
     for (index, finding) in view
         .vulnerabilities
@@ -629,15 +635,13 @@ fn write_entry(
         super::decision(candidate, out)?;
     }
     for failure in &group.failed_checks {
-        super::line(&format!("{failure} See --details."), "    ", out)?;
+        super::line(failure, "    ", out)?;
     }
     if !has_candidate
-        && let Some(version) = group
+        && let Some(reason) = group
             .explanations
             .iter()
-            .find_map(|&i| preview.groups[i].candidate_version())
-        && let Some(reason) =
-            presentation::unchecked_candidate_dependencies(data, &group.findings, version)
+            .find_map(|&i| preview.groups[i].unfinished_checks(data))
     {
         super::line(&reason, "    ", out)?;
     }
@@ -669,13 +673,20 @@ fn write_entry(
             out,
         )?;
     }
-    write_finding_context(view, subject, group, data, has_candidate, out)?;
     let open: Vec<_> = group
         .findings
         .iter()
         .copied()
         .filter(|i| !covered.contains(i))
         .collect();
+    write_finding_context(
+        view,
+        subject,
+        group,
+        data,
+        if has_candidate { &[] } else { &open },
+        out,
+    )?;
     super::lines(
         &scoped_advisory_lines(view, &open, "Still open", subject, scope),
         "    ",
@@ -718,7 +729,7 @@ fn write_finding_context(
     subject: &str,
     group: &Group<'_>,
     data: &Remediation,
-    has_candidate: bool,
+    open: &[usize],
     out: &mut dyn Write,
 ) -> io::Result<()> {
     let findings = group
@@ -726,9 +737,9 @@ fn write_finding_context(
         .iter()
         .map(|&index| &view.vulnerabilities[index]);
     let mut seen = BTreeSet::new();
-    let versions: Vec<_> = findings
-        .clone()
-        .filter(|_| !has_candidate)
+    let versions: Vec<_> = open
+        .iter()
+        .map(|&index| &view.vulnerabilities[index])
         .flat_map(|f| {
             f.proposed_fixes
                 .iter()
@@ -738,7 +749,7 @@ fn write_finding_context(
         .collect();
     if !versions.is_empty() {
         if group.explanations.is_empty() {
-            let reason = presentation::no_candidate_reason(data, &group.findings).unwrap_or_else(||
+            let reason = presentation::no_candidate_reason(data, open).unwrap_or_else(||
                 "The report gives no specific reason why it could not verify an update for this package.".into());
             super::line(&reason, "    ", out)?;
         }
@@ -975,7 +986,7 @@ fn write_candidate_effects(
             out,
         )?;
     }
-    for (release, ids) in releases.into_iter().filter(|(_, ids)| !ids.is_empty()) {
+    for (release, ids) in releases {
         write_release_advisories(view, record, &release, ids, named.contains(&release), out)?;
     }
     Ok(())
@@ -1002,7 +1013,15 @@ fn write_release_advisories(
         0
     };
     let target = format!("{} {}", safe(&release.name), safe(&release.version));
-    if !ids.is_empty() {
+    if already_named && ids.is_empty() && bundled == 0 {
+        super::line(
+            &format!(
+                "The release check confirmed {target} is still affected. See --details for its advisory IDs."
+            ),
+            "    ",
+            out,
+        )?;
+    } else if !ids.is_empty() {
         let written = if ids.len() <= PREVIEW_ADVISORIES {
             ids.iter().map(|id| safe(id)).collect::<Vec<_>>().join(", ")
         } else {

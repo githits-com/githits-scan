@@ -473,7 +473,9 @@ pub(in crate::commands::audit::presentation) fn native_checks(
     for (cause, request, key) in &evidence {
         let affected = candidate_advisory(cause).is_some_and(|(_, ids)| !ids.is_empty());
         known_advisories |= affected;
-        if affected
+        let recovery =
+            specific_action(&cause.next_action) && next_action(&cause.next_action).is_some();
+        let shown_elsewhere = affected
             || cause.reason == "checked_occurrence_changed_by_other_recommendation"
             || requirements
                 .iter()
@@ -482,8 +484,8 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 == 1
             || project_verification::uv_cause_note(cause)
                 .is_some_and(|note| shared_uv.contains_key(&note))
-            || shared_uv_request(cause, shared_uv)
-        {
+            || shared_uv_request(cause, shared_uv);
+        if shown_elsewhere && !recovery {
             continue;
         }
         if let Some((dependency, path, owner)) = unrecorded_selector(cause) {
@@ -493,16 +495,17 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 .insert(owner);
             continue;
         }
-        if key.as_ref().is_some_and(|key| shown.contains(key))
+        let repeated_request = key.as_ref().is_some_and(|key| shown.contains(key))
             || repeated_request_check(cause, record, shown)
             || cause.reason == "project_request_change"
-                && request_witness(cause).is_some_and(|r| has_edit(record, &r))
-        {
+                && request_witness(cause).is_some_and(|r| has_edit(record, &r));
+        if repeated_request && !recovery {
             continue;
         }
-        if request
-            .as_ref()
-            .is_some_and(|r| transitive_npm_request(r, record))
+        if !recovery
+            && request
+                .as_ref()
+                .is_some_and(|r| transitive_npm_request(r, record))
         {
             shown.extend(key.iter().cloned());
             continue;
@@ -665,21 +668,26 @@ fn condense_exclusions(checks: &mut Vec<Decision>, groups: Exclusions<'_>) {
 type UncheckedRequest = ((Coordinate, String, Option<Coordinate>), String);
 
 fn unchecked_requests(cause: &Cause) -> Option<Vec<UncheckedRequest>> {
-    use crate::api::audit::remediation::{
-        request_checks::{Clause, RequestCheck},
-        search::witness::Boundary,
-    };
+    use crate::api::audit::remediation::request_checks::{Clause, RequestCheck};
 
     fn request(
         check: &RequestCheck,
         clause: &Clause,
-        boundary: Option<&Boundary>,
+        witness: &SearchWitness,
     ) -> Option<UncheckedRequest> {
         if check.result != "unchecked"
             || clause.effective_membership.status != "unchecked"
             || clause.effective_membership.reason.as_deref()
                 != Some("native_applicability_not_checked")
         {
+            return None;
+        }
+        let boundary = witness.boundary.as_ref();
+        let compared = witness.current.as_ref().zip(witness.target.as_ref());
+        let bound_previous = boundary.and_then(|b| b.to.coordinate.as_ref());
+        if compared.is_some_and(|(current, target)| {
+            *target != check.target || bound_previous.is_some_and(|old| old != current)
+        }) {
             return None;
         }
         let condition = unchecked_condition(clause)?;
@@ -694,8 +702,8 @@ fn unchecked_requests(cause: &Cause) -> Option<Vec<UncheckedRequest>> {
             .map_or_else(String::new, |from| {
                 format!(" (recorded from {})", safe(&from.to_string()))
             });
-        let previous = boundary
-            .and_then(|b| b.to.coordinate.as_ref())
+        let previous = bound_previous
+            .or_else(|| compared.map(|(current, _)| current))
             .filter(|old| **old != check.target)
             .cloned();
         let path = boundary.map_or_else(
@@ -725,15 +733,15 @@ fn unchecked_requests(cause: &Cause) -> Option<Vec<UncheckedRequest>> {
     }
     let witness =
         serde_json::from_value::<SearchWitness>(Value::Object(cause.witness.clone())).ok()?;
-    let boundary = witness.boundary.as_ref();
-    let checks = witness.request_checks?;
+    let checks = witness.request_checks.as_ref()?;
+    let witness = &witness;
     let requests = checks
         .iter()
         .flat_map(|check| {
             check
                 .clauses
                 .iter()
-                .map(move |clause| request(check, clause, boundary))
+                .map(move |clause| request(check, clause, witness))
         })
         .collect::<Option<Vec<_>>>()?;
     (!requests.is_empty()).then_some(requests)
@@ -811,10 +819,14 @@ fn specific_advisory_gap(cause: &Cause) -> Option<Decision> {
         serde_json::from_value(cause.witness.get("coordinate")?.clone()).ok()?;
     Some(Decision {
         summary: format!("For {}, {}", safe(&release.to_string()), safe(&gap.message)),
-        details: (!gap.next_step.is_empty())
-            .then(|| safe(&gap.next_step))
-            .into_iter()
-            .collect(),
+        details: if gap.next_step.trim().is_empty() {
+            next_action(&cause.next_action).filter(|_| specific_action(&cause.next_action))
+        } else {
+            Some(gap.next_step.as_str())
+        }
+        .into_iter()
+        .map(safe)
+        .collect(),
     })
 }
 
@@ -974,6 +986,22 @@ fn specific_action(action: &str) -> bool {
     )
 }
 
+/// Keep independent recovery instructions for a checked assignment that failed.
+pub(in crate::commands::audit) fn failed_joint_recovery(record: &Record) -> Vec<String> {
+    record
+        .causes
+        .iter()
+        .flatten()
+        .filter(|cause| {
+            specific_action(&cause.next_action) && next_action(&cause.next_action).is_some()
+        })
+        .flat_map(|cause| {
+            let check = native_decision(cause, record, None);
+            std::iter::once(check.summary).chain(check.details)
+        })
+        .collect()
+}
+
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
     Section {
         summary: format!(
@@ -1062,7 +1090,8 @@ pub(in crate::commands::audit) fn actionable_candidates<'a>(
 pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
     data: &Remediation,
     refs: &[usize],
-    version: &str,
+    candidate: &Coordinate,
+    same_input: impl Fn(&str) -> bool,
 ) -> Option<String> {
     let names: BTreeSet<_> = data
         .path_explanations
@@ -1071,12 +1100,17 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
         .flat_map(|path| &path.causes)
         .filter(|cause| {
             cause.reason == "added_requirement_limit"
+                && cause.witness.get("coordinate").is_some_and(|c| {
+                    c.get("registry").and_then(Value::as_str) == Some(&candidate.registry)
+                        && c.get("name").and_then(Value::as_str) == Some(&candidate.name)
+                        && c.get("version").and_then(Value::as_str) == Some(&candidate.version)
+                })
                 && cause
                     .witness
-                    .get("coordinate")
-                    .and_then(|c| c.get("version"))
+                    .get("source")
+                    .and_then(|s| s.get("path"))
                     .and_then(Value::as_str)
-                    == Some(version)
+                    .is_some_and(&same_input)
         })
         .filter_map(|cause| cause.witness.get("dependency")?.get("name")?.as_str())
         .map(safe)
@@ -1085,7 +1119,7 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
         format!(
             "GitHits did not finish checking {} for candidate {}.",
             names.into_iter().collect::<Vec<_>>().join(", "),
-            safe(version)
+            safe(&candidate.version)
         )
     })
 }
