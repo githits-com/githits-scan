@@ -245,6 +245,86 @@ fn audit_fix_explanations_keep_added_branch_advisories_and_lookup_failures() {
 }
 
 #[test]
+fn audit_fix_explanations_share_npm_steps_without_hiding_exact_edits() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    let original = &input["remediation"]["recommendations"][0];
+    let alternatives: Vec<_> = ["1.1.1", "1.1.2"].into_iter().map(|version| {
+        let mut candidate = original.clone();
+        candidate["changes"][0]["target_version"] = version.into();
+        candidate["project_verification"] = json!({"outcome":"resolved", "scopes":[{
+            "outcome":"resolved", "paths":["package-lock.json"], "change_refs":[0],
+            "edits":[{"kind":"requirement", "selector":"demo", "path":"package.json", "previous":"~1.0.0", "proposed":format!("~{version}")}],
+            "reason":{"code":"npm_recorded_requirements_checked", "next_action":"review_requirement", "message":format!("The recorded requirements and peers accept this edit. Run npm install and confirm the lockfile selects demo {version}. Audit the result if npm selects a different version.")},
+            "conditions":[
+                {"code":"npm_direct_override", "message":"If package.json pins this direct dependency in overrides, make the override agree with the new requirement before running npm install."},
+                {"code":"npm_recorded_manifest_requirement", "message":"Confirm that package.json still has the recorded requirement."}
+            ]
+        }]});
+        candidate
+    }).collect();
+    input["remediation"]["recommendations"] = json!(alternatives);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert_eq!(
+        compact
+            .matches("Regenerate the lockfile and confirm it selects the proposed version.")
+            .count(),
+        1,
+        "{compact}"
+    );
+    for version in ["1.1.1", "1.1.2"] {
+        assert!(
+            compact.contains(&format!("npm:demo 1.0.0 -> {version}")),
+            "{compact}"
+        );
+        assert!(
+            compact.contains(&format!(
+                "demo requirement in package.json from ~1.0.0 to ~{version}"
+            )),
+            "{compact}"
+        );
+    }
+    assert!(
+        compact.contains("Confirm that package.json still has the recorded requirement."),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("Review the recorded requirement."),
+        "{compact}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_branch_advisory_failures_for_other_releases() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    let record = &mut input["remediation"]["recommendations"][0];
+    let coordinate = |version| json!({"name":"added", "version":version, "registry":"npm"});
+    record["causes"] = json!([{"kind":"unavailable", "operation":"advisories", "reason":"source_incomplete", "next_action":"none_available", "witness":{"coordinate":coordinate("2.0.0")}}]);
+    record["changes"][0]["added_dependencies"] = json!([{
+        "name":"added", "authored_name":"added", "registry":"npm", "scope":"runtime",
+        "requested_requirement":"^2", "requirement_status":"recorded", "selection_basis":"registry_resolution",
+        "selected_version":"2.0.0", "coordinates":[], "issues":[
+            {"operation":"advisories", "reason":"source_incomplete", "coordinate":coordinate("2.0.0")},
+            {"operation":"advisories", "reason":"source_incomplete", "coordinate":coordinate("2.0.1")}
+        ]
+    }]);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        compact.contains("Advisory applicability for npm:added@2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("Advisory check for npm:added@2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Advisory check for npm:added@2.0.1"),
+        "{compact}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_keep_an_unscoped_source_limit_visible() {
     let mut input = combined_decisions();
     input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
@@ -915,8 +995,9 @@ fn audit_fix_explanations_keep_explicit_project_action_with_its_candidate() {
         ("sub/pnpm-lock.yaml", "sub/package.json", 1),
         ("pnpm-lock.yaml", "another/pnpm-lock.yaml", 2),
     ] {
-        input["remediation"]["recommendations"][0]["causes"][0]["witness"]["path"] =
-            lockfile.into();
+        let record = &mut input["remediation"]["recommendations"][0];
+        record["changes"][0]["paths"] = json!([lockfile]);
+        record["causes"][0]["witness"]["path"] = lockfile.into();
         input["fix_explanations"][0]["facts"]["path"] = path.into();
         let compact = rendered(&replay_report(&input, &["--no-color"]));
         assert_eq!(

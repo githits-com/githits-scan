@@ -100,14 +100,29 @@ pub(super) fn attach_coverage_notes(view: &mut View, report: &Data) {
             continue;
         };
         let pin = malicious.contains(&finding.coordinate);
-        let mut seen = BTreeSet::new();
         let notes = gaps
             .into_iter()
-            .flat_map(|gap| coverage_advice(&finding.coordinate, gap, pin))
-            .filter(|text| !text.is_empty() && seen.insert(text.clone()))
+            .map(|gap| super::CoverageNote {
+                lines: coverage_advice(&finding.coordinate, gap, pin),
+                group: coverage_note_group(gap),
+            })
             .collect();
         view.coverage_notes
             .insert(coordinate(&finding.coordinate), notes);
+    }
+}
+
+fn coverage_note_group(gap: &AdvisoryCheckGap) -> Option<super::CoverageNoteGroup> {
+    use super::CoverageNoteGroup;
+    let id = crate::commands::safe(gap.advisory_id.as_deref()?);
+    match (gap.check.as_str(), gap.reason.as_str()) {
+        ("package_applicability", "related_package_named") => {
+            Some(CoverageNoteGroup::RelatedPackage(id))
+        }
+        ("package_applicability", "competing_manifests") => {
+            Some(CoverageNoteGroup::CompetingManifests(id))
+        }
+        _ => None,
     }
 }
 

@@ -1,4 +1,5 @@
 //! Compact human presentation of the same results emitted as JSON.
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
@@ -52,6 +53,7 @@ pub(super) fn file_list(
 pub(super) struct FindingNotes<'a> {
     view: &'a View,
     shown: BTreeSet<&'a str>,
+    compact: bool,
 }
 
 impl<'a> FindingNotes<'a> {
@@ -59,6 +61,7 @@ impl<'a> FindingNotes<'a> {
         Self {
             view,
             shown: BTreeSet::new(),
+            compact: false,
         }
     }
 
@@ -74,11 +77,85 @@ impl<'a> FindingNotes<'a> {
         if !self.shown.insert(key) {
             return Ok(());
         }
-        for note in notes {
-            remediation::line(note, indent, out)?;
-        }
-        Ok(())
+        write_finding_notes(notes, self.compact, indent, out)
     }
+}
+
+fn write_finding_notes(
+    notes: &[super::view::CoverageNote],
+    compact: bool,
+    indent: &str,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let mut seen = BTreeSet::new();
+    let mut grouped = compact.then(|| grouped_finding_notes(notes));
+    for note in notes {
+        let message = finding_note_message(note, grouped.as_mut());
+        let action = Cow::Borrowed(note.lines[1].as_str());
+        message
+            .into_iter()
+            .chain(std::iter::once(action))
+            .filter(|line| !line.is_empty() && seen.insert(line.clone()))
+            .try_for_each(|line| remediation::line(&line, indent, out))?;
+    }
+    Ok(())
+}
+
+type GroupedFindingNotes<'a> = BTreeMap<(Option<&'a str>, &'a str, &'a str), BTreeSet<&'a str>>;
+
+fn finding_note_message<'a>(
+    note: &'a super::view::CoverageNote,
+    grouped: Option<&mut GroupedFindingNotes<'a>>,
+) -> Option<Cow<'a, str>> {
+    let Some((groups, (_, names, uncertainty))) = grouped.zip(grouped_note(note)) else {
+        return Some(Cow::Borrowed(&note.lines[0]));
+    };
+    let ids = groups.remove(&(names, uncertainty, &note.lines[1]))?;
+    let ids = ids.into_iter().collect::<Vec<_>>().join(", ");
+    Some(Cow::Owned(names.map_or_else(
+        || format!("{ids} — {uncertainty}"),
+        |names| format!("OSV and GitHub advisories name {names} for {ids}. {uncertainty}"),
+    )))
+}
+
+fn grouped_finding_notes(notes: &[super::view::CoverageNote]) -> GroupedFindingNotes<'_> {
+    let mut groups = GroupedFindingNotes::new();
+    for note in notes {
+        if let Some((id, packages, uncertainty)) = grouped_note(note) {
+            groups
+                .entry((packages, uncertainty, &note.lines[1]))
+                .or_default()
+                .insert(id);
+        }
+    }
+    groups
+}
+
+fn grouped_note(note: &super::view::CoverageNote) -> Option<(&str, Option<&str>, &str)> {
+    use super::view::CoverageNoteGroup;
+    match note.group.as_ref()? {
+        CoverageNoteGroup::RelatedPackage(id) => {
+            let (names, uncertainty) = named_packages(&note.lines[0], id)?;
+            Some((id, Some(names), uncertainty))
+        }
+        CoverageNoteGroup::CompetingManifests(id) => {
+            let message = note.lines[0].strip_prefix(&format!("{id} — "))?;
+            Some((id, None, message))
+        }
+    }
+}
+
+// Package names are supplied in the prose of this typed advisory gap. Only
+// combine the complete known form where both sources list the same names.
+fn named_packages<'a>(message: &'a str, id: &str) -> Option<(&'a str, &'a str)> {
+    let message = message.strip_prefix("The reviewed OSV advisory names ")?;
+    let (names, github) =
+        message.split_once(&format!(" for {id}. The GitHub project advisory names "))?;
+    let uncertainty = github.strip_prefix(&format!("{names} for {id}. "))?;
+    uncertainty.strip_prefix(
+        "The repository match does not establish whether the affected code ships in ",
+    )?;
+    Some((names, uncertainty))
 }
 
 fn heading(name: &str, count: usize, out: &mut dyn Write, palette: Palette) -> io::Result<()> {
@@ -201,6 +278,7 @@ fn active_findings(
             .is_some_and(|rows| !rows.is_empty())
         && let State::Present(data) = &view.remediation
     {
+        notes.compact = true;
         remediation::compact(notes, data, out, palette)?;
         return Ok(true);
     }

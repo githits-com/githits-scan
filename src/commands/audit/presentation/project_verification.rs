@@ -18,6 +18,14 @@ pub(in crate::commands::audit) struct Explanation {
 }
 
 pub(super) fn selected(record: &Record) -> Option<Explanation> {
+    selected_with_npm_steps(record, false)
+}
+
+pub(super) fn compact_selected(record: &Record) -> Option<Explanation> {
+    selected_with_npm_steps(record, true)
+}
+
+fn selected_with_npm_steps(record: &Record, shared: bool) -> Option<Explanation> {
     if record.changes.is_empty() {
         return None;
     }
@@ -42,11 +50,16 @@ pub(super) fn selected(record: &Record) -> Option<Explanation> {
         .collect();
     Some(Explanation {
         summary: summary(&verification.outcome),
-        details: details(verification, &changes, |scope, edit| {
-            !scope.change_refs.iter().filter_map(|&index| record.changes.get(index))
+        details: details(
+            verification,
+            &changes,
+            |scope| shared && standard_npm_edit(record, scope),
+            |scope, edit| {
+                !scope.change_refs.iter().filter_map(|&index| record.changes.get(index))
                 .flat_map(|change| change.reasons.iter().flatten())
                 .any(|reason| matches!(reason, ChangeReason::GoDirective(go) if same_go_edit(edit, go)))
-        }),
+            },
+        ),
     })
 }
 
@@ -58,15 +71,104 @@ pub(super) fn rejected(action: &RejectedAction) -> (String, Vec<String>) {
             changes.join(" and "),
             summary(&action.project_verification.outcome),
         ),
-        details(&action.project_verification, &changes, |_, _| true),
+        details(
+            &action.project_verification,
+            &changes,
+            |_| false,
+            |_, _| true,
+        ),
     )
 }
 
 pub(super) fn path(verification: &Verification, changes: &[PathChange]) -> Explanation {
     Explanation {
         summary: summary(&verification.outcome),
-        details: details(verification, &path_labels(changes), |_, _| true),
+        details: details(verification, &path_labels(changes), |_| false, |_, _| true),
     }
+}
+
+pub(super) fn has_standard_npm_edit(record: &Record) -> bool {
+    record
+        .project_verification
+        .iter()
+        .flat_map(|verification| &verification.scopes)
+        .any(|scope| standard_npm_edit(record, scope))
+}
+
+pub(super) struct PeerConflicts<'a> {
+    pub paths: &'a [String],
+    pub message: &'a str,
+    conflicts: Vec<&'a str>,
+}
+
+impl PeerConflicts<'_> {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "{} existing peer conflicts can prevent updating {}. For example, {}. See --details for all peer requirements.",
+            self.conflicts.len(),
+            super::list(self.paths),
+            safe(self.conflicts[0])
+        )
+    }
+}
+
+pub(super) fn long_peer_conflicts(record: &Record) -> impl Iterator<Item = PeerConflicts<'_>> {
+    record
+        .project_verification
+        .iter()
+        .flat_map(|verification| &verification.scopes)
+        .filter(|scope| !scope.paths.is_empty())
+        .flat_map(|scope| {
+            scope
+                .conditions
+                .iter()
+                .flatten()
+                .map(move |condition| (&scope.paths, condition))
+        })
+        .filter_map(|(paths, condition)| {
+            if condition.code != "npm_existing_peer_conflicts" {
+                return None;
+            }
+            let conflicts: Vec<_> = condition
+                .message
+                .strip_prefix("Existing peer conflicts can stop npm install. ")?
+                .strip_suffix('.')?
+                .split(". ")
+                .collect();
+            (conflicts.len() > 3
+                && conflicts
+                    .iter()
+                    .all(|line| line.contains(" requires ") && line.ends_with(" is installed")))
+            .then_some(PeerConflicts {
+                paths,
+                message: &condition.message,
+                conflicts,
+            })
+        })
+}
+
+fn standard_npm_edit(record: &Record, scope: &Scope) -> bool {
+    let Some(reason) = scope
+        .reason
+        .as_ref()
+        .filter(|reason| reason.code == "npm_recorded_requirements_checked")
+    else {
+        return false;
+    };
+    scope.edits.iter().flatten().any(|edit| edit.kind == "requirement")
+        && scope.conditions.iter().flatten().any(standard_npm_override)
+        && scope.change_refs.iter().filter_map(|&i| record.changes.get(i)).any(|change| {
+            let change = &change.data;
+            change.registry == "npm" && reason.message == format!("The recorded requirements and peers accept this edit. Run npm install and confirm the lockfile selects {} {}. Audit the result if npm selects a different version.", change.name, change.target_version)
+        })
+}
+
+fn standard_npm_override(
+    condition: &crate::api::audit::remediation::project_verification::Condition,
+) -> bool {
+    condition.code == "npm_direct_override"
+        && condition.message
+            == "If package.json pins this direct dependency in overrides, make the override agree with the new requirement before running npm install."
 }
 
 fn path_labels(changes: &[PathChange]) -> Vec<String> {
@@ -225,6 +327,20 @@ fn reason_text<'a>(scope: &Scope, reason: &'a Reason) -> &'a str {
         .trim()
 }
 
+pub(super) fn compact_copy_placements(line: &str) -> Option<String> {
+    const START: &str = "The package manager may install a second copy of ";
+    const END: &str = ". This placement was not checked.";
+    let placements = line
+        .strip_suffix(END)?
+        .split(". This placement was not checked. ")
+        .map(|part| part.strip_prefix(START))
+        .collect::<Option<std::collections::BTreeSet<_>>>()?;
+    (placements.len() > 1).then(|| {
+        format!("The package manager may install additional copies of {}, with those placements unchecked.",
+            placements.into_iter().collect::<Vec<_>>().join(", "))
+    })
+}
+
 fn change_label(registry: &str, name: &str, previous: &str, proposed: &str) -> String {
     format!(
         "{}:{} {} -> {}",
@@ -252,6 +368,7 @@ const fn summary(outcome: &Outcome) -> &'static str {
 fn details(
     verification: &Verification,
     changes: &[String],
+    shared_npm: impl Fn(&Scope) -> bool,
     keep: impl Fn(&Scope, &Edit) -> bool,
 ) -> Vec<String> {
     verification
@@ -261,7 +378,7 @@ fn details(
             let covers_action = verification.scopes.len() == 1
                 && scope.change_refs.len() == changes.len()
                 && scope.outcome == verification.outcome;
-            scope_lines(scope, changes, covers_action, &keep)
+            scope_lines(scope, changes, covers_action, shared_npm(scope), &keep)
         })
         .collect()
 }
@@ -305,6 +422,7 @@ fn scope_lines(
     scope: &Scope,
     changes: &[String],
     covers_action: bool,
+    shared_npm: bool,
     keep: &impl Fn(&Scope, &Edit) -> bool,
 ) -> Vec<String> {
     let mut lines = vec![scope_heading(scope, changes, covers_action)];
@@ -329,14 +447,21 @@ fn scope_lines(
             .conditions
             .iter()
             .flatten()
+            .filter(|condition| !shared_npm || !standard_npm_override(condition))
             .map(|condition| safe(&condition.message)),
     );
     if let Some(reason) = &scope.reason {
-        lines.extend(scope_reason(scope, reason));
+        let confirmed = scope.conditions.iter().flatten().any(|condition| {
+            condition.code == "npm_recorded_manifest_requirement"
+                && condition.message
+                    == "Confirm that package.json still has the recorded requirement."
+        });
+        lines.extend((!shared_npm).then(|| scope_reason(scope, reason)).flatten());
         lines.extend(
             reason
                 .next_action
                 .as_deref()
+                .filter(|action| !(shared_npm && confirmed && *action == "review_requirement"))
                 .and_then(next_action)
                 .map(str::to_owned),
         );

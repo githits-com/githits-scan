@@ -33,27 +33,82 @@ impl Group<'_> {
 
 impl<'a> Group<'a> {
     pub(super) fn subject(&self) -> Option<&'a str> {
-        let packages: BTreeSet<_> = self.findings.iter().map(|f| f.package.as_str()).collect();
-        packages
-            .first()
-            .copied()
-            .filter(|_| packages.len() <= PREVIEW_PACKAGES)
+        let packages: BTreeSet<_> = self.packages().collect();
+        if packages.len() > PREVIEW_PACKAGES {
+            return None;
+        }
+        self.named_subject().or_else(|| packages.first().copied())
+    }
+
+    pub(super) fn packages(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.findings.iter().map(|finding| finding.package.as_str())
+    }
+
+    pub(super) fn candidate_subject(&self, records: &[&'a Record]) -> Option<&'a str> {
+        self.subject()?;
+        let candidate = self.row.facts.get("candidate")?;
+        let registry = candidate.get("registry")?.as_str()?;
+        let name = candidate.get("name")?.as_str()?;
+        let target = self.candidate_version()?;
+        let matches = |change: &crate::commands::audit::view::remediation::Change| {
+            let c = &change.data;
+            c.registry == registry && c.name == name && c.target_version == target
+        };
+        let mut subjects = records
+            .iter()
+            .filter(|record| {
+                self.applies_to(record.guidance_subject())
+                    && self
+                        .row
+                        .finding_refs
+                        .iter()
+                        .any(|i| record.finding_indices.contains(i))
+                    && self.requirement(record).is_some()
+                    && record.changes.iter().any(matches)
+            })
+            .map(|record| record.guidance_subject());
+        subjects
+            .next()
+            .filter(|first| subjects.all(|other| other == *first))
+    }
+
+    fn named_subject(&self) -> Option<&'a str> {
+        let package = self.row.facts.get("package")?;
+        let registry = package.get("registry")?.as_str()?;
+        let name = package.get("name")?.as_str()?;
+        let package_name = format!("{registry}:{name}");
+        let mut matches = self
+            .findings
+            .iter()
+            .filter(|finding| finding.package_name == package_name)
+            .map(|finding| finding.package.as_str());
+        matches
+            .next()
+            .filter(|first| matches.all(|other| other == *first))
     }
 
     /// Compare a displayed requirement to native check evidence without changing the message.
     pub(super) fn requirement(&self, record: &Record) -> Option<Requirement> {
         let facts = &self.row.facts;
         let package = facts.get("package")?.get("name")?.as_str()?;
-        let target = self.candidate_version()?;
-        if !record
-            .changes
-            .iter()
-            .any(|c| c.data.name == package && c.data.target_version == target)
-        {
-            return None;
-        }
         let range = facts.get("requirement")?.as_str()?;
         let path = facts.get("path")?.as_str()?;
+        if !record.changes.iter().any(|c| {
+            let change = &c.data;
+            change.name == package
+                && facts
+                    .get("package")
+                    .and_then(|p| p.get("registry"))
+                    .and_then(serde_json::Value::as_str)
+                    .is_none_or(|registry| change.registry == registry)
+                && change
+                    .paths
+                    .iter()
+                    .any(|source| same_requirement_source(source, path))
+                && self.matches_checked_version(&change.target_version)
+        }) {
+            return None;
+        }
         let (owner, version) = match self.row.reason.as_str() {
             "project_requirement_blocks_fix" => ("", ""),
             "dependency_requirement_blocks_fix" => {
@@ -68,11 +123,35 @@ impl<'a> Group<'a> {
         Some(requirement_key(owner, version, package, range, path))
     }
 
+    fn matches_checked_version(&self, version: &str) -> bool {
+        if let Some(target) = self.candidate_version() {
+            return version == target;
+        }
+        if let Some(highest) = self
+            .row
+            .facts
+            .get("fixes")
+            .and_then(|fixes| fixes.get("highest"))
+            .and_then(serde_json::Value::as_str)
+        {
+            return version == highest;
+        }
+        // Some checked-attempt explanations retain their exact target only in the message.
+        self.row
+            .message
+            .contains(&format!("which excludes the checked version, {version}."))
+    }
+
     pub(super) fn applies_to(&self, subject: &str) -> bool {
         self.findings
             .iter()
             .any(|finding| finding.package == subject)
     }
+}
+
+fn same_requirement_source(lockfile: &str, source: &str) -> bool {
+    lockfile == source
+        || matches!(classify(std::path::Path::new(lockfile)).map(|file| file.role), Some(Role::Lockfile(Owner::Named(manifest))) if sibling_path(lockfile, manifest) == source)
 }
 
 fn groups(view: &View, include_ignored: bool) -> impl Iterator<Item = Group<'_>> {
@@ -305,7 +384,6 @@ impl<'a> Preview<'a> {
     }
 
     fn write_message(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
-        super::line(&self.message(group), "    ", out)?;
         if let Some(step) = group.action() {
             let step = self
                 .action_note()
@@ -313,10 +391,11 @@ impl<'a> Preview<'a> {
                 .map_or(step, str::trim_end);
             let label = group
                 .candidate_version()
+                .filter(|_| step != "Run the audit again to retry the check.")
                 .map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
             super::line(&format!("{label}: {}", safe(step)), "    ", out)?;
         }
-        Ok(())
+        super::line(&self.message(group), "    ", out)
     }
 
     fn message(&self, group: &Group<'_>) -> String {

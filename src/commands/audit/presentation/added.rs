@@ -344,7 +344,36 @@ pub(super) fn branch_issues<'a>(
                         == Some(issue)
                 }))
         })
-        .flat_map(move |issue| issue_lines(issue, branch.into()))
+        .flat_map(move |issue| {
+            let repeated_summary = issue.operation == "advisories"
+                && issue.reason == "source_incomplete"
+                && issue.http_status.is_none()
+                && issue
+                    .requested_requirement
+                    .iter()
+                    .flatten()
+                    .next()
+                    .is_none()
+                && issue.requirement_status.is_none()
+                && causes.iter().any(|cause| same_advisory_cause(issue, cause));
+            issue_lines(issue, branch.into())
+                .into_iter()
+                .skip(usize::from(repeated_summary))
+        })
+}
+
+fn same_advisory_cause(
+    issue: &Issue,
+    cause: &crate::api::audit::remediation::decisions::Cause,
+) -> bool {
+    use crate::api::audit::wire::Coordinate;
+    cause.operation == issue.operation
+        && cause.reason == issue.reason
+        && cause
+            .witness
+            .get("coordinate")
+            .and_then(|value| serde_json::from_value::<Coordinate>(value.clone()).ok())
+            .is_some_and(|coordinate| issue.coordinate.as_ref() == Some(&coordinate))
 }
 
 fn needs_advisory_line(checked: &CheckedCoordinate, issues: &[Issue]) -> bool {

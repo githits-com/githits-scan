@@ -85,7 +85,8 @@ pub(super) fn compact<'a>(
         }
     }
     if let Some(limit) = presentation::remediation::terminal::report_limit(data, &counted, true) {
-        line(&limit, "", out)?;
+        writeln!(out, "\nOther limits on the upgrade search")?;
+        line(&limit, "  ", out)?;
     }
     Ok(())
 }

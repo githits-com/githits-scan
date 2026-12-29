@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 
 use super::super::{FindingNotes, FixHints, file_list, fix_hints, list, noun, paths, safe};
+use crate::api::audit::{remediation::Change as ProposedChange, wire::Coordinate};
 use crate::commands::audit::{
     presentation::{
         self, Plan,
@@ -21,6 +22,8 @@ use crate::style::Palette;
 type Groups<'a> = BTreeMap<&'a str, Group<'a>>;
 type Problems<'a> = BTreeMap<&'a str, BTreeSet<&'a Finding>>;
 const PREVIEW_FIX_VERSIONS: usize = 4;
+const PREVIEW_ADVISORIES: usize = 3;
+const STILL_OPEN: &str = "Still open with this update";
 
 #[derive(Default)]
 struct Group<'a> {
@@ -28,6 +31,8 @@ struct Group<'a> {
     alternatives: Vec<Alternative<'a>>,
     findings: Vec<usize>,
     explanations: Vec<usize>,
+    explanation_links: BTreeSet<&'a str>,
+    failed_checks: BTreeSet<String>,
 }
 
 struct Alternative<'a> {
@@ -93,7 +98,19 @@ pub(super) fn write(
                 "    ",
                 out,
             )?;
-            detailed_alternatives(&group.alternatives, &data.status, &context, shared, out)?;
+            let explain_failed_checks = notes
+                .view
+                .fix_explanations
+                .as_ref()
+                .is_some_and(|rows| !rows.is_empty());
+            detailed_alternatives(
+                &group.alternatives,
+                &data.status,
+                &context,
+                shared,
+                explain_failed_checks,
+                out,
+            )?;
             continue;
         }
         if previous != Some(group.suggested) {
@@ -185,15 +202,23 @@ fn detailed_alternatives(
     status: &str,
     context: &Context<'_>,
     shared: &SharedVerification,
+    explain_failed_checks: bool,
     out: &mut dyn Write,
 ) -> io::Result<()> {
     for (index, alternative) in alternatives.iter().enumerate() {
         if alternatives.len() > 1 {
             writeln!(out, "\n    Alternative {}", index + 1)?;
         }
-        super::detailed_plan(&alternative.plan(status, context), shared, out)?;
+        let mut plan = alternative.plan(status, context);
+        if explain_failed_checks
+            && let Some(message) = presentation::failed_joint_check(alternative.record)
+        {
+            super::line(&message, "    ", out)?;
+            plan.heading = Some("Versions checked together".into());
+        }
+        super::detailed_plan(&plan, shared, out)?;
         super::lines(
-            &presentation::candidate_advisories(&std::iter::once(alternative.record), true),
+            &presentation::candidate_advisories(alternative.record),
             "    ",
             out,
         )?;
@@ -408,23 +433,38 @@ fn write_support(notes: Option<&BTreeSet<String>>, out: &mut dyn Write) -> io::R
     Ok(())
 }
 
-pub(super) fn write_compact<'a>(
-    notes: &mut FindingNotes<'a>,
+fn compact_groups<'a>(
+    view: &'a super::super::View,
     data: &'a Remediation,
     preview: &super::fix_explanations::Preview<'a>,
-    out: &mut dyn Write,
-    palette: Palette,
-) -> io::Result<bool> {
-    let shown = compact_candidates(notes.view, data);
+) -> (Groups<'a>, Vec<&'a str>, Vec<&'a Record>) {
+    let mut shown = compact_candidates(view, data);
+    let mut failed = Vec::new();
+    shown.retain(|record| {
+        let Some(message) = presentation::failed_joint_check(record) else {
+            return true;
+        };
+        failed.push((record.subject.as_str(), message));
+        false
+    });
     let without_edits = data.recommendations.iter().filter(|r| {
         r.changes.is_empty()
             && r.finding_indices
                 .iter()
-                .any(|&i| !notes.view.vulnerabilities[i].ignored)
+                .any(|&i| !view.vulnerabilities[i].ignored)
     });
     let (mut groups, mut order) = groups(data, shown.iter().copied().chain(without_edits));
-    for (index, finding) in notes
-        .view
+    for (subject, message) in failed {
+        groups
+            .entry(subject)
+            .or_insert_with(|| {
+                order.push(subject);
+                Group::default()
+            })
+            .failed_checks
+            .insert(message);
+    }
+    for (index, finding) in view
         .vulnerabilities
         .iter()
         .enumerate()
@@ -437,10 +477,29 @@ pub(super) fn write_compact<'a>(
         group.findings.push(index);
     }
     for (index, group) in preview.groups.iter().enumerate() {
-        if let Some(subject) = group.subject() {
-            groups.entry(subject).or_default().explanations.push(index);
+        let Some(subject) = group.candidate_subject(&shown).or_else(|| group.subject()) else {
+            continue;
+        };
+        groups.entry(subject).or_default().explanations.push(index);
+        for package in group.packages().filter(|&package| package != subject) {
+            groups
+                .entry(package)
+                .or_default()
+                .explanation_links
+                .insert(subject);
         }
     }
+    (groups, order, shown)
+}
+
+pub(super) fn write_compact<'a>(
+    notes: &mut FindingNotes<'a>,
+    data: &'a Remediation,
+    preview: &super::fix_explanations::Preview<'a>,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<bool> {
+    let (mut groups, mut order, shown) = compact_groups(notes.view, data, preview);
     if order.is_empty() {
         return Ok(false);
     }
@@ -458,7 +517,7 @@ pub(super) fn write_compact<'a>(
         )
     });
     let shared = SharedVerification::new(data, false);
-    let scope = CompactChecks::new(data, &shared);
+    let scope = CompactChecks::new(data, &shared, &shown);
     let notices = [false, true].map(|suggested| {
         let alternatives = groups
             .values()
@@ -546,29 +605,21 @@ fn write_entry(
     out: &mut dyn Write,
 ) -> io::Result<()> {
     writeln!(out, "  {}", safe(subject))?;
-    for &index in &group.explanations {
-        preview.write_group(&preview.groups[index], out)?;
-    }
-    if group.explanations.is_empty()
-        && let Some(anchor) = preview
-            .groups
-            .iter()
-            .find(|row| row.subject().is_some() && row.applies_to(subject))
-            .and_then(super::fix_explanations::Group::subject)
-    {
-        super::line(
-            &format!("See the fix explanation for {}.", safe(anchor)),
-            "    ",
-            out,
-        )?;
-    }
     super::lines(
         &go_choices(group.alternatives.iter().map(|a| a.record)),
         "    ",
         out,
     )?;
     let view = notes.view;
-    write_alternatives(view, group, data, scope, preview, out)?;
+    let (written, joint_links) =
+        write_alternatives(view, group, data, shown_candidates, scope, preview, out)?;
+    for &index in group
+        .explanations
+        .iter()
+        .filter(|index| !written.contains(index))
+    {
+        preview.write_group(&preview.groups[index], out)?;
+    }
     let mut has_candidate = group
         .alternatives
         .iter()
@@ -576,6 +627,9 @@ fn write_entry(
     for candidate in presentation::actionable_candidates(data, view, &group.findings) {
         has_candidate |= !candidate.changes.is_empty();
         super::decision(candidate, out)?;
+    }
+    for failure in &group.failed_checks {
+        super::line(&format!("{failure} See --details."), "    ", out)?;
     }
     if !has_candidate
         && let Some(version) = group
@@ -588,20 +642,22 @@ fn write_entry(
         super::line(&reason, "    ", out)?;
     }
     let mut covered = BTreeSet::<usize>::new();
-    let mut related = BTreeSet::new();
+    let mut related = BTreeMap::<_, bool>::new();
     for candidate in shown_candidates {
         let destination = candidate.guidance_subject();
         let applies = |i: &&usize| group.findings.contains(i);
         let addressed = candidate.addressed_indices.iter().filter(applies);
         let remaining = candidate.remaining_indices.iter().filter(applies);
         let local = destination == subject;
-        if !local && addressed.clone().chain(remaining.clone()).next().is_some() {
-            related.insert(destination);
+        let addresses_finding = addressed.clone().next().is_some();
+        if !local && (addresses_finding || remaining.clone().next().is_some()) {
+            *related.entry(destination).or_default() |= addresses_finding;
         }
         covered.extend(addressed.chain(remaining.filter(|_| local)));
     }
     if !has_candidate
         && related.is_empty()
+        && group.failed_checks.is_empty()
         && data
             .recommendations
             .iter()
@@ -613,6 +669,7 @@ fn write_entry(
             out,
         )?;
     }
+    write_finding_context(view, subject, group, data, has_candidate, out)?;
     let open: Vec<_> = group
         .findings
         .iter()
@@ -624,15 +681,36 @@ fn write_entry(
         "    ",
         out,
     )?;
-    for package in related {
+    related.retain(|package, _| !joint_links.contains(package));
+    write_entry_links(&group.explanation_links, related, out)?;
+    notes.write(subject, "    ", out)
+}
+
+fn write_entry_links(
+    explanations: &BTreeSet<&str>,
+    mut related: BTreeMap<&str, bool>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    for &anchor in explanations {
+        let link = if related.remove(anchor) == Some(true) {
+            "fix explanation and update"
+        } else {
+            "fix explanation"
+        };
+        super::line(
+            &format!("See the {link} for {}.", safe(anchor)),
+            "    ",
+            out,
+        )?;
+    }
+    for package in related.into_keys() {
         super::line(
             &format!("See the update for {}.", safe(package)),
             "    ",
             out,
         )?;
     }
-    write_finding_context(view, subject, group, data, has_candidate, out)?;
-    notes.write(subject, "    ", out)
+    Ok(())
 }
 
 fn write_finding_context(
@@ -659,6 +737,11 @@ fn write_finding_context(
         .filter(|version| seen.insert(*version))
         .collect();
     if !versions.is_empty() {
+        if group.explanations.is_empty() {
+            let reason = presentation::no_candidate_reason(data, &group.findings).unwrap_or_else(||
+                "The report gives no specific reason why it could not verify an update for this package.".into());
+            super::line(&reason, "    ", out)?;
+        }
         let omitted = versions.len().saturating_sub(PREVIEW_FIX_VERSIONS);
         let versions = list(versions.into_iter().take(PREVIEW_FIX_VERSIONS));
         let mut note = format!("Advisories name these fixed versions: {versions}");
@@ -680,17 +763,26 @@ fn write_finding_context(
     Ok(())
 }
 
-fn write_alternatives(
+fn write_alternatives<'a>(
     view: &super::super::View,
     group: &Group<'_>,
     data: &Remediation,
+    shown_candidates: &[&'a Record],
     scope: &CompactChecks<'_>,
     preview: &super::fix_explanations::Preview<'_>,
     out: &mut dyn Write,
-) -> io::Result<()> {
+) -> io::Result<(BTreeSet<usize>, BTreeSet<&'a str>)> {
     let context = Context::new(group.alternatives.iter().flat_map(|a| facts(a.record)));
     let mut suggested = group.suggested;
-    for block in update_blocks(group, scope) {
+    let mut explanations = BTreeSet::new();
+    let mut joint_links = BTreeSet::new();
+    let blocks = update_blocks(group, scope);
+    let matches_block = |i: usize, block: &[&Alternative<'_>]| {
+        block
+            .iter()
+            .any(|action| preview.groups[i].requirement(action.record).is_some())
+    };
+    for (position, block) in blocks.iter().enumerate() {
         let alternative = block[0];
         let verified = alternative.qualification.suggested();
         if suggested && !verified {
@@ -713,6 +805,13 @@ fn write_alternatives(
         };
         let first = render(alternative);
         super::lines(&first.0[..first.2], "    ", out)?;
+        let matching = group.explanations.iter().copied().filter(|&i| {
+            matches_block(i, block)
+                || position == 0 && !blocks.iter().skip(1).any(|b| matches_block(i, b))
+        });
+        for i in matching.filter(|&i| explanations.insert(i)) {
+            preview.write_group(&preview.groups[i], out)?;
+        }
         let evidence: Vec<_> = std::iter::once(first)
             .chain(block.iter().skip(1).map(|a| render(a)))
             .flat_map(|(lines, limits, edits)| lines.into_iter().skip(edits).chain(limits))
@@ -725,48 +824,253 @@ fn write_alternatives(
         } else {
             "Advisory fixes to verify"
         };
-        let subject = alternative.record.guidance_subject();
-        let mut effects = BTreeMap::<_, Vec<_>>::new();
-        for (label, i) in block
-            .iter()
-            .flat_map(|action| candidate_effects(view, action.record, label))
+        if !verified {
+            super::lines(&evidence, "    ", out)?;
+        }
+        write_candidate_effects(view, block, label, scope, out)?;
+        if verified {
+            super::lines(&evidence, "    ", out)?;
+        }
+        if verified
+            && let Some((subject, message)) =
+                joint_choice(view, block, shown_candidates, &data.status)
         {
-            effects.entry(label).or_default().push(i);
+            joint_links.insert(subject);
+            super::line(&message, "    ", out)?;
         }
-        for label in [
-            "Fixes",
-            "Would address",
-            "Advisory fixes to verify",
-            "Fix not confirmed",
-            "Still open with this update",
-            "Still installed on another route",
-        ] {
-            let indices = effects.remove(label).unwrap_or_default();
-            super::lines(
-                &scoped_advisory_lines(view, &indices, label, subject, scope),
-                "    ",
-                out,
-            )?;
+    }
+    Ok((explanations, joint_links))
+}
+
+fn joint_choice<'a>(
+    view: &super::super::View,
+    block: &[&Alternative<'_>],
+    shown: &[&'a Record],
+    status: &str,
+) -> Option<(&'a str, String)> {
+    let [single] = block[0].record.changes.as_slice() else {
+        return None;
+    };
+    let single = &single.data;
+    let occurrences = single
+        .occurrence_refs
+        .as_ref()
+        .filter(|refs| !refs.is_empty())?;
+    if single.conflicting_target_versions.is_empty() || single.paths.is_empty() {
+        return None;
+    }
+    let covered: BTreeSet<_> = block
+        .iter()
+        .flat_map(|action| &action.record.addressed_indices)
+        .filter(|&&i| !view.vulnerabilities[i].ignored)
+        .collect();
+    let mut choices = shown.iter().copied().filter_map(|record| {
+        if record.changes.len() <= 1
+            || !Qualification::new(record, status).suggested()
+            || record.guidance_subject() == block[0].record.guidance_subject()
+            || !covered.iter().all(|i| record.addressed_indices.contains(i))
+            || !record
+                .addressed_indices
+                .iter()
+                .any(|i| !covered.contains(i) && !view.vulnerabilities[*i].ignored)
+        {
+            return None;
         }
+        let change = record
+            .changes
+            .iter()
+            .map(|change| &change.data)
+            .find(|joint| {
+                joint.registry == single.registry
+                    && joint.name == single.name
+                    && joint.from_version == single.from_version
+                    && joint.paths == single.paths
+                    && joint.occurrence_refs.as_ref() == Some(occurrences)
+                    && single
+                        .conflicting_target_versions
+                        .contains(&joint.target_version)
+                    && joint
+                        .conflicting_target_versions
+                        .contains(&single.target_version)
+            })?;
+        Some((record, change))
+    });
+    let (record, change) = choices.next().filter(|_| choices.next().is_none())?;
+    Some((
+        record.guidance_subject(),
+        format!(
+            "The joint update for {} also addresses these findings and selects {} {}.",
+            safe(record.guidance_subject()),
+            safe(&single.name),
+            safe(&change.target_version)
+        ),
+    ))
+}
+
+enum Effect<'a> {
+    Label(&'static str),
+    AffectedTarget(&'a ProposedChange),
+}
+
+impl Effect<'_> {
+    const fn label(&self) -> &'static str {
+        match self {
+            Self::Label(label) => label,
+            Self::AffectedTarget(_) => STILL_OPEN,
+        }
+    }
+}
+
+fn write_candidate_effects(
+    view: &super::super::View,
+    block: &[&Alternative<'_>],
+    addressed: &'static str,
+    scope: &CompactChecks<'_>,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let record = block[0].record;
+    let mut releases = presentation::candidate_advisory_ids(block.iter().map(|a| a.record));
+    let previewed: BTreeSet<_> = releases
+        .iter()
+        .filter(|(_, ids)| ids.len() > PREVIEW_ADVISORIES)
+        .map(|(release, _)| release.clone())
+        .collect();
+    let mut effects = BTreeMap::<_, Vec<_>>::new();
+    let mut named = BTreeSet::new();
+    for (effect, i) in block
+        .iter()
+        .flat_map(|action| candidate_effects(view, action.record, addressed))
+    {
+        let Effect::AffectedTarget(change) = effect else {
+            effects.entry(effect.label()).or_default().push(i);
+            continue;
+        };
+        let Some((release, ids)) = releases
+            .iter_mut()
+            .find(|(release, _)| change.matches_target(release) && previewed.contains(*release))
+        else {
+            continue;
+        };
+        effects.entry(STILL_OPEN).or_default().push(i);
+        let finding = &view.vulnerabilities[i];
+        if !view.tentative_composer_finding(&finding.files, finding.malicious) {
+            ids.retain(|id| !matches_advisory(finding, id));
+            named.insert(release.clone());
+        }
+    }
+    for label in [
+        "Fixes",
+        "Would address",
+        "Advisory fixes to verify",
+        "Fix not confirmed",
+        STILL_OPEN,
+        "Still installed on another route",
+    ] {
+        let Some(indices) = effects.remove(label) else {
+            continue;
+        };
         super::lines(
-            &presentation::candidate_advisories(&block.iter().map(|a| a.record), false),
+            &scoped_advisory_lines(view, &indices, label, record.guidance_subject(), scope),
             "    ",
             out,
         )?;
-        super::lines(&evidence, "    ", out)?;
+    }
+    for (release, ids) in releases.into_iter().filter(|(_, ids)| !ids.is_empty()) {
+        write_release_advisories(view, record, &release, ids, named.contains(&release), out)?;
     }
     Ok(())
+}
+
+fn write_release_advisories(
+    view: &super::super::View,
+    record: &Record,
+    release: &Coordinate,
+    mut ids: BTreeSet<&str>,
+    already_named: bool,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    let mut changes = record.changes.iter().map(|change| &change.data);
+    let change = changes.find(|change| change.matches_target(release));
+    let bundled = if let Some(change) = change
+        && !changes.any(|other| other.matches_target(release))
+    {
+        let before = ids.len();
+        let in_bundle = locked_bundle_advisories(view, change);
+        ids.retain(|id| !in_bundle.contains(id));
+        before - ids.len()
+    } else {
+        0
+    };
+    let target = format!("{} {}", safe(&release.name), safe(&release.version));
+    if !ids.is_empty() {
+        let written = if ids.len() <= PREVIEW_ADVISORIES {
+            ids.iter().map(|id| safe(id)).collect::<Vec<_>>().join(", ")
+        } else {
+            format!("{} advisories. See --details", ids.len())
+        };
+        let message = if change.is_none() {
+            format!("Adds {target}, which is affected by {written}.")
+        } else if already_named || bundled != 0 {
+            format!("The release check for {target} also flagged {written}.")
+        } else {
+            format!("{target} is still affected by {written}.")
+        };
+        super::line(&message, "    ", out)?;
+    }
+    if let Some(change) = change.filter(|_| bundled != 0) {
+        let more = if already_named || !ids.is_empty() {
+            " more"
+        } else {
+            ""
+        };
+        let (advisories, verb) = if bundled == 1 {
+            ("advisory", "concerns")
+        } else {
+            ("advisories", "concern")
+        };
+        let locked = format!("{} {}", safe(&change.name), safe(&change.from_version));
+        let message = format!(
+            "{bundled}{more} {advisories} {verb} components bundled with the locked {locked}. \
+             See the bundled components section. The check does not show which archives of \
+             {target} contain those components."
+        );
+        super::line(&message, "    ", out)?;
+    }
+    Ok(())
+}
+
+fn locked_bundle_advisories<'a>(
+    view: &'a super::super::View,
+    change: &ProposedChange,
+) -> BTreeSet<&'a str> {
+    view.bundled
+        .iter()
+        .flat_map(|bundled| &bundled.groups)
+        .filter(|group| {
+            let g = &group.facts;
+            !group.attribution_unverified
+                && g.scope == "locked_artifact"
+                && g.coordinate.registry == change.registry
+                && g.coordinate.name == change.name
+                && g.coordinate.version == change.from_version
+                && g.inputs
+                    .iter()
+                    .flatten()
+                    .any(|input| change.paths.contains(&input.path))
+        })
+        .flat_map(|group| group.facts.advisory_ids.iter().map(String::as_str))
+        .collect()
 }
 
 fn candidate_effects<'a>(
     view: &'a super::super::View,
     record: &'a Record,
     addressed: &'static str,
-) -> impl Iterator<Item = (&'static str, usize)> + 'a {
+) -> impl Iterator<Item = (Effect<'a>, usize)> + 'a {
     record
         .addressed_indices
         .iter()
-        .map(move |&i| (addressed, i))
+        .map(move |&i| (Effect::Label(addressed), i))
         .chain(
             record.remaining_indices.iter().filter_map(move |&i| {
                 Some((remaining_effect(record, &view.vulnerabilities[i])?, i))
@@ -782,7 +1086,9 @@ fn compact_candidates<'a>(view: &super::super::View, data: &'a Remediation) -> V
         .filter(|r| !r.changes.is_empty())
         .filter_map(|record| {
             let benefits: BTreeSet<_> = candidate_effects(view, record, "Would address")
-                .filter(|(label, _)| matches!(*label, "Would address" | "Advisory fixes to verify"))
+                .filter(|(effect, _)| {
+                    matches!(effect.label(), "Would address" | "Advisory fixes to verify")
+                })
                 .map(|(_, i)| i)
                 .collect();
             (!benefits.is_empty()).then_some((
@@ -814,7 +1120,7 @@ fn edit_subset(edits: &[Change], recommended: &[Change]) -> bool {
 }
 
 // Remaining references also include fixes from proposals rejected for other reasons.
-fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<&'static str> {
+fn remaining_effect<'a>(record: &'a Record, finding: &super::super::Finding) -> Option<Effect<'a>> {
     let (registry, name) = finding.package_name.split_once(':')?;
     let mut changes = record.changes.iter().map(|c| &c.data).filter(|c| {
         c.registry == registry
@@ -823,32 +1129,30 @@ fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<
             && (c.paths.is_empty() || finding.files.iter().any(|file| c.paths.contains(file)))
     });
     let Some(change) = changes.next() else {
-        return Some("Still open with this update");
+        return Some(Effect::Label(STILL_OPEN));
     };
     if record
         .unchanged_copies
         .iter()
         .any(|(package, path)| package == &finding.package && finding.files.contains(path))
     {
-        return Some("Still installed on another route");
+        return Some(Effect::Label("Still installed on another route"));
     }
     if changes.next().is_some() {
-        return Some("Fix not confirmed");
+        return Some(Effect::Label("Fix not confirmed"));
     }
     let checks = record.advisory_checks.iter().filter(|check| {
         check.comparison_side.is_none() && change.matches_target(&check.coordinate)
     });
-    let matches_id =
-        |id: &String| Some(id) == finding.advisory.as_ref() || finding.aliases.contains(id);
-    if let Some(check) = checks.clone().find(|check| {
+    let matches_id = |id: &String| matches_advisory(finding, id);
+    if checks.clone().any(|check| {
         check.advisory_status == "affected" && check.advisory_ids.iter().any(matches_id)
     }) {
-        return (check.advisory_ids.len() > 3
-            && !finding.proposed_fixes.contains(&change.target_version)
+        return (!finding.proposed_fixes.contains(&change.target_version)
             && !finding
                 .verified_advisory_fixes
                 .contains(&change.target_version))
-        .then_some("Still open with this update");
+        .then_some(Effect::AffectedTarget(change));
     }
     if !finding.files.iter().all(|file| change.paths.contains(file))
         || checks.clone().any(|check| {
@@ -859,9 +1163,9 @@ fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<
                 .any(matches_id)
         })
     {
-        return Some("Fix not confirmed");
+        return Some(Effect::Label("Fix not confirmed"));
     }
-    Some(
+    Some(Effect::Label(
         if finding
             .verified_advisory_fixes
             .contains(&change.target_version)
@@ -875,7 +1179,11 @@ fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<
         } else {
             "Fix not confirmed"
         },
-    )
+    ))
+}
+
+fn matches_advisory(finding: &super::super::Finding, id: &str) -> bool {
+    finding.advisory.as_deref() == Some(id) || finding.aliases.iter().any(|alias| alias == id)
 }
 
 fn update_blocks<'a, 'r>(
@@ -1012,7 +1320,7 @@ fn scoped_advisory_lines(
     findings.sort_by(|a, b| compare_advisories(b, a));
     let labels: Vec<_> = findings
         .iter()
-        .take(3)
+        .take(PREVIEW_ADVISORIES)
         .map(|finding| {
             let mut text = safe(
                 finding
@@ -1037,8 +1345,8 @@ fn scoped_advisory_lines(
             text
         })
         .collect();
-    let tail = if findings.len() > 3 {
-        let more = (findings.len() - 3) as u64;
+    let tail = if findings.len() > PREVIEW_ADVISORIES {
+        let more = (findings.len() - PREVIEW_ADVISORIES) as u64;
         format!(
             " and {more} more {} (see --details or --json)",
             noun(more, "advisory", "advisories")

@@ -52,7 +52,7 @@ pub(super) struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix_explanations: Option<Vec<FixExplanation>>,
     #[serde(skip)]
-    pub coverage_notes: BTreeMap<String, Vec<String>>,
+    pub coverage_notes: BTreeMap<String, Vec<CoverageNote>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     dependency_copies: BTreeMap<String, Vec<crate::audit::dependency_context::Copy>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,6 +77,16 @@ pub(super) struct View {
     pub limitations: Vec<String>,
     #[serde(skip_serializing_if = "remediation::State::omitted")]
     pub remediation: remediation::State,
+}
+
+pub(super) struct CoverageNote {
+    pub lines: [String; 2],
+    pub group: Option<CoverageNoteGroup>,
+}
+
+pub(super) enum CoverageNoteGroup {
+    RelatedPackage(String),
+    CompetingManifests(String),
 }
 
 #[derive(Serialize)]

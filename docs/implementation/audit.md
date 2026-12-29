@@ -796,6 +796,30 @@ It shows primary advisory IDs, supplied severity, and malicious-package
 warnings by affected package and path. Uncovered findings and actionable input
 or checking gaps stay visible.
 
+The compact candidate preview accounts for each checked advisory once. If a
+finding under Still open already represents an advisory for the displayed
+target, it also accounts for that ID in the release check. Other IDs can link to
+the bundled components section when a checked archive for the exact locked
+package and input lists them. The release check does not identify which target
+archives contain those components. The detailed candidate retains the complete
+list of checked advisory IDs for each release.
+
+Identical request exclusions can share a sentence in the compact candidate.
+It shows the target, requirement, source and example requesters, with the full
+request list in details. Unchecked requests preserve the exact compared releases,
+recorded owners, ranges, input paths and applicability conditions. Shared project
+edit procedure and long peer conflict notices appear once per recorded scope.
+Each candidate retains the exact edits it requires.
+
+A checked assignment fails when a selected requester version has a required
+constraint that excludes another selected release in the same input. Scan keeps
+the failed check with the package and shows the full checked assignment in
+details. The compact layout puts a proposed action before its scoped exclusions
+and remaining advisories. An explanation shared by several findings appears
+with the matching checked action when the report identifies one. Other affected
+packages link back to that explanation. Related-package advisory notes can group
+their IDs when the recorded package names, source checks and actions agree.
+
 `--details` restores the uploaded manifest inventory, full fix guidance,
 advisory fix hints, search explanations, and maintenance findings. Detailed
 guidance inserts a problem-then-guidance section between vulnerabilities and
