@@ -607,6 +607,121 @@ fn audit_fix_explanations_shows_a_shared_edit_only_once() {
 }
 
 #[test]
+fn audit_fix_explanations_put_malware_first_in_the_advisory_preview() {
+    let mut report = synthetic_report();
+    let findings = report["findings"]["vulnerabilities"]
+        .as_array_mut()
+        .expect("findings");
+    let example = findings[0].clone();
+    let ids = [
+        "GHSA-high",
+        "GHSA-next",
+        "GHSA-medium",
+        "GHSA-low",
+        "GHSA-malicious",
+    ];
+    findings.truncate(1);
+    findings.extend(
+        ids.iter()
+            .zip([Some(9.8), Some(8.7), Some(7.6), Some(6.5), None])
+            .map(|(id, score)| {
+                let mut finding = example.clone();
+                finding["advisory_id"] = json!(id);
+                finding["severity_score"] = json!(score);
+                finding["malicious"] = json!(score.is_none());
+                finding
+            }),
+    );
+    report["summary"]["vulnerabilities"] = json!(6);
+    let mut record = report["remediation"]["recommendations"][0].clone();
+    record["checks"]["advisories"] = "affected".into();
+    record["finding_refs"] = json!([0, 1, 2, 3, 4, 5]);
+    record["remaining_finding_refs"] = json!([1, 2, 3, 4, 5]);
+    record["advisory_checks"] = json!([{"registry":"npm", "name":"demo", "version":"1.1.1", "advisory_status":"affected", "advisory_ids":ids}]);
+    report["remediation"]["recommendations"] = json!([record]);
+    let compact = output(&report, &["--no-color"]);
+    let open = advisory_line(&compact, "Still open with this update");
+    assert!(
+        open.starts_with("Still open with this update: GHSA-malicious MALICIOUS"),
+        "{compact}"
+    );
+    for text in ["GHSA-high", "GHSA-next", "2 more advisories"] {
+        assert!(open.contains(text), "{open}");
+    }
+    let details = output(&report, &["--details", "--no-color"]);
+    assert!(ids.iter().all(|id| details.contains(id)), "{details}");
+}
+
+#[test]
+fn audit_fix_explanations_show_affected_websocket_driver_ids_for_the_candidate() {
+    let mut report = synthetic_report();
+    let old = json!({"registry":"npm","name":"websocket-driver","version":"0.7.4"});
+    let ids = [
+        ("GHSA-mp7j-qc5w-4988", 6.3),
+        ("GHSA-xv26-6w52-cph6", 9.2),
+        ("CVE-2026-134813", 8.7),
+        ("GHSA-7487-9gcw-9w8w", 7.5),
+        ("GHSA-9g4r-f5gq-qjrr", 7.5),
+        ("GHSA-c4gv-fww2-jp3r", 7.5),
+        ("GHSA-j7r2-xppq-m353", 7.5),
+        ("GHSA-mxfr-rg9v-vp3c", 7.5),
+        ("GHSA-pgmr-8h6h-x8vv", 7.5),
+        ("GHSA-v36f-rjg3-3v46", 9.1),
+        ("GHSA-v674-7268-hvqh", 7.5),
+        ("GHSA-x2cx-5r9c-953q", 7.5),
+    ];
+    let original = &report["findings"]["vulnerabilities"][0];
+    let vulnerabilities: Vec<_> = ids
+        .iter()
+        .map(|(id, score)| {
+            let mut finding = original.clone();
+            finding["coordinate"] = old.clone();
+            finding["advisory_id"] = json!(id);
+            finding["severity_score"] = json!(score);
+            finding["severity_type"] = "CVSS_V3".into();
+            finding
+        })
+        .collect();
+    report["findings"]["vulnerabilities"] = json!(vulnerabilities);
+    report["summary"]["vulnerabilities"] = json!(ids.len());
+    let remediation = &mut report["remediation"];
+    let occurrence = &mut remediation["trace"]["occurrences"][0];
+    occurrence["name"] = "websocket-driver".into();
+    occurrence["version"] = "0.7.4".into();
+    occurrence["coordinate"] = old.clone();
+    let mut candidate = remediation["recommendations"][0].clone();
+    candidate["subject"] = old;
+    candidate["outcome"] = "partial".into();
+    candidate["checks"]["advisories"] = "affected".into();
+    candidate["changes"] = json!([{"registry":"npm", "name":"websocket-driver", "from_version":"0.7.4", "target_version":"0.7.5", "strategy":"upgrade", "paths":["package-lock.json"], "occurrence_refs":[0]}]);
+    candidate["finding_refs"] = json!((0..ids.len()).collect::<Vec<_>>());
+    candidate["addressed_finding_refs"] = json!([0, 1]);
+    candidate["remaining_finding_refs"] = json!((2..ids.len()).collect::<Vec<_>>());
+    let remaining: Vec<_> = ids[2..].iter().map(|(id, _)| id).collect();
+    candidate["advisory_checks"] = json!([{"registry":"npm", "name":"websocket-driver", "version":"0.7.5", "advisory_status":"affected", "advisory_ids":remaining}]);
+    remediation["recommendations"] = json!([candidate]);
+    let compact = output(&report, &["--no-color"]);
+    assert!(
+        compact.contains("Candidate: npm:websocket-driver 0.7.4 -> 0.7.5"),
+        "{compact}"
+    );
+    let open = advisory_line(&compact, "Still open with this update");
+    assert!(
+        open.contains("GHSA-v36f-rjg3-3v46 (CVSS 9.1), CVE-2026-134813 (CVSS 8.7)"),
+        "{open}"
+    );
+    assert!(
+        open.contains("7 more advisories (see --details or --json)"),
+        "{open}"
+    );
+    let details = output(&report, &["--details", "--no-color"]);
+    assert!(
+        remaining.iter().all(|id| details.contains(**id)),
+        "{details}"
+    );
+}
+
+#[test]
 fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
     let mut report = synthetic_report();
     let (compact, details) = evidence(&report);

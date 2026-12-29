@@ -326,11 +326,7 @@ impl<'a> Preview<'a> {
         {
             return self.introduction_message(group);
         }
-        let shortened = original.rsplit_once(" Up to ").filter(|(_, suffix)| {
-            group.row.facts.get("other_blocker_count").is_some()
-                && suffix.ends_with("requirements did not match in a checked attempt.")
-        });
-        safe(shortened.map_or(original, |(text, _)| text))
+        safe(original)
     }
 
     fn introduction_message(&self, group: &Group<'_>) -> String {

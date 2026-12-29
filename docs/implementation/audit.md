@@ -274,9 +274,9 @@ can block the update without changing what the target fixes. The default omits
 candidates without a reported benefit and alternatives whose scoped edits and
 finding coverage are included in a suggested update. Entries link to related
 updates by package. Within each section packages are ordered by severity.
-Long lists show the three highest severity advisories, an omitted count and
-links to details or JSON. Section notes point to unresolved transitive
-requirements and unchecked project effects. Details retain individual checks
+Long lists show malware findings first, then order by severity. They show three
+advisories, an omitted count and links to details or JSON. Section notes point
+to unresolved transitive requirements and unchecked project effects. Details retain individual checks
 and candidates. Unchecked requests retain the individual owners and ranges.
 An entry without a candidate keeps available support notes and shows up to four fix versions
 named in advisories in report order, with a count and a details pointer for

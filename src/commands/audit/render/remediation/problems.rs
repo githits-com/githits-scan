@@ -840,10 +840,15 @@ fn remaining_effect(record: &Record, finding: &super::super::Finding) -> Option<
     });
     let matches_id =
         |id: &String| Some(id) == finding.advisory.as_ref() || finding.aliases.contains(id);
-    if checks.clone().any(|check| {
+    if let Some(check) = checks.clone().find(|check| {
         check.advisory_status == "affected" && check.advisory_ids.iter().any(matches_id)
     }) {
-        return None;
+        return (check.advisory_ids.len() > 3
+            && !finding.proposed_fixes.contains(&change.target_version)
+            && !finding
+                .verified_advisory_fixes
+                .contains(&change.target_version))
+        .then_some("Still open with this update");
     }
     if !finding.files.iter().all(|file| change.paths.contains(file))
         || checks.clone().any(|check| {
@@ -947,6 +952,13 @@ fn same_edit(a: &Change, b: &Change) -> bool {
         && a.conflicting_target_versions == b.conflicting_target_versions
 }
 
+fn compare_advisories(a: &super::super::Finding, b: &super::super::Finding) -> std::cmp::Ordering {
+    let score = |finding: &super::super::Finding| finding.severity_score.unwrap_or(-1.0);
+    a.malicious
+        .cmp(&b.malicious)
+        .then_with(|| score(a).total_cmp(&score(b)))
+}
+
 fn scoped_advisory_lines(
     view: &super::super::View,
     indices: &[usize],
@@ -954,7 +966,6 @@ fn scoped_advisory_lines(
     subject: &str,
     scope: &CompactChecks<'_>,
 ) -> Vec<String> {
-    let severity = |f: &super::super::Finding| f.severity_score.unwrap_or(-1.0);
     let mut by_id = BTreeMap::new();
     let mut files = BTreeSet::new();
     let mut seen = BTreeSet::new();
@@ -968,7 +979,7 @@ fn scoped_advisory_lines(
             .entry((&finding.package, finding.advisory.as_deref()))
             .or_insert((finding, 0));
         *count += 1;
-        if severity(finding).total_cmp(&severity(best)).is_ge() {
+        if compare_advisories(finding, best).is_ge() {
             *best = finding;
         }
     }
@@ -998,7 +1009,7 @@ fn scoped_advisory_lines(
     if findings.is_empty() {
         return lines;
     }
-    findings.sort_by(|a, b| severity(b).total_cmp(&severity(a)));
+    findings.sort_by(|a, b| compare_advisories(b, a));
     let labels: Vec<_> = findings
         .iter()
         .take(3)
