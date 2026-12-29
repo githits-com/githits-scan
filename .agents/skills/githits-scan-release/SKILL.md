@@ -45,11 +45,12 @@ version or changelog generator. Only the root `githits-scan` package is released
    changes receive inline review under the repository review guidelines.
 6. Commit with a Conventional Commit title and explanatory body. Run the
    [pre-merge live fixture check](../../../docs/implementation/release-process.md#pre-merge-live-fixture-check)
-   on the prepared commit before opening the release PR. Push and open the PR
+   on the prepared commit before opening the release PR. It covers both the
+   default fixtures and `check --clean-projects`. Push and open the PR
    with the `maintenance` label. Include the previous tag, version rationale,
    range reconciliation, compatibility/rollback guidance, exact verification
    results, and remaining release gates. Report its URL and checks. If the PR
-   head changes, rerun the full fixture check on the new head before merge.
+   head changes, rerun both fixture checks on the new head before merge.
 
 Release preparation authorizes delivery through the open PR only. Do not merge
 or enable auto-merge without separate explicit approval identifying the existing

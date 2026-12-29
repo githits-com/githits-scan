@@ -88,7 +88,8 @@ stage an input, authenticate, execute Scan or get a usable document.
 
 ## Check for newly unfinished audits
 
-Run the clean-project corpus before a service change reaches users.
+Run the clean-project corpus before a service change reaches users and before
+each [Scan release](release-process.md#pre-merge-live-fixture-check).
 
 ```sh
 python3 scripts/live_fixtures.py check --clean-projects

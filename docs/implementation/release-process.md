@@ -208,19 +208,24 @@ integration, not required by contributors or releases.
 
 ### Pre-merge live fixture check
 
-Run the full production fixture corpus from a clean checkout of the prepared
-release commit. Check as soon as the release commit is ready so service changes
-can be investigated during preparation.
+Run the full production fixture corpus and the clean-project corpus from a clean
+checkout of the prepared release commit. Check as soon as the release commit is
+ready so service changes can be investigated during preparation.
 
 ```bash
 python3 scripts/live_fixtures.py list
+python3 scripts/live_fixtures.py list --clean-projects
 python3 scripts/live_fixtures.py check
+python3 scripts/live_fixtures.py check --clean-projects
 ```
 
-Use the listed API job count to confirm available capacity. Record the tested
-commit, fixture count, and result on the release PR. Rerun the check if the PR
-head changes. Investigate stable differences and review any baseline refresh
-before merging, following the [fixture procedure](live-integration-fixtures.md#interpret-and-refresh-baselines).
+Use the listed API job counts to confirm available capacity. Record the tested
+commit, fixture counts, and results on the release PR. The clean-project check is
+manual and the post-merge rehearsal does not repeat it. Investigate each
+[newly unfinished audit](live-integration-fixtures.md#check-for-newly-unfinished-audits)
+before merging. Rerun both checks if the PR head changes. Investigate stable
+differences and review any baseline refresh before merging, following the
+[fixture procedure](live-integration-fixtures.md#interpret-and-refresh-baselines).
 The post-merge rehearsal still verifies the exact commit eligible for tagging.
 
 ### Post-merge release rehearsal
