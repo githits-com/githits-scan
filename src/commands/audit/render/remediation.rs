@@ -74,10 +74,7 @@ pub(super) fn compact<'a>(
     palette: Palette,
 ) -> io::Result<()> {
     let view = notes.view;
-    let preview = fix_explanations::Preview::new(view, data);
-    preview.write(out, palette)?;
-    let source_shown = problems::write_compact(notes, data, &preview, out, palette)?;
-    preview.omitted(out)?;
+    let source_shown = problems::write_compact(notes, data, out, palette)?;
     let counted = BTreeSet::from_iter(source_shown.then_some("source_incomplete"));
     if data.recommendations.is_empty() || !matches!(data.status.as_str(), "completed" | "limited") {
         for message in presentation::messages(view) {

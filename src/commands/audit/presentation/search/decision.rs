@@ -1121,83 +1121,17 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
     })
 }
 
-/// The retained fix evidence for an exact set of findings.
-pub(in crate::commands::audit) enum FindingFixEvidence {
-    Reason {
-        text: String,
-        place: ReasonPlace,
-        outcome: Option<String>,
-    },
-    OutcomeOnly(String),
-    NothingRecorded,
-}
-
-/// Where a reader can see the retained reason.
-pub(in crate::commands::audit) enum ReasonPlace {
-    Inline,
-    FindingNote,
-    Details,
-}
-
-impl FindingFixEvidence {
-    /// Say what the result establishes, linking only to a reason retained in details.
-    pub(in crate::commands::audit) fn summary(self) -> Option<String> {
-        match self {
-            Self::Reason {
-                text,
-                place: ReasonPlace::Inline,
-                ..
-            } => Some(text),
-            Self::Reason {
-                place: ReasonPlace::FindingNote,
-                outcome,
-                ..
-            } => outcome,
-            Self::Reason {
-                outcome,
-                place: ReasonPlace::Details,
-                ..
-            } => Some(format!(
-                "{} See --details.",
-                outcome
-                    .as_deref()
-                    .unwrap_or("The report includes an explanation for this finding.")
-            )),
-            Self::OutcomeOnly(outcome) => {
-                Some(format!("{outcome} The service supplied no reason."))
-            }
-            Self::NothingRecorded => {
-                Some("The report records no upgrade result for this finding.".into())
-            }
-        }
-    }
-
-    /// In details the report prints causes separately from each recommendation outcome.
-    pub(in crate::commands::audit) fn detailed_outcome(self) -> Option<String> {
-        match self {
-            Self::Reason { outcome, .. } => outcome,
-            evidence => evidence.summary(),
-        }
-    }
-}
-
-/// Interpret the retained evidence. A detailed alternative can supply its own outcome.
+/// Return the first displayable reason recorded for these findings.
 pub(in crate::commands::audit) fn finding_fix_reason(
     view: &View,
     data: &Remediation,
     refs: &[usize],
-    recorded: Option<&Record>,
-) -> FindingFixEvidence {
+) -> Option<String> {
     let matches = |indices: &[usize]| indices.iter().any(|i| refs.contains(i));
     let records = data
         .recommendations
         .iter()
         .filter(|r| refs.iter().any(|i| r.finding_indices.contains(i)));
-    let outcome = recorded
-        .or_else(|| records.clone().find(|r| r.outcome == "no_upgrade_path"))
-        .or_else(|| records.clone().next())
-        .filter(|r| !r.outcome.trim().is_empty())
-        .map(|r| super::super::remediation::outcome(r, &data.status, true));
     let paths = data
         .path_explanations
         .iter()
@@ -1214,59 +1148,41 @@ pub(in crate::commands::audit) fn finding_fix_reason(
                 target(&request, changes).map(|version| exclusion(&request, Some(version)))
             })
     });
-    let scoped = blocker.or_else(|| {
-        [
-            ("introduction_not_recorded", "The report does not say how this dependency was introduced."),
-            ("added_dependencies_not_verified", "GitHits could not verify a new dependency during the upgrade search."),
-            ("parent_candidate_limit", "GitHits reached its limit for checking upgrades to packages that request this dependency."),
-        ].into_iter().find(|(code, _)| records.clone().flat_map(|r| &r.limitations).any(|limit| limit == code))
-            .map(|(_, text)| text.into())
-    });
-    if let Some(text) = scoped {
-        return FindingFixEvidence::Reason {
-            text,
-            place: ReasonPlace::Inline,
-            outcome,
-        };
-    }
-    if let Some(text) = refs
-        .iter()
-        .filter_map(|&i| view.coverage_notes.get(&view.vulnerabilities[i].package))
-        .flatten()
-        .flat_map(|note| &note.lines)
-        .find(|line| !line.is_empty())
-    {
-        return FindingFixEvidence::Reason {
-            text: text.clone(),
-            place: ReasonPlace::FindingNote,
-            outcome,
-        };
-    }
-    let detail = view
-        .fix_explanations
-        .iter()
-        .flatten()
-        .find(|row| matches(&row.finding_refs))
-        .map(|row| safe(&row.message))
+    blocker
         .or_else(|| paths.flat_map(|path| &path.causes).find_map(cause_reason))
         .or_else(|| {
             data.scope_causes
                 .iter()
-                .filter(|scope| scope.finding_refs.as_deref().is_none_or(matches))
+                .filter(|scope| scope.finding_refs.as_deref().is_some_and(matches))
                 .find_map(|scope| cause_reason(&scope.cause))
         })
-        .or_else(|| records.into_iter().find_map(record_reason));
-    if let Some(text) = detail {
-        return FindingFixEvidence::Reason {
-            text,
-            place: ReasonPlace::Details,
-            outcome,
-        };
-    }
-    outcome.map_or(
-        FindingFixEvidence::NothingRecorded,
-        FindingFixEvidence::OutcomeOnly,
-    )
+        .or_else(|| records.clone().find_map(record_reason))
+        .or_else(|| {
+            refs.iter().find_map(|&i| {
+                let applicable = records.clone().filter(|r| r.finding_indices.contains(&i));
+                affected_target_reason(applicable, &view.vulnerabilities[i])
+            })
+        })
+}
+
+fn affected_target_reason<'a>(
+    records: impl Iterator<Item = &'a Record>,
+    finding: &crate::commands::audit::view::Finding,
+) -> Option<String> {
+    let (release, _) = candidate_advisory_ids(records)
+        .into_iter()
+        .find(|(release, ids)| {
+            finding.package_name == format!("{}:{}", release.registry, release.name)
+                && ids.iter().any(|id| {
+                    finding.advisory.as_deref() == Some(id)
+                        || finding.aliases.iter().any(|alias| alias == id)
+                })
+        })?;
+    Some(format!(
+        "The release check confirmed {} {} is still affected.",
+        safe(&release.name),
+        safe(&release.version)
+    ))
 }
 
 fn is_reason(code: &str) -> bool {
@@ -1288,7 +1204,12 @@ fn record_reason(record: &Record) -> Option<String> {
                 .limitations
                 .iter()
                 .find(|code| is_reason(code))
-                .map(|code| super::super::remediation::explanation(code))
+                .map(|code| {
+                    format!(
+                        "Upgrade search: {}.",
+                        super::super::remediation::explanation(code)
+                    )
+                })
         })
         .or_else(|| {
             record

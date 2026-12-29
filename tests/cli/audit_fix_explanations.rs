@@ -187,7 +187,7 @@ fn audit_fix_explanations_save_unresolved_target_advisory_evidence() {
         &["--save-analysis", path, "--no-color"],
     ));
     assert!(
-        live.contains("No checked update fixes these findings."),
+        live.contains(MESSAGE) && !live.contains("No checked update fixes these findings."),
         "{live}"
     );
     assert!(rendered(&offline(&saved, &["--no-color"])).ends_with(&live));
@@ -621,7 +621,7 @@ fn assert_fix_explanation_json(archive: &Value) {
 }
 
 #[test]
-fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
+fn audit_fix_explanations_preview_preserves_a_reason_for_each_open_package() {
     let mut input = report(&[
         "basic-ftp",
         "lodash",
@@ -650,7 +650,7 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
 
     let compact = rendered(&replay_report(&input, &["--no-color"]));
     assert!(
-        compact.contains("1 more package") && compact.contains("1 more explanation"),
+        compact.contains("1 more package") && !compact.contains("more explanation"),
         "{compact}"
     );
     let action = compact
@@ -665,8 +665,9 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         .expect("second tied group");
     assert!(broad < action && action < five && five < six, "{compact}");
     assert_eq!(compact.matches("action:").count(), 1, "{compact}");
+    assert_eq!(compact.matches(MESSAGE).count(), 1, "{compact}");
     assert!(
-        !compact.contains("Verification check 11 was missing."),
+        compact.contains("Verification check 11 was missing."),
         "{compact}"
     );
     let details = rendered(&replay_report(&input, &["--details", "--no-color"]));

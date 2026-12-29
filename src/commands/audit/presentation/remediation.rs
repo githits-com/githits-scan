@@ -1228,8 +1228,7 @@ fn finding_names(findings: &[Finding], other: &[Finding], subject: &str) -> Stri
     labels.join("; ")
 }
 
-/// Describe the recorded outcome for a recommendation without a verified action.
-pub(in crate::commands::audit) fn outcome(r: &Record, status: &str, has_details: bool) -> String {
+fn outcome(r: &Record, status: &str, has_details: bool) -> String {
     match r.outcome.as_str() {
         "proposed" | "partial" => "The service returned a proposal without any changes.".into(),
         "indeterminate" if !has_details => {

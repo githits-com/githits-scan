@@ -203,11 +203,6 @@ fn detailed_alternatives(
         }
         let record = alternative.record;
         let mut plan = alternative.plan(&data.status, context);
-        if has_explanations && plan.outcome.is_some() && !record.finding_indices.is_empty() {
-            let refs: Vec<_> = record.finding_indices.iter().copied().collect();
-            plan.outcome = presentation::finding_fix_reason(view, data, &refs, Some(record))
-                .detailed_outcome();
-        }
         if has_explanations && let Some(failure) = presentation::failed_joint_check(record) {
             super::line(&failure.summary, "    ", out)?;
             plan.heading = Some("Versions checked together".into());
@@ -430,9 +425,8 @@ fn write_support(notes: Option<&BTreeSet<String>>, out: &mut dyn Write) -> io::R
 }
 
 fn compact_groups<'a>(
-    view: &'a super::super::View,
+    view: &'a View,
     data: &'a Remediation,
-    preview: &super::fix_explanations::Preview<'a>,
 ) -> (Groups<'a>, Vec<&'a str>, Vec<&'a Record>) {
     let mut shown = compact_candidates(view, data);
     let mut failed = Vec::new();
@@ -472,8 +466,16 @@ fn compact_groups<'a>(
         });
         group.findings.push(index);
     }
+    (groups, order, shown)
+}
+
+fn place_explanations<'a>(
+    groups: &mut Groups<'a>,
+    shown: &[&'a Record],
+    preview: &super::fix_explanations::Preview<'a>,
+) {
     for (index, group) in preview.groups.iter().enumerate() {
-        let Some(subject) = group.candidate_subject(&shown).or_else(|| group.subject()) else {
+        let Some(subject) = group.candidate_subject(shown).or_else(|| group.subject()) else {
             continue;
         };
         groups.entry(subject).or_default().explanations.push(index);
@@ -485,20 +487,33 @@ fn compact_groups<'a>(
                 .insert(subject);
         }
     }
-    (groups, order, shown)
 }
 
 pub(super) fn write_compact<'a>(
     notes: &mut FindingNotes<'a>,
     data: &'a Remediation,
-    preview: &super::fix_explanations::Preview<'a>,
     out: &mut dyn Write,
     palette: Palette,
 ) -> io::Result<bool> {
-    let (mut groups, mut order, shown) = compact_groups(notes.view, data, preview);
+    let (mut groups, mut order, shown) = compact_groups(notes.view, data);
+    let preview = super::fix_explanations::Preview::new(notes.view, data, |subject| {
+        let group = &groups[subject];
+        group.failed_checks.is_empty()
+            && !group
+                .alternatives
+                .iter()
+                .any(|a| !a.record.changes.is_empty())
+            && !shown.iter().any(|r| {
+                r.addressed_indices
+                    .iter()
+                    .any(|i| group.findings.contains(i))
+            })
+    });
+    preview.write(out, palette)?;
     if order.is_empty() {
         return Ok(false);
     }
+    place_explanations(&mut groups, &shown, &preview);
     order.sort_by_key(|subject| {
         let group = &groups[subject];
         let score = group
@@ -525,7 +540,7 @@ pub(super) fn write_compact<'a>(
             alternatives.clone().any(|r| unresolved_transitive(r) != 0),
         )
     });
-    write_common_scope(&scope, preview, data.recommendations.len(), out, palette)?;
+    write_common_scope(&scope, &preview, data.recommendations.len(), out, palette)?;
     let shared_input = groups.values().any(|group| {
         !group.suggested
             && group
@@ -553,12 +568,21 @@ pub(super) fn write_compact<'a>(
         group
             .alternatives
             .sort_by_key(|a| !a.qualification.suggested());
-        write_entry(notes, (subject, &group), data, &shown, &scope, preview, out)?;
+        write_entry(
+            notes,
+            (subject, &group),
+            data,
+            &shown,
+            &scope,
+            &preview,
+            out,
+        )?;
     }
     writeln!(
         out,
         "  See --details for advisory scopes and individual checks."
     )?;
+    preview.omitted(out)?;
     Ok(shown
         .iter()
         .flat_map(|r| r.causes.iter().flatten())
@@ -650,26 +674,30 @@ fn write_entry(
         }
         covered.extend(addressed.chain(remaining.filter(|_| local)));
     }
-    if !has_candidate
-        && related.is_empty()
-        && group.failed_checks.is_empty()
-        && data
-            .recommendations
-            .iter()
-            .any(|r| !r.changes.is_empty() && r.guidance_subject() == subject)
-    {
-        super::line(
-            "No checked update fixes these findings. See --details.",
-            "    ",
-            out,
-        )?;
-    }
     let open: Vec<_> = group
         .findings
         .iter()
         .copied()
         .filter(|i| !covered.contains(i))
         .collect();
+    if !has_candidate
+        && !open.is_empty()
+        && related.is_empty()
+        && group.explanations.is_empty()
+        && group.explanation_links.is_empty()
+        && group.failed_checks.is_empty()
+    {
+        if let Some(reason) = presentation::finding_fix_reason(view, data, &open) {
+            super::line(&reason, "    ", out)?;
+        } else if !view.coverage_notes.contains_key(subject)
+            && !preview
+                .groups
+                .iter()
+                .any(|explanation| explanation.applies_to(subject))
+        {
+            super::line("No checked update fixes these findings.", "    ", out)?;
+        }
+    }
     let fix_hints = if has_candidate { &[][..] } else { &open };
     write_finding_context(view, subject, group, data, fix_hints, out)?;
     super::lines(
@@ -733,13 +761,6 @@ fn write_finding_context(
         .filter(|version| seen.insert(*version))
         .collect();
     if !versions.is_empty() {
-        if group.explanations.is_empty()
-            && group.explanation_links.is_empty()
-            && group.failed_checks.is_empty()
-            && let Some(reason) = presentation::finding_fix_reason(view, data, open, None).summary()
-        {
-            super::line(&reason, "    ", out)?;
-        }
         let omitted = versions.len().saturating_sub(PREVIEW_FIX_VERSIONS);
         let versions = list(versions.into_iter().take(PREVIEW_FIX_VERSIONS));
         let mut note = format!("Advisories name these fixed versions: {versions}");

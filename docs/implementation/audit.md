@@ -821,8 +821,12 @@ the failed check with the package and shows the full checked assignment in
 details. The compact layout puts a proposed action before its scoped exclusions
 and remaining advisories. An explanation shared by several findings appears
 with the matching checked action when the report identifies one. Other affected
-packages link back to that explanation. Related-package advisory notes can group
-their IDs when the recorded package names, source checks and actions agree.
+packages link back to that explanation. The preview keeps an explanation when
+it would otherwise leave an open package without candidate guidance. An entry
+without a candidate or attached explanation uses the first applicable reason
+from the recorded checks. A bare recommendation outcome does not establish a
+reason. Related-package advisory notes can group their IDs when the recorded
+package names, source checks and actions agree.
 
 `--details` restores the uploaded manifest inventory, full fix guidance,
 advisory fix hints, search explanations, and maintenance findings. Detailed

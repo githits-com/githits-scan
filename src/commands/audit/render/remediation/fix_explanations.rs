@@ -327,11 +327,26 @@ pub(super) struct Preview<'a> {
 }
 
 impl<'a> Preview<'a> {
-    pub(super) fn new(view: &'a View, data: &'a Remediation) -> Self {
+    pub(super) fn new(
+        view: &'a View,
+        data: &'a Remediation,
+        needs_reason: impl Fn(&str) -> bool,
+    ) -> Self {
         let mut groups: Vec<_> = groups(view, false).collect();
         let shown = rank(&mut groups);
-        let omitted = groups.len() - shown;
-        groups.truncate(shown);
+        let mut explained = BTreeSet::new();
+        let mut index = 0;
+        let total = groups.len();
+        groups.retain(|group| {
+            let include = index < shown
+                || group
+                    .packages()
+                    .any(|package| needs_reason(package) && !explained.contains(package));
+            index += 1;
+            explained.extend(group.packages().filter(|_| include));
+            include
+        });
+        let omitted = total - groups.len();
         Self {
             groups,
             omitted,
