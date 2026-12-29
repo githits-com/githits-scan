@@ -761,7 +761,7 @@ fn audit_fix_explanations_distinguish_release_ids_from_locked_component_matches(
         "{text}"
     );
     assert!(
-        text.contains("2 more advisories concern components bundled with the locked demo 1.0.0."),
+        text.contains("2 more advisories flagged for demo 1.1.1 concern components bundled with the locked demo 1.0.0."),
         "{text}"
     );
     assert!(
@@ -783,7 +783,7 @@ fn audit_fix_explanations_distinguish_release_ids_from_locked_component_matches(
     report["remediation"]["recommendations"][0]["advisory_checks"][0]["advisory_ids"] =
         json!(["BUNDLE-1", "BUNDLE-2"]);
     let compact = super::prose(&output(&report, &["--no-color"]));
-    assert!(compact.contains("The release check for demo 1.1.1 flagged 2 advisories that also concern components bundled with the locked demo 1.0.0."), "{compact}");
+    assert!(compact.contains("2 advisories flagged for demo 1.1.1 concern components bundled with the locked demo 1.0.0."), "{compact}");
 }
 
 #[test]

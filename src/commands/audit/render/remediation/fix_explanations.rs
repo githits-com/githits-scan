@@ -17,6 +17,7 @@ use crate::style::Palette;
 
 const PREVIEW_GROUPS: usize = 8;
 const PREVIEW_PACKAGES: usize = 4;
+const RETRY_ACTION: &str = "Run the audit again to retry the check.";
 
 pub(super) struct Group<'a> {
     row: &'a FixExplanation,
@@ -51,6 +52,10 @@ impl Group<'_> {
     fn action(&self) -> Option<&str> {
         let step = self.row.next_step.as_deref()?;
         (!step.trim().is_empty()).then_some(step)
+    }
+
+    pub(super) fn retry_action(&self) -> Option<&str> {
+        self.action().filter(|&step| step == RETRY_ACTION)
     }
 }
 
@@ -411,16 +416,13 @@ impl<'a> Preview<'a> {
             .action_note()
             .and_then(|note| step.strip_suffix(note))
             .map_or(step, str::trim_end);
-        let version = group
-            .candidate_version()
-            .filter(|_| step != "Run the audit again to retry the check.");
+        let version = group.candidate_version().filter(|_| step != RETRY_ACTION);
         let label = version.map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
         let action = format!("{label}: {}", safe(step));
-        let lines = if version.is_some() {
-            [action, message]
-        } else {
-            [message, action]
-        };
+        let mut lines = [message, action];
+        if version.is_some() {
+            lines.swap(0, 1);
+        }
         super::lines(&lines, "    ", out)
     }
 

@@ -810,7 +810,9 @@ fn write_alternatives<'a>(
                 || position == 0 && !blocks.iter().skip(1).any(|b| matches_block(i, b))
         });
         for i in matching.filter(|&i| explanations.insert(i)) {
-            preview.write_group(&preview.groups[i], out)?;
+            let explanation = &preview.groups[i];
+            preview.write_group(explanation, out)?;
+            checks.extend(explanation.retry_action().map(str::to_owned));
         }
         let evidence: Vec<_> = std::iter::once(first)
             .chain(block.iter().skip(1).map(|a| render(a)))
@@ -1032,15 +1034,13 @@ fn write_release_advisories(
             ("advisories", "concern")
         };
         let locked = format!("{} {}", safe(&change.name), safe(&change.from_version));
-        let subject = if already_named || !ids.is_empty() {
-            format!("{bundled} more {advisories} {verb}")
+        let more = if already_named || !ids.is_empty() {
+            " more"
         } else {
-            format!(
-                "The release check for {target} flagged {bundled} {advisories} that also {verb}"
-            )
+            ""
         };
         let message = format!(
-            "{subject} components bundled with the locked {locked}. \
+            "{bundled}{more} {advisories} flagged for {target} {verb} components bundled with the locked {locked}. \
              See the bundled components section. The check does not show which archives of \
              {target} contain those components."
         );
