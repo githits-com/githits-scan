@@ -712,6 +712,7 @@ def clean_project_audit(_command, document, _code, expected):
                     "actionable": True, "check": typed(issue, "check", str), "package": package,
                     "files": strings(issue, "files", optional=True), "reason": reason, "message": reason,
                     "advisories": strings(issue, "advisories", optional=True),
+                    **fields(issue, "package_count"),
                 })
 
     bundled = typed(document, "bundled", dict, {})
@@ -785,9 +786,12 @@ def clean_project_evidence(snapshot):
         # A summary can count several package gaps. Treat a lower count as
         # an improvement even when the report still has unfinished checks.
         completed = COMPLETED_PACKAGE_CHECKS.fullmatch(reason) if not package and not files else None
-        remaining = int(completed[2]) - int(completed[1]) if completed else 0
+        remaining = count(gap, "package_count") if "package_count" in gap else 0
+        if completed:
+            remaining = int(completed[2]) - int(completed[1])
         # Bundled scope gaps can share a reason on one wheel. The service
-        # identifies the distinct vendored paths in the explanation.
+        # identifies the distinct vendored paths in the explanation. The list
+        # of advisory mentions can change while the scope remains unfinished.
         member = VENDORED_PATH.search(message) if reason == "bundled_nested_scope_unresolved" else None
         digest = typed(gap, "digest", str) if "platform" in gap else ""
         key = (check, package, files, platform, digest, "" if completed else reason, member[1] if member else "")
@@ -837,16 +841,20 @@ def print_clean_project_gaps(fixture_id, gaps, other, label, improvements=False)
         if key in other and remaining <= other[key][0]:
             continue
         if improvements and key in other:
-            print_evidence(f"{fixture_id}. The service completed more package checks this time.")
+            print_evidence(f"{fixture_id}. The service reported fewer unfinished checks for "
+                           f"{evidence_location(package, files)}.")
             changed = True
             continue
         if platform:
             files = tuple(path.rsplit("/", 1)[-1] for path in files)
         message = message.strip()
-        if remaining:
-            message = "The service reported unfinished package checks without naming the affected files."
+        if COMPLETED_PACKAGE_CHECKS.fullmatch(message):
+            message = ("The service completed fewer package checks than in the baseline." if key in other
+                       else "The service did not complete all package checks.")
         elif not message or re.fullmatch(r"[a-z0-9_]+", message):
             message = "The service did not explain what remained unchecked."
+        if not message.endswith((".", "!", "?")):
+            message += "."
         check_label = f"{label} for {advisory} on" if advisory else f"{label} for"
         print_evidence(f"{fixture_id}. {check_label} {evidence_location(package, files)}. "
                        f"{message[0].upper()}{message[1:]}")

@@ -730,10 +730,29 @@ class RunnerTests(unittest.TestCase):
         issue["reason"] = "the service completed 3 of 5 package checks"
         code, output, _ = self.run_fixture("check", "first", clean_projects=True)
         self.assertEqual(code, 0)
-        self.assertIn("The service completed more package checks this time.", output)
+        self.assertIn("The service reported fewer unfinished checks for the project.", output)
         self.assertNotIn("3 of 5", output)
         issue["reason"] = "the service completed 1 of 5 package checks"
-        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 1)
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertIn("The service completed fewer package checks than in the baseline.", output)
+
+    def test_clean_projects_detect_more_affected_packages_in_a_compact_issue(self):
+        document = constructed_clean_project_report()
+        document["incomplete"] = document["actionable_incomplete"] = True
+        issue = {"actionable": True, "check": "outdated", "status": "unsupported", "package_count": 1,
+                 "files": ["Cargo.lock"], "reason": "the service does not support these sources"}
+        document["issues"] = [issue]
+        self.results["first"] = document
+        self.exit_codes["first"] = 1
+        self.run_fixture_with_new_clean_baseline()
+        issue["package_count"] = 2
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertIn("in Cargo.lock. The service does not support these sources.\n", output)
+        self.assertEqual(self.run_fixture("refresh", "first", clean_projects=True)[0], 0)
+        issue["package_count"] = 1
+        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 0)
 
     def test_failed_selected_command_preserves_every_baseline(self):
         self.run_fixture("refresh")
