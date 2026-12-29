@@ -36,6 +36,7 @@
       "actionable_gaps": [
         {
           "actionable": true,
+          "advisories": [],
           "check": "dependency information",
           "files": [
             "buildscript-gradle.lockfile"
@@ -47,6 +48,7 @@
         {
           "actionable": true,
           "check": "shipped_components",
+          "digest": "",
           "files": [],
           "message": "The Gradle inputs do not identify one checksum for the selected default JAR.",
           "package": "maven:org.apache.commons:commons-lang3@3.12.0",

@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from http.client import IncompleteRead
-from io import BytesIO, StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 import json
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -44,7 +44,7 @@ def constructed_archive_gap(name, reason="archive_read_failed"):
     """Constructed report row for a dependency archive with an unfinished check."""
     return {
         "actionable": True, "coordinate": {"registry": "pypi", "name": name, "version": "1.0"},
-        "artifact_path": f"{name}-1.0-py3-none-any.whl", "platform": "any",
+        "artifact_path": f"{name}-1.0-py3-none-any.whl", "platform": "any", "artifact_digest": "fixture",
         "check": "shipped_components", "reason": reason,
         "message": "The service could not read all the code shipped in this archive.",
     }
@@ -92,6 +92,14 @@ def observed_remediation(target):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_clean_project_output_survives_ascii_stdout(self):
+        output = TextIOWrapper(BytesIO(), encoding="ascii", write_through=True)
+        with redirect_stdout(output):
+            reports.print_evidence("fixture. An archive contains café.\u001b[0m")
+        rendered = output.buffer.getvalue().decode("ascii")
+        self.assertIn("caf\\xe9", rendered)
+        self.assertNotIn("\u001b", rendered)
+
     def test_license_context_records_the_limitation_without_pinning_prose(self):
         component = {
             "name": "boost", "inputs": {"manifest_paths": [], "lockfile_paths": ["conan.lock"]},
@@ -587,7 +595,7 @@ class RunnerTests(unittest.TestCase):
         code, output, _ = self.run_fixture("check", clean_projects=True)
         self.assertEqual(code, 1)
         for project in ("first", "second"):
-            self.assertIn(f"{project} — New unfinished check for pypi:added@1.0 in added-1.0-py3-none-any.whl. "
+            self.assertIn(f"{project}. New unfinished check for pypi:added@1.0 in added-1.0-py3-none-any.whl. "
                           "The service could not read all the code shipped in this archive.", output)
         self.assertNotIn("archive_read_failed", output)
         self.assertNotIn("pypi:known", output)
@@ -664,6 +672,52 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(output.count("New unfinished check for"), 1)
         self.assertIn("The service could not read all the code shipped in this archive.", output)
 
+    def test_clean_projects_do_not_let_old_gaps_hide_new_archive_results(self):
+        gap = self.clean_project_baselines()
+        for gaps, status in (([gap], "new_status"), ([], "partial")):
+            with self.subTest(status=status):
+                document = constructed_clean_project_report(*gaps)
+                document["incomplete"] = document["actionable_incomplete"] = True
+                document["bundled"]["coverage"]["checked_artifacts"] = [{**gap, "status": status}]
+                self.results["second"] = document
+                code, output, _ = self.run_fixture("check", "second", clean_projects=True)
+                self.assertEqual(code, 1)
+                self.assertIn("New unfinished check for pypi:known@1.0", output)
+
+    def test_clean_projects_treat_a_gap_at_a_different_archive_digest_as_new(self):
+        known = self.clean_project_baselines()
+        self.results["second"] = constructed_clean_project_report({**known, "artifact_digest": "different"})
+        self.assertEqual(self.run_fixture("check", "second", clean_projects=True)[0], 1)
+
+    def test_clean_projects_fail_for_another_unresolved_advisory_for_the_same_package(self):
+        document = constructed_clean_project_report()
+        document["incomplete"] = document["actionable_incomplete"] = True
+        issue = {"actionable": True, "check": "vulnerabilities", "reason": "The package contents were unavailable.",
+                 "packages": ["pypi:fixture@1.0"], "files": ["uv.lock"], "advisories": ["CVE-2025-1111"]}
+        document["issues"] = [issue]
+        self.results["first"] = document
+        self.exit_codes["first"] = 1
+        self.run_fixture_with_new_clean_baseline()
+        issue["advisories"].append("CVE-2025-2222")
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertIn("New unfinished check for CVE-2025-2222 on pypi:fixture@1.0 in uv.lock", output)
+        self.assertNotIn("CVE-2025-1111", output)
+
+    def test_clean_projects_report_an_existing_advisory_at_a_new_archive_member(self):
+        group = {**constructed_archive_gap("wheel"), "component": "vendored", "component_version": "1.0",
+                 "member_paths": ["wheel/_vendor/one.py"], "advisory_ids": ["CVE-2025-1111"]}
+        document = constructed_clean_project_report()
+        document["bundled"]["groups"] = [group]
+        self.results["first"] = document
+        self.exit_codes["first"] = 1
+        self.run_fixture_with_new_clean_baseline()
+        document["bundled"]["groups"].append({**group, "member_paths": ["wheel/_vendor/two.py"]})
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 0)
+        self.assertIn("at wheel/_vendor/two.py", output)
+        self.assertNotIn("at wheel/_vendor/one.py", output)
+
     def test_a_smaller_incomplete_check_summary_is_an_improvement(self):
         document = constructed_clean_project_report()
         document["incomplete"] = document["actionable_incomplete"] = True
@@ -674,7 +728,10 @@ class RunnerTests(unittest.TestCase):
         self.exit_codes = {"first": 1, "second": 1}
         self.run_fixture_with_new_clean_baseline()
         issue["reason"] = "the service completed 3 of 5 package checks"
-        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 0)
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 0)
+        self.assertIn("The service completed more package checks this time.", output)
+        self.assertNotIn("3 of 5", output)
         issue["reason"] = "the service completed 1 of 5 package checks"
         self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 1)
 

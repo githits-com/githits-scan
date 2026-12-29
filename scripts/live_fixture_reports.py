@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 
 
 class BadReport(ValueError):
@@ -710,23 +711,13 @@ def clean_project_audit(_command, document, _code, expected):
                 gaps.append({
                     "actionable": True, "check": typed(issue, "check", str), "package": package,
                     "files": strings(issue, "files", optional=True), "reason": reason, "message": reason,
+                    "advisories": strings(issue, "advisories", optional=True),
                 })
 
     bundled = typed(document, "bundled", dict, {})
     coverage = typed(bundled, "coverage", dict) if "bundled" in document else {}
-    for kind in ("checked_artifacts", "gaps") if "bundled" in document else ():
-        for row in rows(coverage, kind):
-            if not typed(row, "actionable", bool):
-                continue
-            path = typed(row, "artifact_path", str, "")
-            gap = kind == "gaps"
-            gaps.append({
-                "actionable": True, "check": typed(row, "check", str) if gap else "archive coverage",
-                "package": archive_package(row), "files": [path] if path else [],
-                "platform": typed(row, "platform", str, ""),
-                "reason": typed(row, "reason", str) if gap else "",
-                "message": typed(row, "message", str) if gap else "",
-            })
+    if "bundled" in document:
+        gaps.extend(archive_gaps(coverage))
     if bool(gaps) != typed(document, "actionable_incomplete", bool):
         raise BadReport("Scan's actionable gaps do not account for its audit coverage verdict")
 
@@ -740,9 +731,44 @@ def clean_project_audit(_command, document, _code, expected):
             continue
         advisories.extend({
             "package": archive_package(group), "advisory": advisory,
-            "files": [typed(group, "artifact_path", str)], "bundled_component": typed(group, "component", str),
+            "files": [typed(group, "artifact_path", str)],
+            "bundled_component": f"{typed(group, 'component', str)} {typed(group, 'component_version', str)}",
+            "member_paths": strings(group, "member_paths"),
         } for advisory in strings(group, "advisory_ids"))
     return result({"actionable_gaps": sorted_rows(gaps)}, {"vulnerabilities": sorted_rows(advisories)})
+
+
+def archive_identity(evidence):
+    return (evidence["package"], tuple(evidence["files"]), evidence["platform"], evidence["digest"])
+
+
+def archive_gaps(coverage):
+    def evidence(row):
+        path = typed(row, "artifact_path", str, "")
+        return {
+            "actionable": True, "package": archive_package(row), "files": [path] if path else [],
+            "platform": typed(row, "platform", str, ""), "digest": typed(row, "artifact_digest", str, ""),
+        }
+
+    gaps = [
+        {**evidence(row), "check": typed(row, "check", str),
+         "reason": typed(row, "reason", str), "message": typed(row, "message", str)}
+        for row in rows(coverage, "gaps") if typed(row, "actionable", bool)
+    ]
+    # A specific explanation accounts for a partial result on the same archive.
+    # Other actionable statuses can describe an independent failure.
+    explained = {archive_identity(gap) for gap in gaps if gap["files"] and gap["platform"] and gap["digest"]}
+    for row in rows(coverage, "checked_artifacts"):
+        if not typed(row, "actionable", bool):
+            continue
+        archive = evidence(row)
+        status = typed(row, "status", str)
+        if status == "partial" and archive_identity(archive) in explained:
+            continue
+        message = ("The service did not explain what remained unchecked." if status == "partial"
+                   else "Scan could not confirm what the service checked for this archive.")
+        gaps.append({**archive, "check": "archive coverage", "reason": status, "message": message})
+    return gaps
 
 
 def clean_project_evidence(snapshot):
@@ -763,11 +789,13 @@ def clean_project_evidence(snapshot):
         # Bundled scope gaps can share a reason on one wheel. The service
         # identifies the distinct vendored paths in the explanation.
         member = VENDORED_PATH.search(message) if reason == "bundled_nested_scope_unresolved" else None
-        key = (check, package, files, platform, "" if completed else reason, member[1] if member else "")
-        gaps[key] = (remaining, message)
+        digest = typed(gap, "digest", str) if "platform" in gap else ""
+        key = (check, package, files, platform, digest, "" if completed else reason, member[1] if member else "")
+        for advisory in strings(gap, "advisories", optional=True) or [""]:
+            gaps[(*key, advisory)] = (remaining, message)
     advisories = {
         (typed(row, "advisory", str), typed(row, "package", str), tuple(strings(row, "files")),
-         typed(row, "bundled_component", str, ""))
+         typed(row, "bundled_component", str, ""), tuple(strings(row, "member_paths", optional=True)))
         for row in rows(typed(snapshot, "observations", dict), "vulnerabilities")
     }
     return gaps, advisories
@@ -779,7 +807,9 @@ def evidence_location(package, files):
 
 
 def print_evidence(line):
-    print("".join(character if character.isprintable() else " " for character in line))
+    line = "".join(character if character.isprintable() else " " for character in line)
+    encoding = sys.stdout.encoding or "utf-8"
+    print(line.encode(encoding, errors="backslashreplace").decode(encoding))
 
 
 def compare_clean_project(fixture_id, before, after):
@@ -788,35 +818,37 @@ def compare_clean_project(fixture_id, before, after):
     new = print_clean_project_gaps(fixture_id, new_gaps, old_gaps,
                                    "New unfinished check" if before else "Recorded unfinished check")
     print_clean_project_gaps(fixture_id, old_gaps, new_gaps, "Unfinished check cleared", improvements=True)
-    for advisory, package, files, component in sorted(new_advisories - old_advisories):
+    for advisory, package, files, component, members in sorted(new_advisories - old_advisories):
         label = f"{'New' if before else 'Recorded'} advisory {advisory}"
         if component:
             label += f" in bundled {component}"
             files = tuple(path.rsplit("/", 1)[-1] for path in files)
-        print_evidence(f"{fixture_id} — {label} for {evidence_location(package, files)}.")
+        location = evidence_location(package, files)
+        if members:
+            location += f" at {', '.join(members)}"
+        print_evidence(f"{fixture_id}. {label} for {location}.")
     return new
 
 
 def print_clean_project_gaps(fixture_id, gaps, other, label, improvements=False):
-    explained_archives = {key[1:4] for key in gaps.keys() | other.keys()
-                          if key[0] != "archive coverage" and key[3]}
     changed = False
     for key, (remaining, message) in sorted(gaps.items()):
-        check, package, files, platform, _, _ = key
+        _, package, files, platform, _, _, _, advisory = key
         if key in other and remaining <= other[key][0]:
             continue
-        if check == "archive coverage" and key[1:4] in explained_archives:
-            continue
         if improvements and key in other:
-            print_evidence(f"{fixture_id} — Fewer unfinished checks. {other[key][1].capitalize()}.")
+            print_evidence(f"{fixture_id}. The service completed more package checks this time.")
             changed = True
             continue
         if platform:
             files = tuple(path.rsplit("/", 1)[-1] for path in files)
         message = message.strip()
-        if not message or re.fullmatch(r"[a-z0-9_]+", message):
+        if remaining:
+            message = "The service reported unfinished package checks without naming the affected files."
+        elif not message or re.fullmatch(r"[a-z0-9_]+", message):
             message = "The service did not explain what remained unchecked."
-        print_evidence(f"{fixture_id} — {label} for {evidence_location(package, files)}. "
+        check_label = f"{label} for {advisory} on" if advisory else f"{label} for"
+        print_evidence(f"{fixture_id}. {check_label} {evidence_location(package, files)}. "
                        f"{message[0].upper()}{message[1:]}")
         changed = True
     return changed
