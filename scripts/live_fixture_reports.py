@@ -848,7 +848,8 @@ def print_clean_project_gaps(fixture_id, gaps, other, label, improvements=False)
         if platform:
             files = tuple(path.rsplit("/", 1)[-1] for path in files)
         message = message.strip()
-        if COMPLETED_PACKAGE_CHECKS.fullmatch(message):
+        summary = COMPLETED_PACKAGE_CHECKS.fullmatch(message)
+        if summary:
             message = ("The service completed fewer package checks than in the baseline." if key in other
                        else "The service did not complete all package checks.")
         elif not message or re.fullmatch(r"[a-z0-9_]+", message):
@@ -856,8 +857,10 @@ def print_clean_project_gaps(fixture_id, gaps, other, label, improvements=False)
         if not message.endswith((".", "!", "?")):
             message += "."
         check_label = f"{label} for {advisory} on" if advisory else f"{label} for"
-        print_evidence(f"{fixture_id}. {check_label} {evidence_location(package, files)}. "
-                       f"{message[0].upper()}{message[1:]}")
+        headline = f"{check_label} {evidence_location(package, files)}"
+        if key in other and not summary:
+            headline = f"More packages have an unfinished check in {', '.join(files) or 'the project'}"
+        print_evidence(f"{fixture_id}. {headline}. {message[0].upper()}{message[1:]}")
         changed = True
     return changed
 

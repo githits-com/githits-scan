@@ -749,7 +749,8 @@ class RunnerTests(unittest.TestCase):
         issue["package_count"] = 2
         code, output, _ = self.run_fixture("check", "first", clean_projects=True)
         self.assertEqual(code, 1)
-        self.assertIn("in Cargo.lock. The service does not support these sources.\n", output)
+        self.assertIn("More packages have an unfinished check in Cargo.lock. "
+                      "The service does not support these sources.\n", output)
         self.assertEqual(self.run_fixture("refresh", "first", clean_projects=True)[0], 0)
         issue["package_count"] = 1
         self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 0)
