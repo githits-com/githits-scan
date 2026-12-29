@@ -281,9 +281,9 @@ and candidates. Unchecked requests retain the individual owners and ranges.
 An entry without a candidate keeps available support notes and shows up to four fix versions
 named in advisories in report order, with a count and a details pointer for
 any more. The compact and detailed layouts use the same finding references to
-check for retained explanations, outcomes and requesting requirements before
-saying the report gives no reason. A recorded no-upgrade outcome can be shown
-with a details link even when the fix explanation is outside the preview.
+distinguish a retained reason, an outcome without a reason, and no recorded
+result. An outcome without a reason gives no details link. A recorded outcome
+can link to a retained explanation or check outside the preview.
 Candidate advisory lines use the exact checks for the displayed action and
 its added releases. Each checked affected target supplies its advisory list
 once. An unchanged installed copy is attributed to its own route, and saved

@@ -1172,144 +1172,244 @@ fn audit_fix_explanations_preserve_facts_in_each_package_and_update() {
     assert!(details.contains("advisory-reported fix versions: 1.1.1, 1.9.0, 1.10.0, 1.1.4, 1.1.5"));
 }
 
-#[test]
-fn audit_fix_explanations_explain_named_fix_versions_without_a_candidate() {
-    let mut report = synthetic_report();
-    report["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!(["1.1.1"]);
-    report["findings"]["vulnerabilities"][2]["coordinate"] =
+const NO_RESULT: &str = "The report records no upgrade result for this finding.";
+const OUTCOME_WITHOUT_REASON: &str =
+    "The service could not determine a mitigation. The service supplied no reason.";
+const NO_UPGRADE: &str = "No upgrade path found among releases known to the service, under the dependency requirements considered.";
+const OUTCOME_WITH_DETAILS: &str = "The service could not determine a mitigation. See --details.";
+
+fn reports_without_reasons() -> (Value, Value, Value) {
+    let mut base = synthetic_report();
+    let mut record = base["remediation"]["recommendations"][0].clone();
+    base["findings"]["vulnerabilities"][0]["fixed_in_versions"] = json!(["1.1.1"]);
+    base["findings"]["vulnerabilities"][2]["coordinate"] =
         json!({"registry":"npm", "name":"parent", "version":"2.0.0"});
-    let mut record = report["remediation"]["recommendations"][0].clone();
+    base["remediation"]["recommendations"] = json!([]);
+    let mut checked_change = record["changes"][0].clone();
+    checked_change["target_version"] = "1.8.8".into();
     record["outcome"] = "indeterminate".into();
     record["changes"] = json!([]);
     record["finding_refs"] = json!([0, 1]);
     record["addressed_finding_refs"] = json!([]);
     record["remaining_finding_refs"] = json!([0, 1]);
-    record["limitations"] = json!(["introduction_not_recorded"]);
-    report["remediation"]["recommendations"] = json!([record]);
-    let text = super::prose(&output(&report, &["--no-color"]));
-    assert!(text.contains("The report does not say how this dependency was introduced. Advisories name these fixed versions: 1.1.1."), "{text}");
+    record["limitations"] = json!([]);
+    let mut outcome_only = base.clone();
+    outcome_only["remediation"]["recommendations"] = json!([record]);
+    (base, outcome_only, checked_change)
+}
 
-    let record = &mut report["remediation"]["recommendations"][0];
-    record["outcome"] = "no_upgrade_path".into();
-    record["limitations"] = json!(["no_checked_parent_upgrade", "no_checked_leaf"]);
-    record["search_domain"] = json!({
-        "constraint_scope":"represented_requests", "release_scope":"observed_catalog_upgrades", "packages":[]
-    });
-    let compact = output(&report, &["--no-color"]);
-    let text = super::prose(&compact);
-    let outcome = "No upgrade path found among releases known to the service, under the dependency requirements considered.";
-    assert!(
-        text.contains(&format!(
-            "{outcome} See --details. Advisories name these fixed versions: 1.1.1."
-        )),
-        "{text}"
+fn record_path(report: &mut Value, field: &str, value: Value) {
+    report["remediation"]["recommendations"][0][field] = value;
+}
+
+fn no_upgrade_report(outcome_only: &Value) -> Value {
+    let mut no_path = outcome_only.clone();
+    record_path(&mut no_path, "outcome", "no_upgrade_path".into());
+    record_path(
+        &mut no_path,
+        "limitations",
+        json!(["no_checked_parent_upgrade", "no_checked_leaf"]),
     );
-    assert_no_false_reason_absence(&report, &compact);
-    assert!(super::prose(&output(&report, &["--details", "--no-color"])).contains(outcome));
-
-    report["remediation"]["recommendations"] = json!([]);
-    let compact = output(&report, &["--no-color"]);
-    assert!(compact.contains(NO_FIX_REASON), "{compact}");
-    assert_no_false_reason_absence(&report, &compact);
-
-    report["fix_explanations"][0]["finding_refs"] = json!([0, 2]);
-    report["fix_explanations"][0]["facts"]["package"] = json!({"registry":"npm","name":"parent"});
-    let compact = output(&report, &["--no-color"]);
-    assert!(
-        compact.contains("See the fix explanation for npm:parent@2.0.0."),
-        "{compact}"
+    record_path(
+        &mut no_path,
+        "search_domain",
+        json!({
+            "constraint_scope":"represented_requests", "release_scope":"observed_catalog_upgrades", "packages":[]
+        }),
     );
-    assert_no_false_reason_absence(&report, &compact);
-    assert!(!compact.contains(NO_FIX_REASON), "{compact}");
+    no_path
+}
 
-    report["fix_explanations"][0]["finding_refs"] = json!([2]);
-    let update = |name, version| json!({"registry":"npm","name":name,"version":version});
-    report["remediation"]["path_explanations"] = json!([{
+fn failed_lookup() -> Value {
+    json!({"kind":"unavailable", "operation":"release", "reason":"version_not_found",
+        "next_action":"none_available", "witness":{"coordinate":{"registry":"npm","name":"demo","version":"1.1.2"}}})
+}
+
+#[test]
+fn audit_fix_explanations_distinguish_outcomes_without_reasons_from_missing_results() {
+    let (base, outcome_only, _) = reports_without_reasons();
+    let mut empty_outcome = outcome_only.clone();
+    record_path(&mut empty_outcome, "outcome", "".into());
+    let mut unrelated = base.clone();
+    unrelated["remediation"]["scope_causes"] =
+        json!([{"scope":{"finding_refs":[2]}, "cause":failed_lookup()}]);
+    let no_path = no_upgrade_report(&outcome_only);
+    assert_reason_table([
+        ("nothing recorded", base, NO_RESULT.into(), None),
+        ("empty outcome", empty_outcome, NO_RESULT.into(), None),
+        ("unrelated reason", unrelated, NO_RESULT.into(), None),
+        (
+            "indeterminate outcome",
+            outcome_only,
+            OUTCOME_WITHOUT_REASON.into(),
+            None,
+        ),
+        (
+            "no path, no cause",
+            no_path,
+            format!("{NO_UPGRADE} The service supplied no reason."),
+            None,
+        ),
+    ]);
+}
+
+#[test]
+fn audit_fix_explanations_keep_reasons_already_visible_in_the_summary() {
+    let (base, outcome_only, _) = reports_without_reasons();
+    let release = base["findings"]["vulnerabilities"][0]["coordinate"].clone();
+    let mut introduction = outcome_only.clone();
+    record_path(
+        &mut introduction,
+        "limitations",
+        json!(["introduction_not_recorded"]),
+    );
+    let mut path = base.clone();
+    path["remediation"]["path_explanations"] = json!([{
         "finding_refs":[0], "state":"blocked", "changes":[{
-            "coordinate":update("demo", "1.0.0"), "target_version":"1.1.1", "paths":["package-lock.json"]
+            "coordinate":release, "target_version":"1.1.1", "paths":["package-lock.json"]
         }], "causes":[{
             "kind":"blocker", "operation":"request", "reason":"required_request_excludes_target", "next_action":"review_requirement",
             "witness":{"owner":{"name":"parent","version":"2.0.0"}, "owner_role":"third_party", "path":"package-lock.json",
                 "kind":"RUNTIME", "basis":"exact_parent", "dependency_name":"demo", "requested_requirement":"<1.1.1", "requirement_status":"recorded"}
         }]
     }]);
-    let compact = output(&report, &["--no-color"]);
-    assert!(
-        super::prose(&compact).contains(
-            "parent@2.0.0 requires demo <1.1.1, which excludes 1.1.1 [package-lock.json]."
-        ),
-        "{compact}"
-    );
-    assert_no_false_reason_absence(&report, &compact);
-
-    report["remediation"]["path_explanations"] = json!([]);
-    report["unknowns"]["vulnerabilities"] = json!([{
-        "coordinate":update("demo", "1.0.0"), "paths":["package-lock.json"], "check":"vulnerabilities",
+    let mut coverage = base;
+    coverage["unknowns"]["vulnerabilities"] = json!([{
+        "coordinate":release, "paths":["package-lock.json"], "check":"vulnerabilities",
         "status":"incomplete", "reasons":["invalid_range"], "advisory_ids":["GHSA-example"],
         "coverage_gaps":[{"check":"advisory_range", "reason":"invalid_range", "advisory_id":"GHSA-example",
             "message":"The advisory does not identify an affected range.", "next_step":"Check the publisher's versions.", "retry_at":null}]
     }]);
-    let compact = output(&report, &["--no-color"]);
-    assert_no_false_reason_absence(&report, &compact);
-    assert!(!compact.contains(NO_FIX_REASON), "{compact}");
+    let mut linked = outcome_only;
+    linked["fix_explanations"][0]["finding_refs"] = json!([0, 2]);
+    linked["fix_explanations"][0]["facts"]["package"] = json!({"registry":"npm","name":"parent"});
+    assert_reason_table([
+        (
+            "scope blocker",
+            path,
+            "parent@2.0.0 requires demo <1.1.1, which excludes 1.1.1".into(),
+            None,
+        ),
+        (
+            "direct limit",
+            introduction,
+            "The report does not say how this dependency was introduced.".into(),
+            None,
+        ),
+        (
+            "coverage",
+            coverage,
+            "The advisory does not identify an affected range.".into(),
+            None,
+        ),
+        (
+            "linked reason and outcome",
+            linked,
+            "See the fix explanation for npm:parent@2.0.0.".into(),
+            None,
+        ),
+    ]);
 }
 
-const NO_FIX_REASON: &str =
-    "The report gives no specific reason why it could not verify an update for this package.";
+#[test]
+fn audit_fix_explanations_link_only_to_additional_reason_evidence() {
+    let (base, outcome_only, checked_change) = reports_without_reasons();
+    let no_path = no_upgrade_report(&outcome_only);
+    let cause = failed_lookup();
+    let mut record_cause = outcome_only.clone();
+    record_path(&mut record_cause, "causes", json!([cause]));
+    let mut typed_request = outcome_only.clone();
+    let mut check =
+        unchecked_requirement("example-parent", "<1.1.1")["witness"]["request_checks"][0].clone();
+    check["result"] = "blocked".into();
+    check["clauses"][0]["effective_membership"] =
+        json!({"status":"mismatched", "strength":"required"});
+    record_path(&mut typed_request, "request_checks", json!([check]));
+    let mut project_check = outcome_only;
+    record_path(&mut project_check, "changes", json!([checked_change]));
+    record_path(
+        &mut project_check,
+        "project_verification",
+        json!({
+            "outcome":"incomplete", "scopes":[{"paths":["package-lock.json"], "change_refs":[0], "outcome":"incomplete",
+                "reason":{"code":"project_input_unavailable", "message":"The project manifest was unavailable during replay."}}]
+        }),
+    );
+    let mut scoped = base;
+    scoped["remediation"]["scope_causes"] = json!([{"scope":{"finding_refs":[0]}, "cause":cause}]);
+    let mut reason_and_outcome = no_path;
+    record_path(&mut reason_and_outcome, "causes", json!([cause]));
+    let extra = "npm:demo@1.1.2";
+    assert_reason_table([
+        (
+            "record cause",
+            record_cause,
+            OUTCOME_WITH_DETAILS.into(),
+            Some(extra),
+        ),
+        (
+            "typed parent requirement",
+            typed_request,
+            OUTCOME_WITH_DETAILS.into(),
+            Some("example-parent@2.1.0"),
+        ),
+        (
+            "project verification cause",
+            project_check,
+            OUTCOME_WITH_DETAILS.into(),
+            Some("The project manifest was unavailable during replay."),
+        ),
+        (
+            "scoped cause",
+            scoped,
+            "The report includes an explanation for this finding. See --details.".into(),
+            Some(extra),
+        ),
+        (
+            "reason and outcome",
+            reason_and_outcome,
+            format!("{NO_UPGRADE} See --details."),
+            Some(extra),
+        ),
+    ]);
+}
 
-fn assert_no_false_reason_absence(report: &Value, text: &str) {
-    let remediation = &report["remediation"];
-    for (index, finding) in rows(&report["findings"]["vulnerabilities"])
-        .iter()
-        .enumerate()
-    {
-        let package = coordinate(&finding["coordinate"]);
-        if !entry(text, &package).join(" ").contains(NO_FIX_REASON) {
-            continue;
-        }
-        let refers = |row: &Value, field| rows(&row[field]).contains(&json!(index));
-        let explanation = rows(&report["fix_explanations"])
-            .iter()
-            .any(|row| refers(row, "finding_refs"));
-        let recommendation = rows(&remediation["recommendations"]).iter().any(|row| {
-            [
-                "finding_refs",
-                "addressed_finding_refs",
-                "remaining_finding_refs",
-            ]
-            .into_iter()
-            .any(|field| refers(row, field))
-        });
-        let path = rows(&remediation["path_explanations"])
-            .iter()
-            .any(|row| refers(row, "finding_refs"));
-        let scope = rows(&remediation["scope_causes"]).iter().any(|row| {
-            let scope = &row["scope"];
-            scope["report"] == true
-                || scope["all_vulnerability_findings"] == true
-                || refers(scope, "finding_refs")
-        });
-        let coverage = rows(&report["unknowns"]["vulnerabilities"])
-            .iter()
-            .any(|row| {
-                row["coordinate"] == finding["coordinate"]
-                    && !rows(&row["coverage_gaps"]).is_empty()
-            });
-        let limits = &remediation["limits"];
-        let omitted = [
-            "omitted_recommendations",
-            "omitted_search_details",
-            "omitted_path_explanations",
-            "omitted_scope_causes",
-        ];
-        let limited = !rows(&limits["reasons"]).is_empty()
-            || omitted
-                .into_iter()
-                .any(|name| limits[name].as_u64().unwrap_or_default() > 0);
-        assert!(
-            !(explanation || recommendation || path || scope || coverage || limited),
-            "{package} has recorded evidence: {text}"
+fn assert_reason_table<const N: usize>(table: [(&str, Value, String, Option<&str>); N]) {
+    for (name, report, expected, extra_detail) in table {
+        let rendered = replay_report(&report, &["--no-color"]);
+        assert_eq!(
+            rendered.status.code(),
+            Some(1),
+            "{name}: {}",
+            super::stderr(&rendered)
         );
+        let compact = super::stdout(&rendered);
+        let package = entry(&compact, "npm:demo@1.0.0").join(" ");
+        let package = super::prose(&package);
+        assert!(package.contains(&expected), "{name}: {package}");
+        assert!(
+            package.contains("Advisories name these fixed versions: 1.1.1."),
+            "{name}: {package}"
+        );
+        let details = super::prose(&output(&report, &["--details", "--no-color"]));
+        if let Some(extra) = extra_detail {
+            assert!(
+                !package.contains(extra) && details.contains(extra),
+                "{name}: {package} | {details}"
+            );
+        } else {
+            assert!(!package.contains("See --details."), "{name}: {package}");
+        }
+        if expected.ends_with("The service supplied no reason.") {
+            assert!(details.contains(&expected), "{name}: {details}");
+        } else if name == "empty outcome" {
+            assert!(details.contains(NO_RESULT), "{name}: {details}");
+        } else {
+            assert!(
+                !package.contains("The service supplied no reason."),
+                "{name}: {package}"
+            );
+        }
     }
 }
 

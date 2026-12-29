@@ -10,7 +10,7 @@ use crate::commands::audit::{
         self, Plan,
         context::{Context, facts},
         remediation::{
-            Qualification, go_choices, outcome,
+            Qualification, go_choices,
             terminal::{CHECKED_DEPENDENCY_CHANGED, CompactChecks, SharedVerification},
         },
         unresolved_transitive,
@@ -203,13 +203,10 @@ fn detailed_alternatives(
         }
         let record = alternative.record;
         let mut plan = alternative.plan(&data.status, context);
-        if has_explanations
-            && record.outcome == "indeterminate"
-            && !record.finding_indices.is_empty()
-        {
+        if has_explanations && plan.outcome.is_some() && !record.finding_indices.is_empty() {
             let refs: Vec<_> = record.finding_indices.iter().copied().collect();
-            let has_reason = presentation::finding_fix_reason(view, data, &refs).is_some();
-            plan.outcome = Some(outcome(record, &data.status, has_reason));
+            plan.outcome = presentation::finding_fix_reason(view, data, &refs, Some(record))
+                .detailed_outcome();
         }
         if has_explanations && let Some(failure) = presentation::failed_joint_check(record) {
             super::line(&failure.summary, "    ", out)?;
@@ -739,9 +736,8 @@ fn write_finding_context(
         if group.explanations.is_empty()
             && group.explanation_links.is_empty()
             && group.failed_checks.is_empty()
+            && let Some(reason) = presentation::finding_fix_reason(view, data, open, None).summary()
         {
-            let reason = presentation::finding_fix_reason(view, data, open).unwrap_or_else(||
-                "The report gives no specific reason why it could not verify an update for this package.".into());
             super::line(&reason, "    ", out)?;
         }
         let omitted = versions.len().saturating_sub(PREVIEW_FIX_VERSIONS);
