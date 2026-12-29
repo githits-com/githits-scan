@@ -4,8 +4,8 @@
     "ecosystem": "npm",
     "local": "tests/fixtures/live/inputs/clean-projects/npm-esbuild",
     "files": {
-      "package-lock.json": "9ece6916b0ef5bae87c024eab28531bd971a66ab2f7e7184007b5e5ebbd9fbc9",
-      "package.json": "cac7fb9e9fe8764dd6d080161bbf719b49a1defa9a69a6f5d1893f4fc0cf0391"
+      "package-lock.json": "965c1e3628a0fe51315adb93ff3f3d16c8638418cee84e699f081f6f1da2a1d1",
+      "package.json": "eb238a399cbcea4f3a257cf846e290ac4d56958e1103a7ada2b7f0870a9ac9d0"
     },
     "upload_paths": [
       "package-lock.json",
@@ -64,8 +64,8 @@
     "ecosystem": "python",
     "local": "tests/fixtures/live/inputs/clean-projects/python-jiter",
     "files": {
-      "uv.lock": "049a371a00cbdebcdf5c4bf03aee68d53178f27eb266a9f7eef44d33ec964d1c",
-      "pyproject.toml": "fee73913ff16bcf47ce6d0d92718f7f24f94c37dbbb4bab38f960cd205faf4ff"
+      "uv.lock": "3e30e513abe15753c9ccff70012ad048484abfe9948b822cc56b8a2f33b079f3",
+      "pyproject.toml": "b7670048ce8baa61329befcb8fb71b97867091eadf3ceaa1fb429041913dbc0d"
     },
     "upload_paths": [
       "uv.lock",

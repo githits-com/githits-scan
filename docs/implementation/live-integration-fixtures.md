@@ -124,10 +124,10 @@ lock below.
 
 | Fixture | What it exercises |
 | --- | --- |
-| esbuild 0.25.0 | Separate npm platform tarballs containing Go executables |
+| esbuild 0.28.2 | Separate npm platform tarballs containing Go executables on a release with a history of unfinished checks |
 | Rollup 4.34.8 | Separate GNU and musl Linux npm packages containing native bindings |
 | is-number 7.0.0 | Plain JavaScript package |
-| jiter 0.9.0 | Native Python extension in manylinux and musllinux wheels |
+| jiter 0.21.0 | Native Python extension in manylinux and musllinux wheels, including the musllinux release previously affected by unfinished checks |
 | orjson 3.10.15 | Native Python extension with a separate set of platform wheels |
 | torch 2.7.0 | Linux wheel containing PyTorch native libraries |
 | pip 25.3 | Universal wheel with vendored Python and known open checks |
