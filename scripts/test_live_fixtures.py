@@ -40,6 +40,24 @@ def audit_document(manifest="Cargo.toml", dependencies=2):
     }
 
 
+def constructed_archive_gap(name, reason="archive_read_failed"):
+    """Constructed report row for a dependency archive with an unfinished check."""
+    return {
+        "actionable": True, "coordinate": {"registry": "pypi", "name": name, "version": "1.0"},
+        "artifact_path": f"{name}-1.0-py3-none-any.whl", "platform": "any",
+        "check": "shipped_components", "reason": reason,
+        "message": "The service could not read all the code shipped in this archive.",
+    }
+
+
+def constructed_clean_project_report(*gaps):
+    """Constructed Scan JSON for regression comparison tests."""
+    document = audit_document()
+    document["incomplete"] = document["actionable_incomplete"] = bool(gaps)
+    document["bundled"] = {"groups": [], "coverage": {"checked_artifacts": [], "gaps": list(gaps)}}
+    return document
+
+
 def observed_remediation(target):
     expected = next(fixture for fixture in runner.select_fixtures(runner.FIXTURES / "fixtures.json", None)
                     if fixture["id"] == "npm-minimist-remediation")["checks"]["audit"]
@@ -488,6 +506,7 @@ class RunnerTests(unittest.TestCase):
         self.write_inventory()
         self.environment = {runner.TOKEN_ENV: "sentinel-not-a-real-credential"}
         self.results = {}
+        self.exit_codes = {}
 
     def write_inventory(self):
         self.inventory.write_text(json.dumps(self.fixtures), encoding="utf-8")
@@ -501,10 +520,12 @@ class RunnerTests(unittest.TestCase):
         else:
             self.assertEqual(environment[runner.TOKEN_ENV], self.environment[runner.TOKEN_ENV])
             data = self.results.get(root.name, audit_document())
+            return CompletedProcess(arguments, self.exit_codes.get(root.name, 0), json.dumps(data).encode(), b"")
         return CompletedProcess(arguments, 0, json.dumps(data).encode(), b"")
 
-    def run_fixture(self, command, selection=None, **kwargs):
-        options = argparse.Namespace(command=command, fixture=selection, binary=Path(sys.executable))
+    def run_fixture(self, command, selection=None, clean_projects=False, **kwargs):
+        options = argparse.Namespace(command=command, fixture=selection, binary=Path(sys.executable),
+                                     clean_projects=clean_projects)
         with redirect_stdout(StringIO()) as output, patch.object(runner, "process", side_effect=self.fake_scan) as child:
             result = runner.execute(options, self.root, self.root, self.environment, **kwargs)
         return result, output.getvalue(), child.call_args_list
@@ -541,6 +562,121 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(calls, [])
         self.assertIn("2 fixtures, 2 planned API jobs.", output)
+
+    def run_fixture_with_new_clean_baseline(self):
+        suite = self.root / "clean-projects"
+        suite.mkdir()
+        (suite / "fixtures.json").write_bytes(self.inventory.read_bytes())
+        code, _, _ = self.run_fixture("refresh", clean_projects=True)
+        self.assertEqual(code, 0)
+
+    def clean_project_baselines(self):
+        known = constructed_archive_gap("known")
+        self.results = {"first": constructed_clean_project_report(),
+                        "second": constructed_clean_project_report(known)}
+        self.exit_codes["second"] = 1
+        self.run_fixture_with_new_clean_baseline()
+        return known
+
+    def test_clean_projects_fail_for_new_actionable_checks_with_or_without_known_gaps(self):
+        known = self.clean_project_baselines()
+        new = constructed_archive_gap("added")
+        self.results["first"] = constructed_clean_project_report(new)
+        self.exit_codes["first"] = 1
+        self.results["second"] = constructed_clean_project_report(known, new)
+        code, output, _ = self.run_fixture("check", clean_projects=True)
+        self.assertEqual(code, 1)
+        for project in ("first", "second"):
+            self.assertIn(f"{project} — New unfinished check for pypi:added@1.0 in added-1.0-py3-none-any.whl. "
+                          "The service could not read all the code shipped in this archive.", output)
+        self.assertNotIn("archive_read_failed", output)
+        self.assertNotIn("pypi:known", output)
+
+    def test_clean_projects_pass_with_fewer_gaps_and_new_advisory_or_update(self):
+        self.clean_project_baselines()
+        first = constructed_clean_project_report()
+        first["outdated"] = [{"package": "crates:one@1.0.0", "latest": "1.1.0", "files": ["Cargo.lock"]}]
+        first["bundled"]["coverage"]["checked_artifacts"] = [
+            {**constructed_archive_gap("unsupported"), "actionable": False, "status": "unsupported"}
+        ]
+        second = constructed_clean_project_report()
+        second["vulnerabilities"] = [
+            {"package": "crates:two@1.0.0", "advisory": "GHSA-1111-2222-3333", "files": ["Cargo.lock"]}
+        ]
+        self.results = {"first": first, "second": second}
+        self.exit_codes["first"] = 1
+        code, output, _ = self.run_fixture("check", clean_projects=True)
+        self.assertEqual(code, 0)
+        self.assertIn("Unfinished check cleared for pypi:known@1.0 in known-1.0-py3-none-any.whl", output)
+        self.assertIn("New advisory GHSA-1111-2222-3333 for crates:two@1.0.0 in Cargo.lock", output)
+        self.assertIn("No new unfinished checks", output)
+
+    def test_clean_projects_require_scan_actionability_in_reports_and_baselines(self):
+        self.clean_project_baselines()
+        row = constructed_archive_gap("missing")
+        del row["actionable"]
+        for kind in ("checked_artifacts", "gaps"):
+            document = constructed_clean_project_report()
+            document["bundled"]["coverage"][kind] = [row]
+            self.results["first"] = document
+            with self.subTest(kind=kind), self.assertRaisesRegex(reports.BadReport, "actionable"):
+                self.run_fixture("check", "first", clean_projects=True)
+        path = self.root / "clean-projects/baselines/second.json"
+        baseline = runner.read_object(path)
+        del baseline["audit"]["stable"]["actionable_gaps"][0]["actionable"]
+        path.write_text(json.dumps(baseline), encoding="utf-8")
+        with patch.object(runner, "process") as child:
+            with self.assertRaisesRegex(runner.UsageError, "invalid clean-project baseline"):
+                self.run_fixture("check", "second", clean_projects=True)
+            child.assert_not_called()
+
+    def test_clean_projects_distinguish_vendored_paths_inside_one_archive(self):
+        gap = constructed_archive_gap("wheel", "bundled_nested_scope_unresolved")
+        gap["message"] = 'GHSA-1111-2222-3333 — This wheel ships one under "wheel/_vendor/one".'
+        self.results["first"] = constructed_clean_project_report(gap)
+        self.exit_codes["first"] = 1
+        self.run_fixture_with_new_clean_baseline()
+        updated = {**gap, "message": '2 advisories (CVE-2025-1111, GHSA-1111-2222-3333). '
+                                     'This wheel ships one under "wheel/_vendor/one".'}
+        self.results["first"] = constructed_clean_project_report(updated)
+        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 0)
+        added = {**gap, "message": 'This wheel ships two under "wheel/_vendor/two".'}
+        self.results["first"] = constructed_clean_project_report(updated, added)
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertIn('under "wheel/_vendor/two"', output)
+        self.assertNotIn('under "wheel/_vendor/one"', output)
+
+    def test_clean_projects_report_an_unexplained_archive_result_once(self):
+        self.clean_project_baselines()
+        archive = constructed_archive_gap("wheel")
+        document = constructed_clean_project_report()
+        document["incomplete"] = document["actionable_incomplete"] = True
+        document["bundled"]["coverage"]["checked_artifacts"] = [{**archive, "status": "partial"}]
+        self.results["first"] = document
+        self.exit_codes["first"] = 1
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertIn("The service did not explain what remained unchecked.", output)
+        document["bundled"]["coverage"]["gaps"] = [archive]
+        code, output, _ = self.run_fixture("check", "first", clean_projects=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(output.count("New unfinished check for"), 1)
+        self.assertIn("The service could not read all the code shipped in this archive.", output)
+
+    def test_a_smaller_incomplete_check_summary_is_an_improvement(self):
+        document = constructed_clean_project_report()
+        document["incomplete"] = document["actionable_incomplete"] = True
+        issue = {"actionable": True, "check": "vulnerabilities",
+                 "reason": "the service completed 2 of 5 package checks"}
+        document["issues"] = [issue]
+        self.results["first"] = self.results["second"] = document
+        self.exit_codes = {"first": 1, "second": 1}
+        self.run_fixture_with_new_clean_baseline()
+        issue["reason"] = "the service completed 3 of 5 package checks"
+        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 0)
+        issue["reason"] = "the service completed 1 of 5 package checks"
+        self.assertEqual(self.run_fixture("check", "first", clean_projects=True)[0], 1)
 
     def test_failed_selected_command_preserves_every_baseline(self):
         self.run_fixture("refresh")

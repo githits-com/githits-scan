@@ -1,0 +1,8 @@
+[project]
+name = "fixture-torch"
+version = "1.0.0"
+requires-python = "==3.12.*"
+dependencies = ["torch==2.7.0"]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'aarch64'"]

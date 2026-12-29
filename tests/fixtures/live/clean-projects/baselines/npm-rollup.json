@@ -1,0 +1,261 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "GHSA-mw96-cpmx-2vgc",
+          "files": [
+            "package-lock.json"
+          ],
+          "package": "npm:rollup@4.34.8"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": [
+        {
+          "actionable": true,
+          "check": "archive coverage",
+          "files": [
+            "/@rollup/rollup-linux-arm64-gnu/-/rollup-linux-arm64-gnu-4.34.8.tgz"
+          ],
+          "message": "",
+          "package": "npm:@rollup/rollup-linux-arm64-gnu@4.34.8",
+          "platform": "linux-arm64",
+          "reason": ""
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "files": [
+            "/@rollup/rollup-linux-arm64-gnu/-/rollup-linux-arm64-gnu-4.34.8.tgz"
+          ],
+          "message": "GitHits verified the Linux ARM64 Node binding \"package/rollup.linux-arm64-gnu.node\". Its bytes did not identify a shipped component version.",
+          "package": "npm:@rollup/rollup-linux-arm64-gnu@4.34.8",
+          "platform": "linux-arm64",
+          "reason": "artifact_native_identity_unconfirmed"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "files": [
+            "/@rollup/rollup-linux-arm64-musl/-/rollup-linux-arm64-musl-4.34.8.tgz"
+          ],
+          "message": "GitHits verified the Linux ARM64 (musl) Node binding \"package/rollup.linux-arm64-musl.node\". Its bytes did not identify a shipped component version.",
+          "package": "npm:@rollup/rollup-linux-arm64-musl@4.34.8",
+          "platform": "linuxmusl-arm64",
+          "reason": "artifact_native_identity_unconfirmed"
+        },
+        {
+          "actionable": true,
+          "check": "shipped_components",
+          "files": [
+            "/@rollup/rollup-linux-x64-musl/-/rollup-linux-x64-musl-4.34.8.tgz"
+          ],
+          "message": "GitHits verified the Linux x64 (musl) Node binding \"package/rollup.linux-x64-musl.node\". Its bytes did not identify a shipped component version.",
+          "package": "npm:@rollup/rollup-linux-x64-musl@4.34.8",
+          "platform": "linuxmusl-x64",
+          "reason": "artifact_native_identity_unconfirmed"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-android-arm-eabi@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-android-arm64@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-darwin-arm64@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-darwin-x64@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-freebsd-arm64@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-freebsd-x64@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-arm-gnueabihf@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-arm-musleabihf@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-arm64-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-arm64-musl@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-loongarch64-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-powerpc64le-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-riscv64-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-s390x-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-x64-gnu@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-linux-x64-musl@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-win32-arm64-msvc@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-win32-ia32-msvc@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [
+            "package-lock.json"
+          ],
+          "message": "the service could not verify whether the package release includes the component affected by the upstream advisory",
+          "package": "npm:@rollup/rollup-win32-x64-msvc@4.34.8",
+          "reason": "the service could not verify whether the package release includes the component affected by the upstream advisory"
+        },
+        {
+          "actionable": true,
+          "check": "vulnerabilities",
+          "files": [],
+          "message": "the service completed 3 of 22 package checks",
+          "package": "",
+          "reason": "the service completed 3 of 22 package checks"
+        }
+      ]
+    }
+  }
+}

@@ -10,8 +10,7 @@ use crate::api::audit::report::{
 };
 use crate::api::audit::routine::RoutineUpdate;
 use crate::api::audit::{
-    Report,
-    bundled::{Coverage as BundledCoverage, Group as BundledGroup},
+    Report, bundled,
     wire::{Coordinate, MetadataCoverage, VulnerabilityCoverage},
 };
 use crate::audit::Assessment;
@@ -109,9 +108,25 @@ pub(super) struct Bundled {
 }
 
 #[derive(Serialize)]
+pub(super) struct BundledCoverage {
+    requested_platforms: Option<Vec<String>>,
+    supported_platforms: Vec<String>,
+    pub checked_artifacts: Vec<ArchiveCheck<bundled::CheckedArtifact>>,
+    pub unchecked_formats: Vec<String>,
+    pub gaps: Vec<ArchiveCheck<bundled::Gap>>,
+}
+
+#[derive(Serialize)]
+pub(super) struct ArchiveCheck<T> {
+    #[serde(flatten)]
+    pub facts: T,
+    actionable: bool,
+}
+
+#[derive(Serialize)]
 pub(super) struct BundledMatch {
     #[serde(flatten)]
-    pub facts: BundledGroup,
+    pub facts: bundled::Group,
     #[serde(skip)]
     pub unignored: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -136,7 +151,30 @@ impl Bundled {
                     ignored_advisories: assessed.ignores.clone(),
                 })
                 .collect(),
-            coverage: facts.coverage.clone(),
+            coverage: BundledCoverage {
+                requested_platforms: facts.coverage.requested_platforms.clone(),
+                supported_platforms: facts.coverage.supported_platforms.clone(),
+                checked_artifacts: facts
+                    .coverage
+                    .checked_artifacts
+                    .iter()
+                    .zip(&assessed.archive_actionability)
+                    .map(|(facts, &actionable)| ArchiveCheck {
+                        facts: facts.clone(),
+                        actionable,
+                    })
+                    .collect(),
+                unchecked_formats: facts.coverage.unchecked_formats.clone(),
+                gaps: facts
+                    .coverage
+                    .gaps
+                    .iter()
+                    .map(|facts| ArchiveCheck {
+                        facts: facts.clone(),
+                        actionable: assessed.gaps_actionable,
+                    })
+                    .collect(),
+            },
             coverage_incomplete: assessed.incomplete,
             has_unignored_match: assessed.has_unignored_match(),
         })

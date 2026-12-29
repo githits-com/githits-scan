@@ -581,13 +581,16 @@ def audit_gaps(issues):
     return sorted_rows(stable), sorted_rows(advisory_details)
 
 
-def audit(document, code, expected):
+def audit_dependencies(document, expected):
     if document.get("schema_version") not in (2, 3):
         raise BadReport("Expected audit report schema 2 or 3")
     expect(strings(document, "manifests", optional=True) == sorted(expected["manifests"]),
            "Audit manifest attribution changed")
-    summary = typed(document, "summary", dict)
-    dependencies = count(summary, "dependencies")
+    return count(typed(document, "summary", dict), "dependencies")
+
+
+def audit(document, code, expected):
+    dependencies = audit_dependencies(document, expected)
     issues = rows(document, "issues", optional=True)
     expect(all(issue.get("check") != "report" for issue in issues),
            "Audit could not verify service report accounting")
@@ -684,6 +687,139 @@ def audit(document, code, expected):
     if platform:
         stable["composer_platform"] = sorted_rows(platform)
     return result(stable, observations)
+
+
+def archive_package(row):
+    coordinate = typed(row, "coordinate", dict)
+    return "{}:{}@{}".format(*(typed(coordinate, key, str) for key in ("registry", "name", "version")))
+
+
+COMPLETED_PACKAGE_CHECKS = re.compile(r"the service completed (\d+) of (\d+) package checks")
+VENDORED_PATH = re.compile(r'\bunder "([^"]+)"')
+
+
+def clean_project_audit(_command, document, _code, expected):
+    expect(audit_dependencies(document, expected) > 0, "Audit did not account for any dependencies")
+    gaps = []
+    for issue in rows(document, "issues", optional=True):
+        if typed(issue, "actionable", bool):
+            reason = typed(issue, "reason", str, "")
+            packages = strings(issue, "packages", optional=True)
+            packages += [typed(row, "name", str) for row in rows(issue, "missing_requests", optional=True)]
+            for package in packages or [""]:
+                gaps.append({
+                    "actionable": True, "check": typed(issue, "check", str), "package": package,
+                    "files": strings(issue, "files", optional=True), "reason": reason, "message": reason,
+                })
+
+    bundled = typed(document, "bundled", dict, {})
+    coverage = typed(bundled, "coverage", dict) if "bundled" in document else {}
+    for kind in ("checked_artifacts", "gaps") if "bundled" in document else ():
+        for row in rows(coverage, kind):
+            if not typed(row, "actionable", bool):
+                continue
+            path = typed(row, "artifact_path", str, "")
+            gap = kind == "gaps"
+            gaps.append({
+                "actionable": True, "check": typed(row, "check", str) if gap else "archive coverage",
+                "package": archive_package(row), "files": [path] if path else [],
+                "platform": typed(row, "platform", str, ""),
+                "reason": typed(row, "reason", str) if gap else "",
+                "message": typed(row, "message", str) if gap else "",
+            })
+    if bool(gaps) != typed(document, "actionable_incomplete", bool):
+        raise BadReport("Scan's actionable gaps do not account for its audit coverage verdict")
+
+    advisories = [
+        {"package": typed(row, "package", str), "advisory": typed(row, "advisory", str),
+         "files": row["files"]}
+        for row in audit_findings(document, "vulnerabilities")
+    ]
+    for group in rows(bundled, "groups") if "bundled" in document else ():
+        if group.get("attribution_unverified"):
+            continue
+        advisories.extend({
+            "package": archive_package(group), "advisory": advisory,
+            "files": [typed(group, "artifact_path", str)], "bundled_component": typed(group, "component", str),
+        } for advisory in strings(group, "advisory_ids"))
+    return result({"actionable_gaps": sorted_rows(gaps)}, {"vulnerabilities": sorted_rows(advisories)})
+
+
+def clean_project_evidence(snapshot):
+    gaps = {}
+    stable = typed(snapshot, "stable", dict)
+    for gap in rows(stable, "actionable_gaps"):
+        if not typed(gap, "actionable", bool):
+            raise BadReport("Expected an actionable gap in the clean-project baseline")
+        check, package, reason, message = (
+            typed(gap, field, str) for field in ("check", "package", "reason", "message")
+        )
+        files = tuple(strings(gap, "files"))
+        platform = typed(gap, "platform", str, "")
+        # A summary can count several package gaps. Treat a lower count as
+        # an improvement even when the report still has unfinished checks.
+        completed = COMPLETED_PACKAGE_CHECKS.fullmatch(reason) if not package and not files else None
+        remaining = int(completed[2]) - int(completed[1]) if completed else 0
+        # Bundled scope gaps can share a reason on one wheel. The service
+        # identifies the distinct vendored paths in the explanation.
+        member = VENDORED_PATH.search(message) if reason == "bundled_nested_scope_unresolved" else None
+        key = (check, package, files, platform, "" if completed else reason, member[1] if member else "")
+        gaps[key] = (remaining, message)
+    advisories = {
+        (typed(row, "advisory", str), typed(row, "package", str), tuple(strings(row, "files")),
+         typed(row, "bundled_component", str, ""))
+        for row in rows(typed(snapshot, "observations", dict), "vulnerabilities")
+    }
+    return gaps, advisories
+
+
+def evidence_location(package, files):
+    subject = package or "the project"
+    return f"{subject} in {', '.join(files)}" if files else subject
+
+
+def print_evidence(line):
+    print("".join(character if character.isprintable() else " " for character in line))
+
+
+def compare_clean_project(fixture_id, before, after):
+    old_gaps, old_advisories = clean_project_evidence(before) if before else ({}, set())
+    new_gaps, new_advisories = clean_project_evidence(after)
+    new = print_clean_project_gaps(fixture_id, new_gaps, old_gaps,
+                                   "New unfinished check" if before else "Recorded unfinished check")
+    print_clean_project_gaps(fixture_id, old_gaps, new_gaps, "Unfinished check cleared", improvements=True)
+    for advisory, package, files, component in sorted(new_advisories - old_advisories):
+        label = f"{'New' if before else 'Recorded'} advisory {advisory}"
+        if component:
+            label += f" in bundled {component}"
+            files = tuple(path.rsplit("/", 1)[-1] for path in files)
+        print_evidence(f"{fixture_id} — {label} for {evidence_location(package, files)}.")
+    return new
+
+
+def print_clean_project_gaps(fixture_id, gaps, other, label, improvements=False):
+    explained_archives = {key[1:4] for key in gaps.keys() | other.keys()
+                          if key[0] != "archive coverage" and key[3]}
+    changed = False
+    for key, (remaining, message) in sorted(gaps.items()):
+        check, package, files, platform, _, _ = key
+        if key in other and remaining <= other[key][0]:
+            continue
+        if check == "archive coverage" and key[1:4] in explained_archives:
+            continue
+        if improvements and key in other:
+            print_evidence(f"{fixture_id} — Fewer unfinished checks. {other[key][1].capitalize()}.")
+            changed = True
+            continue
+        if platform:
+            files = tuple(path.rsplit("/", 1)[-1] for path in files)
+        message = message.strip()
+        if not message or re.fullmatch(r"[a-z0-9_]+", message):
+            message = "The service did not explain what remained unchecked."
+        print_evidence(f"{fixture_id} — {label} for {evidence_location(package, files)}. "
+                       f"{message[0].upper()}{message[1:]}")
+        changed = True
+    return changed
 
 
 def license_policy(document, code, expected):

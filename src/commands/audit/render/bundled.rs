@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use crate::api::audit::bundled::Gap;
 use crate::style::Palette;
 
-use super::super::view::{Bundled, BundledMatch};
+use super::super::view::{ArchiveCheck, Bundled, BundledMatch};
 use super::{list, noun, remediation::line, safe};
 
 pub(in crate::commands::audit) fn write(
@@ -123,7 +123,7 @@ pub(in crate::commands::audit) fn coverage(
         let statement = if coverage
             .checked_artifacts
             .iter()
-            .any(|a| a.status == "checked")
+            .any(|a| a.facts.status == "checked")
         {
             "No bundled advisory matches were reported for the checked archives."
         } else {
@@ -135,7 +135,7 @@ pub(in crate::commands::audit) fn coverage(
         let unsupported = coverage
             .checked_artifacts
             .iter()
-            .filter(|a| a.status == "unsupported")
+            .filter(|a| a.facts.status == "unsupported")
             .count() as u64;
         if unsupported != 0 {
             writeln!(
@@ -156,6 +156,7 @@ pub(in crate::commands::audit) fn coverage(
     let described: BTreeSet<_> = coverage
         .gaps
         .iter()
+        .map(|gap| &gap.facts)
         .filter_map(|gap| {
             Some((
                 &gap.coordinate,
@@ -165,7 +166,7 @@ pub(in crate::commands::audit) fn coverage(
             ))
         })
         .collect();
-    for artifact in &coverage.checked_artifacts {
+    for artifact in coverage.checked_artifacts.iter().map(|check| &check.facts) {
         let archive = (
             &artifact.coordinate,
             artifact.platform.as_str(),
@@ -198,7 +199,7 @@ pub(in crate::commands::audit) fn coverage(
             )?;
         }
     }
-    for gaps in coverage.gaps.chunk_by(same_gap) {
+    for gaps in coverage.gaps.chunk_by(|a, b| same_gap(&a.facts, &b.facts)) {
         gap_line(gaps, archive_identity, out)?;
     }
     Ok(())
@@ -232,11 +233,11 @@ fn same_gap(a: &Gap, b: &Gap) -> bool {
         && a.artifact_digest == b.artifact_digest
 }
 
-fn gap_line(gaps: &[Gap], details: bool, out: &mut dyn Write) -> io::Result<()> {
-    let gap = &gaps[0];
+fn gap_line(gaps: &[ArchiveCheck<Gap>], details: bool, out: &mut dyn Write) -> io::Result<()> {
+    let gap = &gaps[0].facts;
     let mut row = gaps
         .iter()
-        .map(|g| safe(&g.coordinate.to_string()))
+        .map(|g| safe(&g.facts.coordinate.to_string()))
         .collect::<Vec<_>>()
         .join(", ");
     if let Some(value) = &gap.platform {

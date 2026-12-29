@@ -128,6 +128,10 @@ fn components(
 /// Local interpretation kept separate from producer archive and advisory facts.
 pub(crate) struct BundledAssessment {
     pub groups: Vec<BundledGroup>,
+    /// Actionability in the producer's archive-result order.
+    pub archive_actionability: Vec<bool>,
+    /// Every explicit bundled coverage gap contributes to the audit outcome.
+    pub gaps_actionable: bool,
     pub incomplete: bool,
     pub actionable_incomplete: bool,
 }
@@ -194,10 +198,13 @@ fn assess_bundled(
         .map(|group| assess_group(group, policy, ids.as_ref()))
         .collect();
     let c = &facts.coverage;
-    let actionable_incomplete = !c.gaps.is_empty()
-        || c.checked_artifacts
-            .iter()
-            .any(|a| !matches!(a.status.as_str(), "checked" | "unsupported"));
+    let archive_actionability: Vec<_> = c
+        .checked_artifacts
+        .iter()
+        .map(|a| !matches!(a.status.as_str(), "checked" | "unsupported"))
+        .collect();
+    let gaps_actionable = !c.gaps.is_empty();
+    let actionable_incomplete = gaps_actionable || archive_actionability.contains(&true);
     let incomplete = actionable_incomplete
         || !c.unchecked_formats.is_empty()
         || c.checked_artifacts
@@ -205,6 +212,8 @@ fn assess_bundled(
             .any(|a| a.status == "unsupported");
     BundledAssessment {
         groups,
+        archive_actionability,
+        gaps_actionable,
         incomplete,
         actionable_incomplete,
     }

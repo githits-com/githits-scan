@@ -1,0 +1,198 @@
+[
+  {
+    "id": "npm-esbuild",
+    "ecosystem": "npm",
+    "local": "tests/fixtures/live/inputs/clean-projects/npm-esbuild",
+    "files": {
+      "package-lock.json": "9ece6916b0ef5bae87c024eab28531bd971a66ab2f7e7184007b5e5ebbd9fbc9",
+      "package.json": "cac7fb9e9fe8764dd6d080161bbf719b49a1defa9a69a6f5d1893f4fc0cf0391"
+    },
+    "upload_paths": [
+      "package-lock.json",
+      "package.json"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "package.json"
+        ]
+      }
+    }
+  },
+  {
+    "id": "npm-rollup",
+    "ecosystem": "npm",
+    "local": "tests/fixtures/live/inputs/clean-projects/npm-rollup",
+    "files": {
+      "package-lock.json": "09826188516a6bd894ff9ef9e1516aeb42d796bee7ada183ef10dcf5d8724c04",
+      "package.json": "f0c0cd021bf4484a900fd93fe30c6a349940d13d1b8f4a2dc0a25baab7a3fe1c"
+    },
+    "upload_paths": [
+      "package-lock.json",
+      "package.json"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "package.json"
+        ]
+      }
+    }
+  },
+  {
+    "id": "npm-is-number",
+    "ecosystem": "npm",
+    "local": "tests/fixtures/live/inputs/clean-projects/npm-is-number",
+    "files": {
+      "package-lock.json": "92fcab27c9ef1869c9f03028b3cb7538c73914768b12914663973e714f782de7",
+      "package.json": "0114a3219f460a8ab4b10820810708543c38cbb3d6d672de2c6d104006cc204b"
+    },
+    "upload_paths": [
+      "package-lock.json",
+      "package.json"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "package.json"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-jiter",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-jiter",
+    "files": {
+      "uv.lock": "049a371a00cbdebcdf5c4bf03aee68d53178f27eb266a9f7eef44d33ec964d1c",
+      "pyproject.toml": "fee73913ff16bcf47ce6d0d92718f7f24f94c37dbbb4bab38f960cd205faf4ff"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-torch",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-torch",
+    "files": {
+      "uv.lock": "25c022af69c36a214c41824331776562b7ae608fa37b6f73ecac38904f12cd34",
+      "pyproject.toml": "490190451ba533c8827f53cc22ed2078830ad90f994195727cb5f994da983e95"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-pip",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-pip",
+    "files": {
+      "uv.lock": "9870e987035ffbe4b2e33d7a6ca2128a3418a9e9b692a877291e5848520c851c",
+      "pyproject.toml": "e27db8e4cfc3210acc61fc12a7d65650e8c579854f01ba8f0f4fb096290bc665"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-setuptools",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-setuptools",
+    "files": {
+      "uv.lock": "2632fba0c6c7c4e5e36d93adb3d98bcd4eb37f5c68d8231110b10c73b51a56a3",
+      "pyproject.toml": "8214da10f6b87663b82df6208c9b462048558e9012fedf15245c51b0c804b6c2"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-packaging",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-packaging",
+    "files": {
+      "uv.lock": "5f7cdd22381d18d94417aa032e2d38582ccffc6d5f26a304ad49f1b3f27d84cb",
+      "pyproject.toml": "02b538dc7e819c025f24695d46ff05e936f9f628696df2044dbc9645637461cd"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "python-orjson",
+    "ecosystem": "python",
+    "local": "tests/fixtures/live/inputs/clean-projects/python-orjson",
+    "files": {
+      "uv.lock": "e545dcc5c1f8abe246b5ad633ca4f653878a551a35c7b3125d61234211f6903a",
+      "pyproject.toml": "cd7d5bd315c415962e2a76c6230de44e03c3faa17c755c87ae6bfc866e3aad96"
+    },
+    "upload_paths": [
+      "uv.lock",
+      "pyproject.toml"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": [
+          "pyproject.toml"
+        ]
+      }
+    }
+  },
+  {
+    "id": "gradle-buildscript",
+    "ecosystem": "gradle",
+    "local": "tests/fixtures/live/inputs/gradle-buildscript",
+    "files": {
+      "buildscript-gradle.lockfile": "1e075fe86cb214bcd1d7595e96416d7dc5e1db3b3bbc6fa4e6f2e45e11cab22e"
+    },
+    "upload_paths": [
+      "buildscript-gradle.lockfile"
+    ],
+    "checks": {
+      "audit": {
+        "manifests": []
+      }
+    }
+  }
+]

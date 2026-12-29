@@ -1,0 +1,10 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": []
+    },
+    "stable": {
+      "actionable_gaps": []
+    }
+  }
+}

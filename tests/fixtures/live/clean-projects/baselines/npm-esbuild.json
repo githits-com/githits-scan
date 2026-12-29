@@ -1,0 +1,555 @@
+{
+  "audit": {
+    "observations": {
+      "vulnerabilities": [
+        {
+          "advisory": "GO-2025-3503",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-3503",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-3563",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-3563",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4007",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4007",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4008",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4008",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4009",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4009",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4010",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4010",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4011",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4011",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4013",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4013",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4155",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4155",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4175",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2025-4175",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4337",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4337",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4340",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4340",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4601",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4601",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4870",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4870",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4946",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4946",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4947",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4947",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4971",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-4971",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5037",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5037",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5039",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5039",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5856",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5856",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5972",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-5972",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6089",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6089",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6090",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6090",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6218",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6218",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6603",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6603",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6607",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6607",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6608",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6608",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6611",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6611",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6612",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6612",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6613",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6613",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6617",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6617",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6809",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6809",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6859",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-6859",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-7052",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-arm64/-/linux-arm64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-arm64@0.25.0"
+        },
+        {
+          "advisory": "GO-2026-7052",
+          "bundled_component": "Go standard library",
+          "files": [
+            "/@esbuild/linux-x64/-/linux-x64-0.25.0.tgz"
+          ],
+          "package": "npm:@esbuild/linux-x64@0.25.0"
+        }
+      ]
+    },
+    "stable": {
+      "actionable_gaps": []
+    }
+  }
+}

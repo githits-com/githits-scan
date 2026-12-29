@@ -341,7 +341,10 @@ fn component_audit_mixes_explicit_inventory_with_lockfiles() {
         result["components"]["rows"][0]["findings"][0]["scope"],
         "package_version"
     );
-    assert_eq!(result["bundled"], report["bundled"]);
+    assert_eq!(
+        result["bundled"],
+        super::audit_bundled::with_archive_actionability(report["bundled"].clone(), false)
+    );
     let mock_sarif = server(&serde_json::to_vec(&report).expect("fixture"));
     let sarif = json_output(&run(r.path(), Some(&mock_sarif.origin()), &["--sarif"]), 1);
     let alerts = sarif["runs"][0]["results"].as_array().expect("results");

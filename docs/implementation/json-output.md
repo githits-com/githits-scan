@@ -307,7 +307,11 @@ exact advisory IDs, archive digest and paths, and its distinct `inputs` or
 `attribution_unverified` is true when Scan cannot verify a group's count or
 binding. Coverage preserves status, requested and supported platforms, unchecked
 formats and specific gaps, including their supplied messages, suggested steps and
-retry times. The enclosing report's vulnerability total and remediation findings
+retry times. Each row in `coverage.checked_artifacts` and `coverage.gaps`
+has an `actionable` boolean. A true value contributes to
+`actionable_incomplete` and can cause audit exit 1. Completed and unsupported
+archive results have a false value. Explicit gaps have a true value.
+The enclosing report's vulnerability total and remediation findings
 contain confirmed package advisories. Conditional bundled matches remain in
 `bundled.groups`.
 
