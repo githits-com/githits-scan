@@ -73,6 +73,9 @@ pub(crate) struct Recommendation {
         skip_serializing_if = "Option::is_none"
     )]
     pub causes: Option<Vec<decisions::Cause>>,
+    /// Optional per-release advisory results for this action.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advisory_checks: Vec<added::CheckedCoordinate>,
     pub checks: Checks,
     /// Requirements checked for this recommendation. Older reports can omit them.
     #[serde(
@@ -176,7 +179,7 @@ impl Change {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) struct Blocker {
     #[serde(flatten, skip_serializing)]
     pub _additional: Additional,

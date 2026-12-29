@@ -107,7 +107,7 @@ pub(super) fn write(
     }
     composer_advisory::write(view, out)?;
     let mut notes = FindingNotes::new(view);
-    vulnerability_section(&mut notes, details, out, palette)?;
+    let compact = active_findings(&mut notes, details, out, palette)?;
     let ignored: Vec<_> = view
         .vulnerabilities
         .iter()
@@ -137,11 +137,11 @@ pub(super) fn write(
     lifecycle::write(view, details, out, palette)?;
     if details {
         maintenance(view, out, palette)?;
-    } else {
-        remediation::write(&mut notes, details, out, palette)?;
-    }
-    if !details && !view.outdated.is_empty() {
-        outdated_preview(&view.outdated, out, palette)?;
+    } else if !compact {
+        remediation::write(&mut notes, false, out, palette)?;
+        if !view.outdated.is_empty() {
+            outdated_preview(&view.outdated, out, palette)?;
+        }
     }
     for (excluded, title) in [(false, "Incomplete checks"), (true, "Packages not checked")] {
         let issues: Vec<_> = view
@@ -174,6 +174,9 @@ pub(super) fn write(
         details,
         out,
     )?;
+    if compact && !view.outdated.is_empty() {
+        outdated_preview(&view.outdated, out, palette)?;
+    }
     if details {
         for note in &view.limitations {
             writeln!(out, "\n{}", safe(note))?;
@@ -182,6 +185,27 @@ pub(super) fn write(
         writeln!(out, "\nUse --details for the full audit report.")?;
     }
     Ok(())
+}
+
+fn active_findings(
+    notes: &mut FindingNotes<'_>,
+    details: bool,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<bool> {
+    let view = notes.view;
+    if !details
+        && view
+            .fix_explanations
+            .as_ref()
+            .is_some_and(|rows| !rows.is_empty())
+        && let State::Present(data) = &view.remediation
+    {
+        remediation::compact(notes, data, out, palette)?;
+        return Ok(true);
+    }
+    vulnerability_section(notes, details, out, palette)?;
+    Ok(false)
 }
 
 fn has_package_warnings(view: &View) -> bool {

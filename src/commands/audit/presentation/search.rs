@@ -19,7 +19,11 @@ use std::fmt::Write as _;
 
 mod decision;
 pub(in crate::commands::audit) use decision::{Decision, Section, compact_sections, sections};
-pub(super) use decision::{has_action, recommendation_checks, request_witness};
+pub(in crate::commands::audit) use decision::{
+    Requirement, actionable_candidates, candidate_advisories, requirement_key,
+    unchecked_candidate_dependencies, unresolved_transitive,
+};
+pub(super) use decision::{has_action, native_checks, recommendation_checks, request_witness};
 
 pub(super) const UNBOUND_REQUEST: &str =
     "a recorded requirement could not be linked to a locked copy";

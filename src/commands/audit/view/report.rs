@@ -132,7 +132,10 @@ fn coverage_advice(c: &Coordinate, gap: &AdvisoryCheckGap, malicious: bool) -> [
             "Replace the affected version and regenerate the lockfile. Remove cached copies of this version before reinstalling.".into()
         ];
     }
-    [safe(message), safe(action)]
+    [
+        safe(&message.replace('\n', " ")),
+        safe(&action.replace('\n', " ")),
+    ]
 }
 
 fn requester(r: &Requester) -> String {

@@ -58,8 +58,33 @@ pub(super) fn write(
             writeln!(out, "\n{message}")?;
         }
     }
-    if let Some(limit) = presentation::remediation::terminal::report_limit(data) {
+    if let Some(limit) =
+        presentation::remediation::terminal::report_limit(data, &BTreeSet::new(), false)
+    {
         writeln!(out)?;
+        line(&limit, "", out)?;
+    }
+    Ok(())
+}
+
+pub(super) fn compact<'a>(
+    notes: &mut super::FindingNotes<'a>,
+    data: &'a Remediation,
+    out: &mut dyn Write,
+    palette: Palette,
+) -> io::Result<()> {
+    let view = notes.view;
+    let preview = fix_explanations::Preview::new(view, data);
+    preview.write(out, palette)?;
+    let source_shown = problems::write_compact(notes, data, &preview, out, palette)?;
+    preview.omitted(out)?;
+    let counted = BTreeSet::from_iter(source_shown.then_some("source_incomplete"));
+    if data.recommendations.is_empty() || !matches!(data.status.as_str(), "completed" | "limited") {
+        for message in presentation::messages(view) {
+            writeln!(out, "\n{message}")?;
+        }
+    }
+    if let Some(limit) = presentation::remediation::terminal::report_limit(data, &counted, true) {
         line(&limit, "", out)?;
     }
     Ok(())

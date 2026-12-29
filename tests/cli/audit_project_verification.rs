@@ -6,6 +6,9 @@ use std::path::PathBuf;
 const REC: &str = "/remediation/recommendations/0";
 const RESOLVED: &str = "Project verification found a solution under the reported inputs.";
 const ABSENT: &str = "This report contains no project verification for these changes.";
+const UNCHECKED: &str =
+    "GitHits did not check whether this change works with the rest of your project.";
+const LEGACY_UNCHECKED: &str = "Audit recorded no whole-project replay for this action and source.";
 
 pub(super) fn cases() -> Value {
     serde_json::from_str(include_str!("../fixtures/audit/project-verification.json"))
@@ -227,9 +230,9 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
         ),
         (
             "not_checked",
-            "Audit recorded no whole-project replay for this action and source.",
+            "The project has an unresolved peer requirement.",
             "none_available",
-            "The service did not check whether these changes work with the whole project.",
+            UNCHECKED,
         ),
     ] {
         let verification = &mut record(&mut saved)["project_verification"];
@@ -258,10 +261,7 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
     let path = file(&saved, root.path());
     let text = prose(&stdout(&replay(&path, &[])));
     assert!(text.contains(ABSENT), "{text}");
-    assert!(
-        !text.contains("did not check whether these changes"),
-        "{text}"
-    );
+    assert!(!text.contains(UNCHECKED), "{text}");
     assert!(
         json_record(&path, &["--json"])
             .get("project_verification")
@@ -273,7 +273,6 @@ fn audit_project_verification_distinguishes_incomplete_unchecked_and_absent() {
 fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeating_the_reason() {
     let mut saved: Value =
         serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
-    let routine_message = "Audit recorded no whole-project replay for this action and source.";
     let verification = json!({
         "outcome": "not_checked",
         "scopes": [{
@@ -282,7 +281,7 @@ fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeat
             "change_refs": [0, 1],
             "reason": {
                 "code": "whole_project_replay_not_run",
-                "message": routine_message,
+                "message": LEGACY_UNCHECKED,
                 "next_action": "none_available"
             }
         }]
@@ -294,17 +293,12 @@ fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeat
     let root = repo();
     let path = file(&saved, root.path());
     let text = prose(&stdout(&replay(&path, &[])));
-    assert!(
-        text.contains(
-            "The service did not check whether these changes work with the whole project."
-        ),
-        "{text}"
-    );
+    assert!(text.contains(UNCHECKED), "{text}");
     assert!(
         text.contains("Project inputs include package-lock.json."),
         "{text}"
     );
-    assert!(!text.contains(routine_message), "{text}");
+    assert!(!text.contains(LEGACY_UNCHECKED), "{text}");
     assert_eq!(
         json_record(&path, &["--json"])["project_verification"],
         verification
@@ -318,6 +312,58 @@ fn audit_project_verification_routine_unchecked_keeps_the_verdict_without_repeat
 }
 
 #[test]
+fn audit_project_verification_unchecked_keeps_peer_conflicts_in_both_text_modes() {
+    let mut saved: Value =
+        serde_json::from_str(include_str!("../fixtures/audit/analysis.json")).expect("analysis");
+    let producer = &mut saved["producer_report"];
+    *producer = combined(producer.take());
+    producer["fix_explanations"] = json!([{
+        "finding_refs": [0], "reason": "new_reason",
+        "message": "A verified fix was not found.", "next_step": null, "facts": {}
+    }]);
+    let peers = "The project already has peer dependency conflicts. example-parent 1.0.0 requires demo ^1, but 2.0.0 is installed.";
+    let root = repo();
+    let condition = format!("Existing peer conflicts can stop npm install. {peers}");
+    for (message, structured) in [
+        (format!("{LEGACY_UNCHECKED} {peers}"), false),
+        (peers.into(), false),
+        (LEGACY_UNCHECKED.into(), true),
+    ] {
+        let mut verification = json!({
+            "outcome": "not_checked",
+            "scopes": [{
+                "paths": ["package-lock.json"], "change_refs": [0, 1], "outcome": "not_checked",
+                "reason": {"code": "whole_project_replay_not_run", "message": message,
+                    "next_action": "none_available"}
+            }]
+        });
+        if structured {
+            verification["scopes"][0]["conditions"] = json!([{
+                "code": "npm_existing_peer_conflicts", "message": condition
+            }]);
+        }
+        record(&mut saved)["project_verification"] = verification.clone();
+        let path = file(&saved, root.path());
+        for args in [&[][..], &["--details"][..]] {
+            let text = prose(&stdout(&replay(&path, args)));
+            let verdict = [
+                UNCHECKED,
+                "GitHits did not check these proposals against the rest of your project unless a candidate shows a project check result.",
+            ][usize::from(args.is_empty())];
+            let (_, after) = text.split_once(verdict).expect("unchecked verdict");
+            assert_eq!(after.matches(peers).count(), 1, "{text}");
+            assert_eq!(after.contains(&condition), structured, "{text}");
+            assert!(!text.contains("replay"), "{text}");
+            assert_ne!(text.contains(UNCHECKED), args.is_empty(), "{text}");
+        }
+        assert_eq!(
+            json_record(&path, &["--json"])["project_verification"],
+            verification
+        );
+    }
+}
+
+#[test]
 fn audit_project_verification_uses_action_indices_even_without_a_retained_trace() {
     let root = repo();
     let mut saved: Value =
@@ -327,6 +373,8 @@ fn audit_project_verification_uses_action_indices_even_without_a_retained_trace(
         "outcome": "incomplete",
         "scopes": [
             {"paths": ["child/package-lock.json"], "change_refs": [1], "outcome": "resolved"},
+            {"paths": ["another/package-lock.json"], "change_refs": [1], "outcome": "not_checked",
+             "reason": {"code": "whole_project_replay_not_run", "message": ""}},
             {"paths": ["package-lock.json"], "change_refs": [0, 1], "outcome": "incomplete",
              "reason": {"code": "project_action_not_replayed_together",
                         "message": "Audit checked a different set of changes in this source."}}
@@ -351,6 +399,8 @@ fn audit_project_verification_uses_action_indices_even_without_a_retained_trace(
         "{text}"
     );
     assert!(text.contains("For npm:demo 1.0.0 -> 1.1.1 and npm:parent 2.0.0 -> 2.1.0 in package-lock.json, the check is incomplete."), "{text}");
+    assert!(text.contains("For npm:parent 2.0.0 -> 2.1.0 in another/package-lock.json, GitHits did not run the project check."), "{text}");
+    assert!(!text.contains("replay"), "{text}");
     assert_eq!(
         json_record(&path, &["--json"])["project_verification"],
         record(&mut saved)["project_verification"]
@@ -421,8 +471,7 @@ fn audit_project_verification_replays_a_v3_analysis() {
     assert_eq!(stored_record["search_details"], json!([expected]));
 }
 
-#[test]
-fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text() {
+fn uv_archive() -> (Value, Vec<Value>) {
     let mut saved = archive(&cases()["python"]);
     let mut recommendations = Vec::new();
     for (version, lock, manifest) in [
@@ -459,6 +508,12 @@ fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text()
         "project_verification": recommendations[0]["project_verification"]
     }]);
     saved["producer_report"]["remediation"]["recommendations"] = json!(recommendations);
+    (saved, recommendations)
+}
+
+#[test]
+fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text() {
+    let (mut saved, recommendations) = uv_archive();
     let root = repo();
     let path = file(&saved, root.path());
     let shared = "GitHits could not match server/uv.lock to server/pyproject.toml";
@@ -512,6 +567,172 @@ fn audit_project_verification_shares_a_majority_uv_prerequisite_in_native_text()
     let equal = prose(&stdout(&replay(&path, &["--details"])));
     assert!(equal.contains(shared) && equal.contains(other), "{equal}");
     assert!(!equal.contains("recommendations"), "{equal}");
+}
+
+#[test]
+fn audit_project_verification_compact_hides_only_shared_uv_evidence() {
+    let root = repo();
+    let shared = "GitHits could not match server/uv.lock to server/pyproject.toml";
+    let (mut compact_saved, _) = uv_archive();
+    let producer = &mut compact_saved["producer_report"];
+    let first = &mut producer["remediation"]["recommendations"][0];
+    first
+        .as_object_mut()
+        .expect("recommendation")
+        .remove("search_details");
+    first
+        .as_object_mut()
+        .expect("recommendation")
+        .remove("search_detail_status");
+    *producer = combined(producer.take());
+    producer["fix_explanations"] = json!([{
+        "finding_refs": [0],
+        "reason": "project_file_required",
+        "message": "The project requirements could not be checked.",
+        "next_step": null,
+        "facts": {}
+    }]);
+    for action in producer["remediation"]["recommendations"]
+        .as_array_mut()
+        .expect("recommendations")
+    {
+        action["checks"]["requirements"] = "unchecked".into();
+    }
+    let root_scope = json!({
+        "kind": "unavailable",
+        "operation": "python_project",
+        "reason": "uv_recorded_project_unverified",
+        "next_action": "none_available",
+        "witness": {"coordinate": cases()["python"]["coordinate"], "source": {"path": "server/uv.lock", "coordinate": null}}
+    });
+    let missing_selector = |owner: &str, role: &str, root: bool| {
+        json!({
+            "kind": "unavailable",
+            "operation": "request",
+            "reason": "unsupported_selector",
+            "next_action": "none_available",
+            "witness": {
+                "request": {
+                    "basis": "lockfile", "owner": {"name": owner, "version": "1.0.0"},
+                    "owner_role": role, "kind": "DEPENDENCY_GROUP", "dependency_name": "flask",
+                    "path": "server/uv.lock", "requested_requirement": null,
+                    "requirement_status": "not_recorded"
+                },
+                "qualification": {
+                    "binding": "bound", "capture": "complete", "declaration_capture": "complete",
+                    "membership_policy": "not_needed", "participation": "required",
+                    "conditions": [], "policy_reasons": [],
+                    "scope": {"root_project": root}
+                }
+            }
+        })
+    };
+    producer["remediation"]["recommendations"][0]["causes"] = json!([
+        root_scope,
+        missing_selector("example-project", "project", true),
+        missing_selector("example-dependency", "third_party", false),
+        missing_selector("another-dependency", "third_party", false)
+    ]);
+    let path = file(&compact_saved, root.path());
+    let compact = prose(&stdout(&replay(&path, &[])));
+    assert_eq!(compact.matches(shared).count(), 1, "{compact}");
+    assert!(!compact.contains("The Python project check"), "{compact}");
+    assert!(!compact.contains("Source: server/uv.lock"), "{compact}");
+    assert!(!compact.contains("example-project"), "{compact}");
+    assert!(compact.contains("GitHits could not evaluate the flask requirement of another-dependency 1.0.0, example-dependency 1.0.0"), "{compact}");
+    assert!(
+        compact.contains(
+            "Candidates marked “project file needed” could not be checked against pyproject.toml."
+        ),
+        "{compact}"
+    );
+    assert_eq!(
+        compact.matches("Candidate (project file needed)").count(),
+        2,
+        "{compact}"
+    );
+    let detailed = prose(&stdout(&replay(&path, &["--details"])));
+    assert!(detailed.contains("example-project"), "{detailed}");
+    assert!(detailed.contains("The Python project check"), "{detailed}");
+    assert!(detailed.contains("Source: server/uv.lock"), "{detailed}");
+}
+
+#[test]
+fn audit_project_verification_compact_names_each_blocker_and_affected_release_once() {
+    let root = repo();
+    let mut saved = archive(&cases()["python"]);
+    let producer = &mut saved["producer_report"];
+    *producer = combined(producer.take());
+    let explanation = "Werkzeug 2.3.8 requires flask <3, which excludes the checked release.";
+    producer["fix_explanations"] = json!([{
+        "finding_refs": [0], "reason": "dependency_requirement_blocks_fix", "message": explanation,
+        "next_step": null, "facts": {
+            "blocker": {"name": "Werkzeug", "version": "2.3.8"}, "package": {"name": "flask"},
+            "requirement": "<3", "path": "uv.lock", "candidate":{"version":"3.1.3"}
+        }
+    }]);
+    let action = &mut producer["remediation"]["recommendations"][0];
+    action["checks"]["requirements"] = "blocked".into();
+    action["checks"]["advisories"] = "affected".into();
+    action["project_verification"] = json!({"outcome": "incomplete", "scopes": [{
+        "change_refs": [0], "paths": ["uv.lock"], "outcome": "incomplete",
+        "reason": {"code": "python_override_policy_not_in_manifest",
+            "message": "Python override policy not in manifest", "next_action": "none_available"}
+    }]});
+    let target = json!({"registry": "pypi", "name": "flask", "version": "3.1.3"});
+    let request = |owner: &str, version: &str, requirement: &str| {
+        json!({
+            "kind": "blocker", "operation": "request", "reason": "required_request_excludes_target",
+            "next_action": "review_requirement", "witness": {
+                "owner": {"name": owner, "version": version}, "owner_role": "third_party",
+                "path": "uv.lock", "dependency_name": "flask", "kind": "runtime",
+                "requested_requirement": requirement, "requirement_status": "recorded", "basis": "exact_parent"
+            }
+        })
+    };
+    action["causes"] = json!([
+        request("Werkzeug", "2.3.8", "<3"),
+        request("Flask-Admin", "1.6.1", "<3.1"),
+        {"kind": "blocker", "operation": "closure", "reason": "python_override_policy_not_in_manifest",
+            "next_action": "none_available", "witness": {
+                "coordinate": target, "source": {"path": "uv.lock"},
+                "issue": {"coordinate": target, "operation": "closure", "owner": "Werkzeug",
+                    "reason": "python_override_policy_not_in_manifest", "requested_requirement": "<3"}
+            }},
+        {"kind": "blocker", "operation": "advisories", "reason": "introduced_affected_release",
+            "next_action": "consider_another_release", "witness": {
+                "coordinate": target, "advisory_ids": ["CVE-2025-1111", "CVE-2025-2222"]
+            }}
+    ]);
+    let path = file(&saved, root.path());
+    let compact = prose(&stdout(&replay(&path, &[])));
+    assert_eq!(compact.matches(explanation).count(), 1, "{compact}");
+    assert_eq!(compact.matches("Werkzeug").count(), 1, "{compact}");
+    assert!(
+        compact.contains("Flask-Admin@1.6.1 requires flask <3.1"),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("Project verification could not fully check these changes."),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("A proposed version is still affected by known advisories."),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("flask 3.1.3 is still affected by CVE-2025-1111, CVE-2025-2222."),
+        "{compact}"
+    );
+    let detailed = prose(&stdout(&replay(&path, &["--details"])));
+    assert!(
+        detailed.contains("Project verification could not fully check these changes."),
+        "{detailed}"
+    );
+    assert!(
+        detailed.contains("Werkzeug@2.3.8 requires flask <3"),
+        "{detailed}"
+    );
 }
 
 #[test]

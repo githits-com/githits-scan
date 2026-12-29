@@ -264,7 +264,9 @@ fn audit_search_default_keeps_the_generic_metadata_limit_without_a_concrete_decl
     let report = prose(&stdout(&output));
     assert_eq!(
         report
-            .matches("The service lacked evidence for some upgrades to requesting packages")
+            .matches(
+                "GitHits lacked evidence for some upgrades to packages that request this dependency"
+            )
             .count(),
         1,
         "{report}"
@@ -445,7 +447,8 @@ fn compact_text(value: &Value) -> String {
 
 fn assert_search_limit_and_example(text: &str) {
     let limit = "The service reached its limit for checking combinations of dependency upgrades.";
-    let evidence = "The service lacked evidence for some upgrades to requesting packages. This limit does not identify which checks were affected.";
+    let evidence =
+        "GitHits lacked evidence for some upgrades to packages that request this dependency.";
     let example = "Upgrade search example — Release metadata for npm:example-parent@3.0.0: the registry lookup timed out.";
     assert_eq!(text.matches(limit).count(), 1, "{text}");
     assert_eq!(text.matches(evidence).count(), 1, "{text}");

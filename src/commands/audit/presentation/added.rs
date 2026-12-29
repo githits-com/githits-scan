@@ -324,6 +324,29 @@ pub(super) fn problem_lines(branch: &Branch) -> impl Iterator<Item = String> + '
         )
 }
 
+pub(super) fn branch_issues<'a>(
+    branch: &'a Branch,
+    causes: &'a [crate::api::audit::remediation::decisions::Cause],
+) -> impl Iterator<Item = String> + 'a {
+    branch
+        .issues
+        .iter()
+        .filter(move |issue| {
+            let advisory = issue.reason == "added_coordinate_affected"
+                && reported_by_advisory_check(issue, &branch.coordinates);
+            !(advisory
+                || causes.iter().any(|cause| {
+                    cause
+                        .witness
+                        .get("issue")
+                        .and_then(|value| serde_json::from_value::<Issue>(value.clone()).ok())
+                        .as_ref()
+                        == Some(issue)
+                }))
+        })
+        .flat_map(move |issue| issue_lines(issue, branch.into()))
+}
+
 fn needs_advisory_line(checked: &CheckedCoordinate, issues: &[Issue]) -> bool {
     match checked.advisory_status.as_str() {
         "non_affecting" => false,

@@ -56,7 +56,14 @@ impl State {
             recommendations: data
                 .recommendations
                 .iter()
-                .map(|record| Record::new(record, &r.findings.vulnerabilities, &requesters))
+                .map(|record| {
+                    Record::new(
+                        record,
+                        &r.findings.vulnerabilities,
+                        &requesters,
+                        &data.trace,
+                    )
+                })
                 .collect(),
             path_explanations: data
                 .path_explanations
@@ -205,12 +212,20 @@ pub(in crate::commands::audit) struct Record {
     blockers: Option<Vec<wire::Blocker>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub causes: Option<Vec<Cause>>,
+    /// Exact release checks retained for the default package entry.
+    #[serde(skip)]
+    pub advisory_checks: Vec<wire::added::CheckedCoordinate>,
     pub checks: wire::Checks,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_checks: Option<Vec<wire::request_checks::RequestCheck>>,
     // Preserve exact candidate scope when separate alerts share a displayed coordinate.
     #[serde(skip)]
     pub addressed_indices: Vec<usize>,
+    #[serde(skip)]
+    pub remaining_indices: Vec<usize>,
+    /// Old coordinates left in their original lockfile after a scoped edit.
+    #[serde(skip)]
+    pub unchanged_copies: BTreeSet<(String, String)>,
     /// Findings represented anywhere in this alternative.
     #[serde(skip)]
     pub finding_indices: BTreeSet<usize>,
@@ -256,6 +271,8 @@ pub(in crate::commands::audit) struct Change {
     /// Original consumed change, including archive-only data.
     pub data: wire::Change,
     pub support: Vec<String>,
+    /// Installed dependencies of the exact changed package occurrence.
+    pub locked_dependencies: Vec<(String, crate::api::audit::wire::Coordinate)>,
     /// Compact checked effects; None preserves optional evidence absence.
     pub reasons: Option<Vec<Reason>>,
 }
@@ -292,7 +309,13 @@ impl Record {
         r: &wire::Recommendation,
         findings: &[Vulnerability],
         requesters: &Requesters<'_>,
+        trace: &wire::Trace,
     ) -> Self {
+        let edited: BTreeSet<_> = r
+            .changes
+            .iter()
+            .flat_map(|c| c.occurrence_refs.iter().flatten())
+            .collect();
         Self {
             occurrence_scope: None,
             subject: coordinate(&r.subject),
@@ -306,6 +329,16 @@ impl Record {
                 .map(|change| Change {
                     data: change.clone(),
                     support: Vec::new(),
+                    locked_dependencies: if r
+                        .causes
+                        .iter()
+                        .flatten()
+                        .any(|cause| cause.reason == "required_request_excludes_target")
+                    {
+                        requesters.dependencies(change)
+                    } else {
+                        Vec::new()
+                    },
                     reasons: change.reasons.as_ref().map(|reasons| {
                         reasons
                             .iter()
@@ -317,9 +350,24 @@ impl Record {
             project_verification: r.project_verification.clone(),
             blockers: r.blockers.clone(),
             causes: r.causes.clone(),
+            advisory_checks: r.advisory_checks.clone(),
             checks: r.checks.clone(),
             request_checks: r.request_checks.clone(),
             addressed_indices: r.addressed_finding_refs.clone(),
+            remaining_indices: r.remaining_finding_refs.clone(),
+            unchanged_copies: r
+                .remaining_occurrence_refs
+                .iter()
+                .flatten()
+                .filter(|i| !edited.contains(i))
+                .filter_map(|&i| {
+                    let finding = trace.occurrences.get(i)?;
+                    Some((
+                        coordinate(finding.coordinate.as_ref()?),
+                        finding.path.clone(),
+                    ))
+                })
+                .collect(),
             finding_indices: r.finding_refs().copied().collect(),
             addressed_findings: resolve(&r.addressed_finding_refs, findings),
             remaining_findings: resolve(&r.remaining_finding_refs, findings),

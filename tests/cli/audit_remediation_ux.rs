@@ -361,7 +361,7 @@ fn audit_ux_shared_search_limits_preserve_the_requiring_package_scope() {
         ),
         (
             "parent_evidence_incomplete",
-            "lacked evidence for some upgrades to requesting packages",
+            "lacked evidence for some upgrades to packages that request this dependency",
         ),
         (
             "parent_exact_lookup_limit",

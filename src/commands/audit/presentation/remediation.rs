@@ -91,6 +91,7 @@ pub(in crate::commands::audit) fn group_actions(state: &mut State) {
             action.outcome = record.outcome;
         }
         action.finding_indices.extend(record.finding_indices);
+        action.remaining_indices.extend(record.remaining_indices);
         for (target, source) in [
             (&mut action.findings, record.findings),
             (&mut action.remaining_findings, record.remaining_findings),
@@ -688,7 +689,11 @@ fn change(
             .map(|target| safe(target))
             .collect::<Vec<_>>();
         details.push(format!("conflicting targets: {}", targets.join(", ")));
-        qualifiers.push(format!("conflicts with {}", targets.join(" and ")));
+        qualifiers.push(format!(
+            "conflicts with selecting {} {}",
+            safe(&data.name),
+            targets.join(" or ")
+        ));
     }
     for (label, flag) in [
         ("prerelease", data.prerelease_target),
@@ -1356,7 +1361,7 @@ fn check_text(value: &str) -> String {
     }
 }
 
-fn explanation(value: &str) -> String {
+pub(super) fn explanation(value: &str) -> String {
     if let Some(cause) =
         super::search::request_cause(value).or_else(|| super::search::upgrade_cause(value))
     {
@@ -1384,7 +1389,7 @@ fn explanation(value: &str) -> String {
         "parent_candidate_limit" => "the service reached its limit for checking upgrades of packages that depend on this dependency".into(),
         "assignment_limit" => "the service reached its limit for checking combinations of dependency upgrades".into(),
         "parent_evidence_incomplete" => {
-            "the service lacked evidence for some upgrades to requesting packages. This limit does not identify which checks were affected".into()
+            "GitHits lacked evidence for some upgrades to packages that request this dependency".into()
         }
         "parent_exact_lookup_limit" => {
             "the service reached its limit for looking up metadata for packages that depend on this dependency".into()

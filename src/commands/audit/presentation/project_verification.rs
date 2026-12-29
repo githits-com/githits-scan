@@ -101,10 +101,9 @@ pub(super) fn has_details(verification: &Verification) -> bool {
             scope.edits.is_some()
                 || scope.contexts.is_some()
                 || scope.conditions.is_some()
-                || scope
-                    .reason
-                    .as_ref()
-                    .is_none_or(|reason| !routine_reason(scope, reason))
+                || scope.reason.as_ref().is_none_or(|reason| {
+                    !routine_reason(scope, reason) || !reason_text(scope, reason).is_empty()
+                })
         })
 }
 
@@ -180,11 +179,12 @@ pub(super) fn uv_note<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
     )
 }
 
-fn scope_reason(scope: &Scope, reason: &Reason) -> String {
+fn scope_reason(scope: &Scope, reason: &Reason) -> Option<String> {
     if let Some(note) = uv_scope_note(scope) {
-        return note;
+        return Some(note);
     }
-    let message = match (reason.code.as_str(), reason.message.as_str()) {
+    let message = match (reason.code.as_str(), reason_text(scope, reason)) {
+        (_, "") => return None,
         ("cargo_virtual_workspace_policy_missing", "Cargo virtual workspace policy missing") => {
             "The service could not check the proposed changes because the Cargo virtual workspace settings were unavailable."
         }
@@ -193,14 +193,36 @@ fn scope_reason(scope: &Scope, reason: &Reason) -> String {
         }
         (_, message) => message,
     };
-    safe(message)
+    Some(safe(message))
+}
+
+/// The scope only repeats the standard wording for a missing override.
+pub(super) fn routine_override(scope: &Scope) -> bool {
+    scope.reason.as_ref().is_some_and(|reason| {
+        reason.code == PYTHON_OVERRIDE
+            && matches!(reason.next_action.as_deref(), None | Some("none_available"))
+    })
 }
 
 fn routine_reason(scope: &Scope, reason: &Reason) -> bool {
-    matches!(scope.outcome, Outcome::NotChecked)
-        && reason.code == "whole_project_replay_not_run"
-        && reason.message == "Audit recorded no whole-project replay for this action and source."
+    unchecked_reason(scope, reason)
         && matches!(reason.next_action.as_deref(), None | Some("none_available"))
+}
+
+fn unchecked_reason(scope: &Scope, reason: &Reason) -> bool {
+    matches!(scope.outcome, Outcome::NotChecked) && reason.code == "whole_project_replay_not_run"
+}
+
+fn reason_text<'a>(scope: &Scope, reason: &'a Reason) -> &'a str {
+    if !unchecked_reason(scope, reason) {
+        return &reason.message;
+    }
+    // Older reports put the routine preamble and material caveats in one field.
+    reason
+        .message
+        .strip_prefix("Audit recorded no whole-project replay for this action and source.")
+        .unwrap_or(&reason.message)
+        .trim()
 }
 
 fn change_label(registry: &str, name: &str, previous: &str, proposed: &str) -> String {
@@ -219,7 +241,7 @@ const fn summary(outcome: &Outcome) -> &'static str {
         Outcome::Conflict => "Project verification found a conflict for these changes.",
         Outcome::Incomplete => "Project verification could not fully check these changes.",
         Outcome::NotChecked => {
-            "The service did not check whether these changes work with the whole project."
+            "GitHits did not check whether this change works with the rest of your project."
         }
         Outcome::Unrecognized(_) => {
             "Scan could not interpret the service's project verification result."
@@ -273,7 +295,7 @@ fn scope_heading(scope: &Scope, changes: &[String], covers_action: bool) -> Stri
         Outcome::Resolved => "the changes resolve",
         Outcome::Conflict => "the changes conflict",
         Outcome::Incomplete => "the check is incomplete",
-        Outcome::NotChecked => "replay was not reached",
+        Outcome::NotChecked => "GitHits did not run the project check",
         Outcome::Unrecognized(_) => "Scan could not interpret the result",
     };
     format!("For {scoped_changes} in {source}, {result}.")
@@ -310,11 +332,7 @@ fn scope_lines(
             .map(|condition| safe(&condition.message)),
     );
     if let Some(reason) = &scope.reason {
-        if (reason.code == UV_UNVERIFIED || !reason.message.is_empty())
-            && !routine_reason(scope, reason)
-        {
-            lines.push(scope_reason(scope, reason));
-        }
+        lines.extend(scope_reason(scope, reason));
         lines.extend(
             reason
                 .next_action
@@ -326,11 +344,11 @@ fn scope_lines(
     if matches!(
         scope.outcome,
         Outcome::Conflict | Outcome::Incomplete | Outcome::NotChecked
-    ) && scope
-        .reason
-        .as_ref()
-        .is_none_or(|reason| reason.message.is_empty() && reason.code != UV_UNVERIFIED)
-    {
+    ) && scope.reason.as_ref().is_none_or(|reason| {
+        reason.message.is_empty()
+            && reason.code != UV_UNVERIFIED
+            && !unchecked_reason(scope, reason)
+    }) {
         lines.push("The service supplied no explanation for this scope.".into());
     }
     lines

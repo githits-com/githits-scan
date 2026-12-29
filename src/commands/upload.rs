@@ -313,7 +313,7 @@ fn go_markers(
     let admitted = |path: &str| !config::has_authored_exclusion(config, &cli, path);
     Ok(modules
         .filter_map(|module| {
-            let marker = catalog::beside_go_file(module, catalog::GO_MAIN_EVIDENCE);
+            let marker = catalog::sibling_path(module, catalog::GO_MAIN_EVIDENCE);
             // The selected module has already passed fixture policy at its root.
             let prefix = module.strip_suffix(catalog::GO_MANIFEST)?;
             let include_source = |path: &str| {
@@ -664,7 +664,7 @@ fn go_module_sums<'a>(
 ) -> Vec<(String, u64)> {
     manifests
         .filter(|path| catalog::is_go_manifest(path))
-        .map(|path| catalog::beside_go_file(path, catalog::GO_SUM))
+        .map(|path| catalog::sibling_path(path, catalog::GO_SUM))
         .filter_map(|path| {
             go_supplement_size(inventory, evaluation, &path).map(|bytes| (path, bytes))
         })
@@ -715,7 +715,7 @@ fn read_go_workspaces(
             continue;
         }
         plan.files.insert(path.clone(), contents.len() as u64);
-        let sum = catalog::beside_go_file(path, catalog::GO_WORK_SUM);
+        let sum = catalog::sibling_path(path, catalog::GO_WORK_SUM);
         if let Some(bytes) = go_supplement_size(inventory, evaluation, &sum) {
             plan.files.insert(sum, bytes);
         }
