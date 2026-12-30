@@ -99,9 +99,13 @@ pub(super) fn compact_changes<'a>(
     branches: impl Iterator<Item = &'a Branch>,
 ) -> Option<CompactAddition> {
     let mut count = 0;
+    let mut any_project = false;
     let (branch, problem) = branches
         .filter(|branch| !project_replay_branch(branch))
-        .inspect(|_| count += 1)
+        .inspect(|branch| {
+            count += 1;
+            any_project |= project_resolution(branch);
+        })
         .map(|branch| (branch, search_problem(branch)))
         .min_by_key(|(_, problem)| match problem {
             Some(SearchProblem::Affected(_)) => 0,
@@ -130,8 +134,7 @@ pub(super) fn compact_changes<'a>(
             "a new dependency, {coordinate}, {advisory}"
         )));
     }
-    let project = project_resolution(branch);
-    let scope = match (count, project) {
+    let scope = match (count, any_project) {
         (1, _) => "a new dependency".into(),
         (_, true) => format!("one of {count} dependency requests"),
         (_, false) => format!("one of {count} new dependency requests"),
@@ -143,7 +146,7 @@ pub(super) fn compact_changes<'a>(
                 package(branch),
                 safe(version)
             )
-        } else if project && count == 1 {
+        } else if any_project && count == 1 {
             format!("The release {}", request(branch))
         } else {
             format!("The release {} as {scope}", request(branch))

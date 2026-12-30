@@ -356,6 +356,24 @@ fn audit_added_dependencies_explains_a_project_selection_without_calling_it_new(
         compact(&[&selected, &selected]).as_deref(),
         Some("The release requires added-root ^1 as one of 2 dependency requests")
     );
+    let mut registry = selected.clone();
+    registry.selection_basis = "registry_resolution".into();
+    assert_eq!(
+        compact(&[&registry, &selected]).as_deref(),
+        Some("Registry checks selected pypi:added-root@1.0.0 for one of 2 dependency requests")
+    );
+    let detail = serde_json::from_value(json!({
+        "witness": {
+            "coordinate": {"registry":"pypi","name":"demo","version":"2.0.0"},
+            "source": {"path":"uv.lock","coordinate":null,"occurrence_refs":[]}
+        },
+        "added_dependency": selected
+    }))
+    .expect("search detail");
+    assert_eq!(
+        search(&detail).0,
+        "Candidate pypi:demo@2.0.0 [uv.lock] requires added-root ^1."
+    );
 
     selected.selected_version = None;
     selected.coordinates.clear();
