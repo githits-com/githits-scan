@@ -1641,7 +1641,9 @@ authored name and requirement beside that change. It names the canonical
 selection and gives the advisory result for each supplied exact root or
 transitive version in detailed or focused output. The default shows material
 issues on branches checked for the selected candidate. A recorded peer scope
-is described as a peer requirement. The first registry-resolved branch in a recommendation
+is described as a peer requirement. A project-resolved branch names the
+release the project check used. It is not called new, because the report does not
+say whether the project already has that package. The first registry-resolved branch in a recommendation
 explains that the project installer may select different copies or apply
 different policy. The explanation applies to all such branches in that
 recommendation, including upgrade search results.

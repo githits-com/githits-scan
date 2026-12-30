@@ -248,8 +248,8 @@ fn audit_added_dependencies_explains_catalog_conflicts_and_lookup_failures() {
             vec![
                 "Registry version selection for hex:transitive",
                 "none of the versions retained for the project satisfied all of the requirements",
-                "registry branch selected 1.0.0",
-                "project assignment retained 2.0.0",
+                "upgrade check selected transitive 1.0.0",
+                "project keeps transitive 2.0.0",
                 "conflicting requirements were == 1.0.0",
             ],
         ),
@@ -334,6 +334,56 @@ fn audit_added_dependencies_compact_counts_requests_and_names_unresolved_request
             "Registry version selection for npm:added-root — no published version matched the requirement."
         ))
     );
+}
+
+#[test]
+fn audit_added_dependencies_explains_a_project_selection_without_calling_it_new() {
+    let mut selected = branch("pypi", &json!({"operation":"release","reason":"timeout"}));
+    selected.selection_basis = "project_resolution".into();
+    selected.issues.clear();
+    let details = change_lines(std::slice::from_ref(&selected)).collect::<Vec<_>>();
+    assert_eq!(details[0], "This release requires added-root ^1.");
+    assert_eq!(details[1], "The project check used pypi:added-root@1.0.0.");
+    let compact = |branches: &[&Branch]| match compact_changes(branches.iter().copied()) {
+        Some(CompactAddition::Description(text)) => Some(text),
+        _ => None,
+    };
+    assert_eq!(
+        compact(&[&selected]).as_deref(),
+        Some("The release requires added-root ^1")
+    );
+    assert_eq!(
+        compact(&[&selected, &selected]).as_deref(),
+        Some("The release requires added-root ^1 as one of 2 dependency requests")
+    );
+    let mut registry = selected.clone();
+    registry.selection_basis = "registry_resolution".into();
+    assert_eq!(
+        compact(&[&registry, &selected]).as_deref(),
+        Some("Registry checks selected pypi:added-root@1.0.0 for one of 2 dependency requests")
+    );
+    let detail = serde_json::from_value(json!({
+        "witness": {
+            "coordinate": {"registry":"pypi","name":"demo","version":"2.0.0"},
+            "source": {"path":"uv.lock","coordinate":null,"occurrence_refs":[]}
+        },
+        "added_dependency": selected
+    }))
+    .expect("search detail");
+    assert_eq!(
+        search(&detail).0,
+        "Candidate pypi:demo@2.0.0 [uv.lock] requires added-root ^1."
+    );
+
+    selected.selected_version = None;
+    selected.coordinates.clear();
+    assert!(
+        lines(&selected).any(|line| {
+            line == "The project check did not select a version for pypi:added-root."
+        })
+    );
+    selected.selection_basis = "future_basis".into();
+    assert!(lines(&selected).any(|line| line.contains("cannot explain the selection basis")));
 }
 
 #[test]
