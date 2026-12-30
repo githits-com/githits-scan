@@ -28,8 +28,7 @@ pub(super) fn change_lines(branches: &[Branch]) -> impl Iterator<Item = String> 
         .filter(|branch| !project_replay_branch(branch))
         .flat_map(|branch| {
             let request = request(branch);
-            std::iter::once(format!("This release {request} {}.", role(branch)))
-                .chain(lines(branch))
+            std::iter::once(format!("This release {request}{}.", role(branch))).chain(lines(branch))
         })
 }
 
@@ -66,8 +65,14 @@ fn cargo_lines<'a>(
         )
 }
 
-fn role(branch: &Branch) -> &'static str {
-    peer_role(branch).unwrap_or("as a new dependency")
+/// A project selection may be a release the project already has, so only a
+/// registry selection is called new.
+fn role(branch: &Branch) -> String {
+    match peer_role(branch) {
+        Some(role) => format!(" {role}"),
+        None if project_resolution(branch) => String::new(),
+        None => " as a new dependency".into(),
+    }
 }
 
 fn peer_role(branch: &Branch) -> Option<&'static str> {
@@ -125,10 +130,11 @@ pub(super) fn compact_changes<'a>(
             "a new dependency, {coordinate}, {advisory}"
         )));
     }
-    let scope = if count == 1 {
-        "a new dependency".into()
-    } else {
-        format!("one of {count} new dependency requests")
+    let project = project_resolution(branch);
+    let scope = match (count, project) {
+        (1, _) => "a new dependency".into(),
+        (_, true) => format!("one of {count} dependency requests"),
+        (_, false) => format!("one of {count} new dependency requests"),
     };
     let summary =
         if let (true, Some(version)) = (registry_resolution(branch), &branch.selected_version) {
@@ -137,6 +143,8 @@ pub(super) fn compact_changes<'a>(
                 package(branch),
                 safe(version)
             )
+        } else if project && count == 1 {
+            format!("The release {}", request(branch))
         } else {
             format!("The release {} as {scope}", request(branch))
         };
@@ -176,7 +184,7 @@ pub(super) fn search(detail: &AddedDependency) -> (String, Vec<String>) {
         None => "",
     };
     let summary = format!(
-        "{candidate} [{path}] {request} {}.{result}",
+        "{candidate} [{path}] {request}{}.{result}",
         role(&detail.branch)
     );
     (summary, lines(&detail.branch).collect())
@@ -207,7 +215,7 @@ pub(super) fn compact_search(detail: &AddedDependency) -> Option<String> {
     }
     let obstacle = problem.explain(branch);
     Some(format!(
-        "{} {} {}. {obstacle}",
+        "{} {}{}. {obstacle}",
         candidate(detail),
         request(branch),
         role(branch),
@@ -278,6 +286,10 @@ fn registry_resolution(branch: &Branch) -> bool {
     branch.selection_basis == "registry_resolution"
 }
 
+fn project_resolution(branch: &Branch) -> bool {
+    branch.selection_basis == "project_resolution"
+}
+
 pub(super) fn installer_note(branches: &[Branch], pending: &mut bool) -> Option<String> {
     if !*pending || !branches.iter().any(registry_resolution) {
         return None;
@@ -288,6 +300,12 @@ pub(super) fn installer_note(branches: &[Branch], pending: &mut bool) -> Option<
 
 fn selection(branch: &Branch) -> String {
     let package = package(branch);
+    if project_resolution(branch) {
+        return branch.selected_version.as_ref().map_or_else(
+            || format!("The project check did not select a version for {package}."),
+            |version| format!("The project check used {package}@{}.", safe(version)),
+        );
+    }
     match (registry_resolution(branch), &branch.selected_version) {
         (true, Some(version)) => {
             format!("The registry checks selected {package}@{}.", safe(version))
@@ -555,15 +573,16 @@ fn package(branch: &Branch) -> String {
 }
 
 fn version_conflict(issue: &Issue, lines: &mut Vec<String>) {
+    let package = issue
+        .name
+        .as_deref()
+        .map_or_else(String::new, |name| format!("{} ", safe(name)));
     for (label, versions) in [
-        ("The registry branch selected", &issue.selected_versions),
-        (
-            "The project assignment retained",
-            &issue.represented_versions,
-        ),
+        ("The upgrade check selected", &issue.selected_versions),
+        ("The project keeps", &issue.represented_versions),
     ] {
         if let Some(versions) = versions.as_ref().filter(|v| !v.is_empty()) {
-            lines.push(format!("{label} {}.", list(versions)));
+            lines.push(format!("{label} {package}{}.", list(versions)));
         }
     }
     if let Some(requirements) = issue.requirements.as_ref().filter(|r| !r.is_empty()) {
