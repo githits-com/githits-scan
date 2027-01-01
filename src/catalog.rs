@@ -31,8 +31,8 @@ pub enum Ecosystem {
     JavaScript,
     /// Deno: `deno.lock` contains the evidence accepted by the service.
     Deno,
-    /// uv, Poetry, PDM, and Pipenv: `uv.lock`, `poetry.lock`, `pdm.lock`, or
-    /// `Pipfile.lock`. Only uv, Poetry, and PDM locks pair with `pyproject.toml`;
+    /// uv, Poetry, PDM, PEP 751 and Pipenv: `uv.lock`, `poetry.lock`, `pdm.lock`,
+    /// `pylock.toml`, named pylocks or `Pipfile.lock`. All but Pipenv pair with `pyproject.toml`;
     /// `Pipfile` is not cataloged.
     Python,
     /// Swift Package Manager: `Package.resolved` with `Package.swift`.
@@ -195,6 +195,8 @@ pub struct Classification {
 enum Matcher {
     /// The final path component equals this name (case-sensitive).
     Name(&'static str),
+    /// PEP 751 lock with one nonempty, dot-free name segment.
+    NamedPylock,
     /// The final path component ends with this suffix, including the leading dot.
     Suffix(&'static str),
     /// The final component ends with this suffix and the two parent components
@@ -375,6 +377,12 @@ const RULES: &[Rule] = &[
     lockfile("uv.lock", Ecosystem::Python, PYPROJECT),
     lockfile("poetry.lock", Ecosystem::Python, PYPROJECT),
     lockfile("pdm.lock", Ecosystem::Python, PYPROJECT),
+    lockfile("pylock.toml", Ecosystem::Python, PYPROJECT),
+    Rule {
+        matcher: Matcher::NamedPylock,
+        ecosystem: Ecosystem::Python,
+        role: Role::Lockfile(PYPROJECT),
+    },
     // Owned by `Pipfile`, which the service does not accept as a manifest.
     lockfile("Pipfile.lock", Ecosystem::Python, Owner::Uncombinable),
     manifest("pyproject.toml", Ecosystem::Python),
@@ -469,7 +477,7 @@ const EXCLUDED_COMPONENTS: &[&str] = &[
 /// The exact lockfile names the scanner looks for, in catalog order.
 ///
 /// Meant for messages that tell a user what a scan would have accepted. Pattern
-/// rules (legacy Gradle dependency locks) are not names and are not listed.
+/// rules (named pylocks and legacy Gradle dependency locks) are not names and are not listed.
 pub fn lockfile_names() -> impl Iterator<Item = &'static str> {
     RULES
         .iter()
@@ -539,7 +547,7 @@ pub fn unsupported_hint(path: &Path) -> Option<&'static str> {
     }
     match path.file_name()?.to_str()? {
         "requirements.txt" => Some(
-            "use a supported Python lockfile (uv, Poetry, PDM or Pipenv), or pyproject.toml for manifest resolution",
+            "use a supported Python lockfile (pylock, uv, Poetry, PDM or Pipenv), or pyproject.toml for manifest resolution",
         ),
         _ => None,
     }
@@ -561,6 +569,10 @@ pub fn owning_directory(relative_path: &Path) -> Option<&Path> {
 
 fn matches(matcher: Matcher, path: &Path, file_name: &str) -> bool {
     match matcher {
+        Matcher::NamedPylock => file_name
+            .strip_prefix("pylock.")
+            .and_then(|rest| rest.strip_suffix(".toml"))
+            .is_some_and(|segment| !segment.is_empty() && !segment.contains('.')),
         Matcher::Name(expected) => file_name == expected,
         Matcher::Suffix(expected) => has_stem_and_suffix(file_name, expected),
         Matcher::SuffixUnderDirectories(expected, directories) => {
@@ -647,6 +659,8 @@ mod tests {
             ("uv.lock", Ecosystem::Python),
             ("poetry.lock", Ecosystem::Python),
             ("pdm.lock", Ecosystem::Python),
+            ("pylock.toml", Ecosystem::Python),
+            ("pylock.dev-test_2.toml", Ecosystem::Python),
             ("Pipfile.lock", Ecosystem::Python),
             ("Package.resolved", Ecosystem::Swift),
             ("gradle.lockfile", Ecosystem::Gradle),
@@ -752,6 +766,11 @@ mod tests {
             "POM.xml",
             "settings.xml",
             "project.pom",
+            "pylock..toml",
+            "pylock.dev.test.toml",
+            "Pylock.toml",
+            "pylock.dev.TOML",
+            "pylock.toml.bak",
             "requirements.txt",
             "Pipfile",
             "Cartfile.resolved",
@@ -816,7 +835,7 @@ mod tests {
         let names: Vec<_> = lockfile_names().collect();
         assert_eq!(names.first(), Some(&"Cargo.lock"));
         assert_eq!(names.last(), Some(&"Gopkg.lock"));
-        assert_eq!(names.len(), 24);
+        assert_eq!(names.len(), 25);
         assert!(names.contains(&"bun.lock"));
         for name in &names {
             assert!(lockfile_ecosystem(name).is_some(), "{name}");
@@ -880,6 +899,8 @@ mod tests {
             ("uv.lock", Owner::Named("pyproject.toml")),
             ("poetry.lock", Owner::Named("pyproject.toml")),
             ("pdm.lock", Owner::Named("pyproject.toml")),
+            ("pylock.toml", PYPROJECT),
+            ("pylock.dev.toml", PYPROJECT),
             ("Pipfile.lock", Owner::Uncombinable),
             ("Package.resolved", Owner::Named("Package.swift")),
             ("gradle.lockfile", Owner::Uncombinable),
@@ -904,7 +925,7 @@ mod tests {
         }
         assert_eq!(
             cases.len(),
-            lockfile_names().count() + 1,
+            lockfile_names().count() + 2,
             "every lockfile rule"
         );
     }

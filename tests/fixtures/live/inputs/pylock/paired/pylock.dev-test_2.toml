@@ -1,0 +1,6 @@
+lock-version = "1.0"
+created-by = "example"
+[[packages]]
+name = "six"
+version = "1.17.0"
+index = "https://pypi.org/simple/"
