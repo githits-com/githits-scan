@@ -274,7 +274,7 @@ jobs:
           echo "sha256=$(sha256sum "${archive}" | cut -d ' ' -f 1)" >> "${GITHUB_OUTPUT}"
       - name: Mint a token scoped to the tap
         id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
           private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
