@@ -259,8 +259,8 @@ next step. When every displayed action shares a final sentence, text shows it
 once. JSON and SARIF retain the complete steps.
 
 When a usable remediation report includes explanation rows, compact text puts
-each package coordinate in one entry. A package's specific explanation and
-action precede the proposed updates. A shared explanation can cover multiple
+each package coordinate in one entry. A specific explanation and action appear
+with the checked update when they apply to it. A shared explanation can cover multiple
 packages and names up to four of them before pointing to details. A supported
 change lists the findings it addresses in severity order. Findings that still
 need a verified fix keep their advisory IDs and recorded severity. The report
@@ -280,7 +280,10 @@ to unresolved transitive requirements and unchecked project effects. Details ret
 and candidates. Unchecked requests retain the individual owners and ranges.
 An entry without a candidate keeps available support notes and shows up to four fix versions
 named in advisories in report order, with a count and a details pointer for
-any more.
+any more. The compact and detailed layouts use the same finding references to
+distinguish a retained reason, an outcome without a reason, and no recorded
+result. An outcome without a reason gives no details link. A recorded outcome
+can link to a retained explanation or check outside the preview.
 Candidate advisory lines use the exact checks for the displayed action and
 its added releases. Each checked affected target supplies its advisory list
 once. An unchanged installed copy is attributed to its own route, and saved
@@ -795,6 +798,35 @@ remaining findings, target warnings, and coordination between recommendations.
 It shows primary advisory IDs, supplied severity, and malicious-package
 warnings by affected package and path. Uncovered findings and actionable input
 or checking gaps stay visible.
+
+The compact candidate preview accounts for each checked advisory once. If a
+finding under Still open already represents an advisory for the displayed
+target, it also accounts for that ID in the release check. Other IDs can link to
+the bundled components section when a checked archive for the exact locked
+package and input lists them. The compact line still names what the target's
+release check found. The release check does not identify which target
+archives contain those components. The detailed candidate retains the complete
+list of checked advisory IDs for each release.
+
+Identical request exclusions can share a sentence in the compact candidate.
+It shows the target, requirement, source and example requesters, with the full
+request list in details. Unchecked requests preserve the exact compared releases,
+recorded owners, ranges, input paths and applicability conditions. Shared project
+edit procedure and long peer conflict notices appear once per recorded scope.
+Each candidate retains the exact edits it requires.
+
+A checked assignment fails when a selected requester version has a required
+constraint that excludes another selected release in the same input. Scan keeps
+the failed check with the package and shows the full checked assignment in
+details. The compact layout puts a proposed action before its scoped exclusions
+and remaining advisories. An explanation shared by several findings appears
+with the matching checked action when the report identifies one. Other affected
+packages link back to that explanation. The preview keeps an explanation when
+it would otherwise leave an open package without candidate guidance. An entry
+without a candidate or attached explanation uses the first applicable reason
+from the recorded checks. A bare recommendation outcome does not establish a
+reason. Related-package advisory notes can group their IDs when the recorded
+package names, source checks and actions agree.
 
 `--details` restores the uploaded manifest inventory, full fix guidance,
 advisory fix hints, search explanations, and maintenance findings. Detailed

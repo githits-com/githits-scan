@@ -186,10 +186,7 @@ fn audit_fix_explanations_save_unresolved_target_advisory_evidence() {
         Some(&mocked.origin()),
         &["--save-analysis", path, "--no-color"],
     ));
-    assert!(
-        live.contains("No checked update fixes these findings."),
-        "{live}"
-    );
+    assert!(live.contains(MESSAGE), "{live}");
     assert!(rendered(&offline(&saved, &["--no-color"])).ends_with(&live));
     let stored: Value =
         serde_json::from_slice(&fs::read(saved).expect("saved report")).expect("report JSON");
@@ -242,6 +239,109 @@ fn audit_fix_explanations_keep_added_branch_advisories_and_lookup_failures() {
         compact.contains("the registry lookup timed out"),
         "{compact}"
     );
+}
+
+#[test]
+fn audit_fix_explanations_share_npm_steps_without_hiding_exact_edits() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    let original = &input["remediation"]["recommendations"][0];
+    let alternatives: Vec<_> = ["1.1.1", "1.1.2"].into_iter().map(|version| {
+        let mut candidate = original.clone();
+        candidate["changes"][0]["target_version"] = version.into();
+        candidate["project_verification"] = json!({"outcome":"resolved", "scopes":[{
+            "outcome":"resolved", "paths":["package-lock.json"], "change_refs":[0],
+            "edits":[{"kind":"requirement", "selector":"demo", "path":"package.json", "previous":"~1.0.0", "proposed":format!("~{version}")}],
+            "reason":{"code":"npm_recorded_requirements_checked", "next_action":"review_requirement", "message":format!("The recorded requirements and peers accept this edit. Run npm install and confirm the lockfile selects demo {version}. Audit the result if npm selects a different version.")},
+            "conditions":[
+                {"code":"npm_direct_override", "message":"If package.json pins this direct dependency in overrides, make the override agree with the new requirement before running npm install."},
+                {"code":"npm_recorded_manifest_requirement", "message":"Confirm that package.json still has the recorded requirement."}
+            ]
+        }]});
+        candidate
+    }).collect();
+    input["remediation"]["recommendations"] = json!(alternatives);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert_eq!(
+        compact
+            .matches("Regenerate the lockfile and confirm it selects the proposed version.")
+            .count(),
+        1,
+        "{compact}"
+    );
+    for version in ["1.1.1", "1.1.2"] {
+        assert!(
+            compact.contains(&format!("npm:demo 1.0.0 -> {version}")),
+            "{compact}"
+        );
+        assert!(
+            compact.contains(&format!(
+                "demo requirement in package.json from ~1.0.0 to ~{version}"
+            )),
+            "{compact}"
+        );
+    }
+    assert!(
+        compact.contains("Confirm that package.json still has the recorded requirement."),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("Review the recorded requirement."),
+        "{compact}"
+    );
+}
+
+#[test]
+fn audit_fix_explanations_keep_branch_advisory_failures_for_other_releases() {
+    let mut input = combined_decisions();
+    input["fix_explanations"] = json!([explanation(&[0], MESSAGE)]);
+    let record = &mut input["remediation"]["recommendations"][0];
+    let coordinate = |version| json!({"name":"added", "version":version, "registry":"npm"});
+    record["causes"] = json!([{"kind":"unavailable", "operation":"advisories", "reason":"source_incomplete", "next_action":"none_available", "witness":{"coordinate":coordinate("2.0.0")}}]);
+    record["changes"][0]["added_dependencies"] = json!([{
+        "name":"added", "authored_name":"added", "registry":"npm", "scope":"runtime",
+        "requested_requirement":"^2", "requirement_status":"recorded", "selection_basis":"registry_resolution",
+        "selected_version":"2.0.0", "coordinates":[], "issues":[
+            {"operation":"advisories", "reason":"source_incomplete", "coordinate":coordinate("2.0.0")},
+            {"operation":"advisories", "reason":"source_incomplete", "coordinate":coordinate("2.0.1")}
+        ]
+    }]);
+    let compact = rendered(&replay_report(&input, &["--no-color"]));
+    assert!(
+        compact.contains("Advisory applicability for npm:added@2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        !compact.contains("Advisory check for npm:added@2.0.0"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("Advisory check for npm:added@2.0.1"),
+        "{compact}"
+    );
+
+    input["remediation"]["recommendations"][0]["causes"][0]["next_action"] = "retry".into();
+    let retries = [
+        "Run the audit again to retry the check.",
+        "Run the audit again to retry this check.",
+    ];
+    for step in retries {
+        input["fix_explanations"][0]["next_step"] = step.into();
+        let text = rendered(&replay_report(&input, &["--no-color"]));
+        assert!(text.contains(&format!("action: {step}")), "{text}");
+        assert_eq!(
+            retries
+                .iter()
+                .map(|retry| text.matches(*retry).count())
+                .sum::<usize>(),
+            1,
+            "{text}"
+        );
+        assert!(
+            text.contains("Advisory applicability for npm:added@2.0.0"),
+            "{text}"
+        );
+    }
 }
 
 #[test]
@@ -361,7 +461,7 @@ fn audit_fix_explanations_share_the_transitive_notice_in_each_section() {
         candidate["changes"][1]["target_version"] = version.into();
         candidate["causes"] = json!([{
             "kind":"blocker","operation":"request","reason":"required_request_excludes_target",
-            "next_action":"review_requirement", "witness":{
+            "next_action":if version == "2.1.1" { "supply_project_input" } else { "review_requirement" }, "witness":{
                 "basis":"exact_parent","owner":{"name":"parent","version":version},
                 "path":"package-lock.json","kind":"RUNTIME","owner_role":"third_party",
                 "dependency_name":"other","requested_requirement":">=1.1.0","requirement_status":"recorded"
@@ -376,6 +476,12 @@ fn audit_fix_explanations_share_the_transitive_notice_in_each_section() {
             .matches("Some proposed updates have unresolved transitive requirements.")
             .count(),
         1,
+        "{compact}"
+    );
+    assert!(
+        compact.contains(
+            "Supply the project input identified by the check, then run the audit again."
+        ),
         "{compact}"
     );
     let detailed = rendered(&replay_report(&archive, &["--details"]));
@@ -424,7 +530,10 @@ fn audit_fix_explanations_keep_service_wording_and_ignored_scope() {
     );
     assert_eq!(text.matches(MESSAGE).count(), 1);
     assert_eq!(text.matches(NEXT_STEP).count(), 1);
-    assert!(text.contains(&format!("action: {NEXT_STEP}")), "{text}");
+    assert!(
+        text.contains(&format!("{MESSAGE} action: {NEXT_STEP}")),
+        "{text}"
+    );
     assert!(!text.contains(REASON) && !text.contains("future_fact"));
 
     let details = rendered(&replay_report(&archive, &["--details", "--no-color"]));
@@ -509,7 +618,7 @@ fn assert_fix_explanation_json(archive: &Value) {
 }
 
 #[test]
-fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
+fn audit_fix_explanations_preview_preserves_a_reason_for_each_open_package() {
     let mut input = report(&[
         "basic-ftp",
         "lodash",
@@ -538,7 +647,7 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
 
     let compact = rendered(&replay_report(&input, &["--no-color"]));
     assert!(
-        compact.contains("1 more package") && compact.contains("1 more explanation"),
+        compact.contains("1 more package") && !compact.contains("more explanation"),
         "{compact}"
     );
     let action = compact
@@ -553,8 +662,9 @@ fn audit_fix_explanations_bound_rows_and_packages_in_preview() {
         .expect("second tied group");
     assert!(broad < action && action < five && five < six, "{compact}");
     assert_eq!(compact.matches("action:").count(), 1, "{compact}");
+    assert_eq!(compact.matches(MESSAGE).count(), 1, "{compact}");
     assert!(
-        !compact.contains("Verification check 11 was missing."),
+        compact.contains("Verification check 11 was missing."),
         "{compact}"
     );
     let details = rendered(&replay_report(&input, &["--details", "--no-color"]));
@@ -915,8 +1025,9 @@ fn audit_fix_explanations_keep_explicit_project_action_with_its_candidate() {
         ("sub/pnpm-lock.yaml", "sub/package.json", 1),
         ("pnpm-lock.yaml", "another/pnpm-lock.yaml", 2),
     ] {
-        input["remediation"]["recommendations"][0]["causes"][0]["witness"]["path"] =
-            lockfile.into();
+        let record = &mut input["remediation"]["recommendations"][0];
+        record["changes"][0]["paths"] = json!([lockfile]);
+        record["causes"][0]["witness"]["path"] = lockfile.into();
         input["fix_explanations"][0]["facts"]["path"] = path.into();
         let compact = rendered(&replay_report(&input, &["--no-color"]));
         assert_eq!(

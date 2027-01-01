@@ -323,7 +323,7 @@ impl Plan {
             heading: heading(r, supported),
             outcome: (!matches!(r.outcome.as_str(), "proposed" | "partial")
                 || r.changes.is_empty())
-            .then(|| outcome(r, planning_known, has_details)),
+            .then(|| outcome(r, status, has_details)),
             project_verification: project_verification::selected(r),
             changes,
             files,
@@ -1228,7 +1228,7 @@ fn finding_names(findings: &[Finding], other: &[Finding], subject: &str) -> Stri
     labels.join("; ")
 }
 
-fn outcome(r: &Record, planning_known: bool, has_details: bool) -> String {
+fn outcome(r: &Record, status: &str, has_details: bool) -> String {
     match r.outcome.as_str() {
         "proposed" | "partial" => "The service returned a proposal without any changes.".into(),
         "indeterminate" if !has_details => {
@@ -1240,7 +1240,7 @@ fn outcome(r: &Record, planning_known: bool, has_details: bool) -> String {
             "The service could not identify an upgrade.".into()
         }
         "indeterminate" => "The service could not determine a mitigation.".into(),
-        "no_upgrade_path" if !planning_known || !known_checks(&r.checks) => {
+        "no_upgrade_path" if !matches!(status, "completed" | "limited") || !known_checks(&r.checks) => {
             "The planning or check evidence is unfamiliar, so no conclusion about an upgrade path can be drawn.".into()
         }
         "no_upgrade_path"

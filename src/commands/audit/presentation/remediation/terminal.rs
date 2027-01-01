@@ -424,10 +424,18 @@ impl Plan {
                 || (explains_unbound && *code == "unbound_request")
                 || (route_removal && *code == "represented_routes_cut"))
         }) {
-            lines.push(sentence(compact_limitation(limit)));
+            lines.push(compact_record_limit(r, limit));
         }
         lines
     }
+}
+
+fn compact_record_limit(record: &Record, limit: (&str, String)) -> String {
+    if limit.0 == "release_existence_unverified" && record.checks.release_availability == "observed"
+    {
+        return "GitHits found the proposed release. Availability was not verified for every release considered for this upgrade.".into();
+    }
+    sentence(compact_limitation(limit))
 }
 
 fn scoped_finding(label: &str, f: &Finding, other: &AdvisoryIdentities<'_>) -> String {
@@ -455,6 +463,8 @@ pub(in crate::commands::audit) struct CompactChecks<'a> {
     /// The report flags recommendations that could conflict if combined.
     conflicts: bool,
     recheck: bool,
+    npm_edit_steps: bool,
+    peer_notes: BTreeMap<(Vec<String>, String), String>,
 }
 
 impl<'a> CompactChecks<'a> {
@@ -462,6 +472,7 @@ impl<'a> CompactChecks<'a> {
     pub(in crate::commands::audit) fn new(
         data: &Remediation,
         shared: &'a SharedVerification,
+        displayed: &[&Record],
     ) -> Self {
         let mut files = data
             .recommendations
@@ -484,6 +495,19 @@ impl<'a> CompactChecks<'a> {
                 .reasons
                 .iter()
                 .any(|r| r == CHECKED_DEPENDENCY_CHANGED),
+            npm_edit_steps: displayed
+                .iter()
+                .any(|record| super::project_verification::has_standard_npm_edit(record)),
+            peer_notes: displayed
+                .iter()
+                .flat_map(|record| super::project_verification::long_peer_conflicts(record))
+                .map(|group| {
+                    (
+                        (group.paths.to_vec(), group.message.to_owned()),
+                        group.summary(),
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -500,6 +524,8 @@ impl<'a> CompactChecks<'a> {
                 "Recheck combined changes when one update changes a dependency used by another."
                     .into()
             }))
+            .chain(self.npm_edit_steps.then(|| "For checked npm requirement edits, align any override with the new requirement. Regenerate the lockfile and confirm it selects the proposed version. Audit again if it selects a different version.".into()))
+            .chain(self.peer_notes.values().cloned())
     }
 
     /// Avoid repeating the common lockfile beside a package entry.
@@ -555,6 +581,14 @@ impl<'a> CompactChecks<'a> {
         {
             return Vec::new();
         }
+        let compact = self
+            .npm_edit_steps
+            .then(|| super::project_verification::compact_selected(record))
+            .flatten();
+        let verification = compact.as_ref().unwrap_or(verification);
+        let peer_messages = super::project_verification::long_peer_conflicts(record)
+            .map(|group| safe(group.message))
+            .collect::<BTreeSet<_>>();
         let mut lines = Vec::new();
         if !Self::unchecked(record)
             && record
@@ -569,9 +603,14 @@ impl<'a> CompactChecks<'a> {
                 .details
                 .iter()
                 .filter(|line| {
-                    Some(*line) != input.as_ref() && !self.shared.uv_notes.contains_key(line.trim())
+                    Some(*line) != input.as_ref()
+                        && !self.shared.uv_notes.contains_key(line.trim())
+                        && !peer_messages.contains(line.trim())
                 })
-                .map(|line| format!("  {line}")),
+                .map(|line| {
+                    let compact = super::project_verification::compact_copy_placements(line);
+                    format!("  {}", compact.as_deref().unwrap_or(line))
+                }),
         );
         lines
     }
@@ -647,8 +686,13 @@ impl Plan {
         if record.checks.advisories == "affected" && !known_advisories {
             lines.push(self.unidentified_advisory());
         }
+        let named_conflict = record
+            .changes
+            .iter()
+            .any(|change| !change.data.conflicting_target_versions.is_empty());
         lines.extend(self.terminal_checks(record, report_limits, unbound, explains_unbound).into_iter()
             .filter(|text| !matches!(text.as_str(), "The upgrade conflicts with dependency requirements." | "Recheck before combining recommendations."))
+            .filter(|text| !named_conflict || text != "Do not combine conflicting recommendations.")
             .filter(|text| !shared_uv || text != "The report does not establish whether the project's dependency requirements allow this change.")
             .filter(|text| text != "A proposed version is still affected by known advisories."));
         for cause in checks {

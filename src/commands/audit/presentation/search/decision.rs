@@ -11,11 +11,12 @@ use crate::api::audit::remediation::{
 };
 use crate::api::audit::wire::Coordinate;
 use crate::commands::audit::presentation::added::{IssueSubject, issue_lines};
+use crate::commands::audit::view::View;
 use crate::commands::audit::view::remediation::{
     Change, Finding, PathExplanation, Record, Remediation,
 };
 
-use super::{SearchWitness, context, request_text, safe, stopped, subject, unavailable};
+use super::{SearchWitness, context, owner, request_text, safe, stopped, subject, unavailable};
 
 /// One observed check and the supplied evidence that supports it.
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -221,6 +222,60 @@ fn candidate_owner<'a>(request: &Request, record: &'a Record) -> Option<&'a Chan
     })
 }
 
+/// A checked requirement excludes another release in the same assignment.
+pub(in crate::commands::audit) fn failed_joint_check(record: &Record) -> Option<Decision> {
+    if record.checks.requirements != "blocked" || record.changes.len() < 2 {
+        return None;
+    }
+    let summary = record
+        .request_checks
+        .iter()
+        .flatten()
+        .filter(|check| {
+            check.result == "blocked"
+                && record.changes.iter().any(|change| {
+                    change.data.matches_target(&check.target)
+                        && change.data.paths.contains(&check.path)
+                })
+        })
+        .flat_map(|check| check.clauses.iter().map(move |clause| (check, clause)))
+        .find_map(|(check, clause)| {
+            let request = &clause.request;
+            if clause.participation.status != "required"
+                || clause.effective_membership.status != "mismatched"
+                || clause.effective_membership.strength.as_deref() != Some("required")
+                || request.owner_role != "third_party"
+                || request.path != check.path
+            {
+                return None;
+            }
+            let parent = &candidate_owner(request, record)?.data;
+            if parent.registry != check.target.registry || parent.name == check.target.name {
+                return None;
+            }
+            let range = safe(request.requested_requirement.as_deref()?);
+            Some(format!(
+                "Failed check: {} {} requires {} {range}, which excludes {} [{}].",
+                safe(&parent.name),
+                safe(&parent.target_version),
+                safe(&check.target.name),
+                safe(&check.target.version),
+                safe(&check.path)
+            ))
+        })?;
+    let details = record
+        .causes
+        .iter()
+        .flatten()
+        .filter(|cause| recovery_action(cause).is_some())
+        .flat_map(|cause| {
+            let check = native_decision(cause, record, None);
+            std::iter::once(check.summary).chain(check.details)
+        })
+        .collect();
+    Some(Decision { summary, details })
+}
+
 fn candidate_request(request: &Request, record: &Record) -> Option<String> {
     let name = request.dependency_name.as_deref()?;
     let range = request.requested_requirement.as_deref()?;
@@ -300,47 +355,41 @@ fn release_checks(
     )
 }
 
-/// Keep advisory evidence with the candidate that was actually displayed.
-pub(in crate::commands::audit) fn candidate_advisories<'a>(
-    records: &(impl Iterator<Item = &'a Record> + Clone),
-    details: bool,
-) -> Vec<String> {
-    let checks = records
-        .clone()
-        .flat_map(release_checks)
-        .filter(|c| affected(c))
-        .map(|c| {
+/// Distinct advisory IDs from the release checks and causes for the displayed records.
+pub(in crate::commands::audit) fn candidate_advisory_ids<'a>(
+    records: impl Iterator<Item = &'a Record>,
+) -> BTreeMap<Coordinate, BTreeSet<&'a str>> {
+    let mut releases = BTreeMap::<_, BTreeSet<_>>::new();
+    for record in records {
+        let checks = release_checks(record).filter(|c| affected(c)).map(|c| {
             (
                 c.coordinate.clone(),
                 c.advisory_ids.iter().map(String::as_str).collect(),
             )
         });
-    let causes = records
-        .clone()
-        .flat_map(|r| r.causes.iter().flatten())
-        .filter_map(candidate_advisory);
-    let mut releases = BTreeMap::<_, BTreeSet<_>>::new();
-    for (release, ids) in checks.chain(causes).filter(|(_, ids)| !ids.is_empty()) {
-        releases.entry(release).or_default().extend(ids);
+        let causes = record
+            .causes
+            .iter()
+            .flatten()
+            .filter_map(candidate_advisory);
+        for (release, ids) in checks.chain(causes).filter(|(_, ids)| !ids.is_empty()) {
+            releases.entry(release).or_default().extend(ids);
+        }
     }
     releases
+}
+
+/// Give detailed output the complete advisory list without compact cross-references.
+pub(in crate::commands::audit) fn candidate_advisories(record: &Record) -> Vec<String> {
+    candidate_advisory_ids(std::iter::once(record))
         .into_iter()
         .map(|(release, ids)| {
-            let written = if details || ids.len() <= 3 {
-                ids.into_iter().map(safe).collect::<Vec<_>>().join(", ")
-            } else {
-                format!("{} advisories. See --details", ids.len())
-            };
-            let target = format!("{} {}", safe(&release.name), safe(&release.version));
-            if !details
-                && !records
-                    .clone()
-                    .any(|r| r.changes.iter().any(|c| c.data.matches_target(&release)))
-            {
-                format!("Adds {target}, which is affected by {written}.")
-            } else {
-                format!("{target} is still affected by {written}.")
-            }
+            let written = ids.into_iter().map(safe).collect::<Vec<_>>().join(", ");
+            format!(
+                "{} {} is still affected by {written}.",
+                safe(&release.name),
+                safe(&release.version)
+            )
         })
         .collect()
 }
@@ -414,7 +463,9 @@ pub(in crate::commands::audit::presentation) fn native_checks(
     let mut checks = Vec::new();
     let mut known_advisories =
         release_checks(record).any(|c| affected(c) && !c.advisory_ids.is_empty());
+    let mut unchecked = Vec::new();
     let mut selectors = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut exclusions = Exclusions::new();
     let causes = record.causes.iter().flatten();
     let evidence: Vec<_> = causes
         .clone()
@@ -434,7 +485,8 @@ pub(in crate::commands::audit::presentation) fn native_checks(
     for (cause, request, key) in &evidence {
         let affected = candidate_advisory(cause).is_some_and(|(_, ids)| !ids.is_empty());
         known_advisories |= affected;
-        if affected
+        let recovery = recovery_action(cause).is_some();
+        let shown_elsewhere = affected
             || cause.reason == "checked_occurrence_changed_by_other_recommendation"
             || requirements
                 .iter()
@@ -443,8 +495,8 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 == 1
             || project_verification::uv_cause_note(cause)
                 .is_some_and(|note| shared_uv.contains_key(&note))
-            || shared_uv_request(cause, shared_uv)
-        {
+            || shared_uv_request(cause, shared_uv);
+        if shown_elsewhere && !recovery {
             continue;
         }
         if let Some((dependency, path, owner)) = unrecorded_selector(cause) {
@@ -454,26 +506,42 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 .insert(owner);
             continue;
         }
-        if key.as_ref().is_some_and(|key| shown.contains(key))
+        let repeated_request = key.as_ref().is_some_and(|key| shown.contains(key))
+            || repeated_request_check(cause, record, shown)
             || cause.reason == "project_request_change"
-                && request_witness(cause).is_some_and(|r| has_edit(record, &r))
-        {
+                && request_witness(cause).is_some_and(|r| has_edit(record, &r));
+        if repeated_request && !recovery {
             continue;
         }
-        if request
-            .as_ref()
-            .is_some_and(|r| transitive_npm_request(r, record))
+        if !recovery
+            && request
+                .as_ref()
+                .is_some_and(|r| transitive_npm_request(r, record))
         {
             shown.extend(key.iter().cloned());
             continue;
         }
+        if let Some(requests) = unchecked_requests(cause) {
+            unchecked.extend(requests);
+            continue;
+        }
         shown.extend(key.iter().cloned());
+        if let Some((group, requester)) = request
+            .as_ref()
+            .and_then(|request| exclusion_group(record, cause, request))
+        {
+            exclusions
+                .entry(group)
+                .or_default()
+                .push((checks.len(), requester));
+        }
         append_check(
             &mut checks,
             cause,
             native_decision(cause, record, request.as_ref()),
         );
     }
+    condense_exclusions(&mut checks, exclusions);
     checks.extend(
         selectors
             .into_iter()
@@ -487,10 +555,241 @@ pub(in crate::commands::audit::presentation) fn native_checks(
                 details: Vec::new(),
             }),
     );
+    checks.extend(unchecked_decisions(unchecked));
     (checks, known_advisories)
 }
 
+fn repeated_request_check(cause: &Cause, record: &Record, shown: &BTreeSet<Requirement>) -> bool {
+    use crate::api::audit::remediation::request_checks::RequestCheck;
+    if cause.reason != "required_request_excludes_target" {
+        return false;
+    }
+    let Some(checks) = cause
+        .witness
+        .get("request_checks")
+        .and_then(|value| serde_json::from_value::<Vec<RequestCheck>>(value.clone()).ok())
+    else {
+        return false;
+    };
+    !checks.is_empty()
+        && checks.iter().all(|check| {
+            check.result == "blocked"
+                && record.changes.iter().any(|change| {
+                    change.data.matches_target(&check.target)
+                        && change.data.paths.contains(&check.path)
+                })
+                && !check.clauses.is_empty()
+                && check.clauses.iter().all(|clause| {
+                    clause.participation.status == "required"
+                        && clause.effective_membership.status == "mismatched"
+                        && requirement(&clause.request).is_some_and(|key| shown.contains(&key))
+                })
+        })
+}
+
+fn unchecked_decisions(requests: Vec<UncheckedRequest>) -> impl Iterator<Item = Decision> {
+    let mut grouped = BTreeMap::<_, BTreeSet<_>>::new();
+    for (target, requester) in requests {
+        grouped.entry(target).or_default().insert(requester);
+    }
+    grouped.into_iter().map(|((target, dependency, previous), requests)| {
+        let current = previous.map_or_else(String::new, |coordinate| {
+            format!(" (comparison from {})", safe(&coordinate.to_string()))
+        });
+        let subject = if requests.len() == 1 {
+            format!("this {} requirement", safe(&dependency))
+        } else {
+            format!("these {} requirements", safe(&dependency))
+        };
+        let applies = if requests.len() == 1 { "applies" } else { "apply" };
+        Decision {
+            summary: format!(
+                "GitHits did not check whether {subject} for {}{current} {applies} to your project: {}.",
+                safe(&target.to_string()), requests.into_iter().collect::<Vec<_>>().join(", ")
+            ),
+            details: Vec::new(),
+        }
+    })
+}
+
+type ExclusionGroup<'a> = (&'a str, &'a str, &'a str, &'a str);
+type Exclusions<'a> = BTreeMap<ExclusionGroup<'a>, Vec<(usize, String)>>;
+
+fn exclusion_group<'a>(
+    record: &'a Record,
+    cause: &Cause,
+    request: &'a Request,
+) -> Option<(ExclusionGroup<'a>, String)> {
+    if cause.next_action != "review_requirement"
+        || request.owner_role != "third_party"
+        || candidate_owner(request, record).is_some()
+    {
+        return None;
+    }
+    let name = request.dependency_name.as_deref()?;
+    let range = request.requested_requirement.as_deref()?;
+    let version = target(
+        request,
+        record
+            .changes
+            .iter()
+            .filter(|change| change.data.paths.contains(&request.path))
+            .map(|change| (&change.data.name, &change.data.target_version)),
+    )?;
+    let requester = owner(&request.owner.name, Some(request.owner.version.as_deref()?));
+    Some(((name, range, version, &request.path), requester))
+}
+
+fn condense_exclusions(checks: &mut Vec<Decision>, groups: Exclusions<'_>) {
+    let mut omitted = BTreeSet::new();
+    for ((name, range, target, path), rows) in groups {
+        let owners: BTreeSet<_> = rows.iter().map(|(_, owner)| owner).collect();
+        let count = owners.len();
+        if count <= 3 {
+            continue;
+        }
+        let examples = owners
+            .into_iter()
+            .take(2)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" and ");
+        let mut positions = rows.into_iter().map(|(position, _)| position);
+        let Some(first) = positions.next() else {
+            continue;
+        };
+        checks[first].summary = format!(
+            "{count} packages, including {examples}, require {} {}, which excludes {} [{}]. \
+             See --details for all requirements.",
+            safe(name),
+            safe(range),
+            safe(target),
+            safe(path)
+        );
+        omitted.extend(positions);
+    }
+    let mut index = 0;
+    checks.retain(|_| {
+        let keep = !omitted.contains(&index);
+        index += 1;
+        keep
+    });
+}
+
+type UncheckedRequest = ((Coordinate, String, Option<Coordinate>), String);
+
+fn unchecked_requests(cause: &Cause) -> Option<Vec<UncheckedRequest>> {
+    use crate::api::audit::remediation::request_checks::{Clause, RequestCheck};
+
+    fn request(
+        check: &RequestCheck,
+        clause: &Clause,
+        witness: &SearchWitness,
+    ) -> Option<UncheckedRequest> {
+        if check.result != "unchecked"
+            || clause.effective_membership.status != "unchecked"
+            || clause.effective_membership.reason.as_deref()
+                != Some("native_applicability_not_checked")
+        {
+            return None;
+        }
+        let boundary = witness.boundary.as_ref();
+        let compared = witness.current.as_ref().zip(witness.target.as_ref());
+        let bound_previous = boundary.and_then(|b| b.to.coordinate.as_ref());
+        if compared.is_some_and(|(current, target)| {
+            *target != check.target || bound_previous.is_some_and(|old| old != current)
+        }) {
+            return None;
+        }
+        let condition = unchecked_condition(clause)?;
+        let value = &clause.request;
+        let owner = owner(&value.owner.name, value.owner.version.as_deref());
+        let recorded_owner = boundary
+            .and_then(|b| b.from.coordinate.as_ref())
+            .filter(|from| {
+                from.name != value.owner.name
+                    || Some(from.version.as_str()) != value.owner.version.as_deref()
+            })
+            .map_or_else(String::new, |from| {
+                format!(" (recorded from {})", safe(&from.to_string()))
+            });
+        let previous = bound_previous
+            .or_else(|| compared.map(|(current, _)| current))
+            .filter(|old| **old != check.target)
+            .cloned();
+        let path = boundary.map_or_else(
+            || format!(" [{}]", safe(&value.path)),
+            |b| {
+                let paths =
+                    BTreeSet::from([value.path.clone(), b.from.path.clone(), b.to.path.clone()]);
+                format!(" [{}]", super::super::list(&paths))
+            },
+        );
+        let label = format!(
+            "{owner}{recorded_owner} needs {}{condition}{path}",
+            safe(value.requested_requirement.as_deref()?),
+        );
+        Some((
+            (
+                check.target.clone(),
+                value.dependency_name.as_ref()?.clone(),
+                previous,
+            ),
+            label,
+        ))
+    }
+
+    if cause.reason != "native_applicability_not_checked" || cause.next_action != "none_available" {
+        return None;
+    }
+    let witness =
+        serde_json::from_value::<SearchWitness>(Value::Object(cause.witness.clone())).ok()?;
+    let checks = witness.request_checks.as_ref()?;
+    let witness = &witness;
+    let requests = checks
+        .iter()
+        .flat_map(|check| {
+            check
+                .clauses
+                .iter()
+                .map(move |clause| request(check, clause, witness))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!requests.is_empty()).then_some(requests)
+}
+
+fn unchecked_condition(
+    clause: &crate::api::audit::remediation::request_checks::Clause,
+) -> Option<String> {
+    let conditions = clause.conditions.as_deref().unwrap_or_default();
+    match (clause.participation.status.as_str(), conditions) {
+        ("required", []) => Some(String::new()),
+        ("conditional", [first, rest @ ..]) => {
+            let expressions = std::iter::once(first)
+                .chain(rest)
+                .map(|condition| {
+                    (condition.kind == "marker" && condition.status == "captured")
+                        .then(|| condition.expression.as_deref().map(safe))
+                        .flatten()
+                })
+                .collect::<Option<Vec<_>>>()?;
+            if rest.is_empty() {
+                Some(format!(" when {}", expressions[0]))
+            } else {
+                Some(format!(
+                    " with recorded conditions {}",
+                    expressions.join(", ")
+                ))
+            }
+        }
+        _ => None,
+    }
+}
+
 fn native_decision(cause: &Cause, record: &Record, request: Option<&Request>) -> Decision {
+    if let Some(decision) = specific_advisory_gap(cause) {
+        return decision;
+    }
     let candidate = |r: &Request| {
         target(
             r,
@@ -516,6 +815,28 @@ fn native_decision(cause: &Cause, record: &Record, request: Option<&Request>) ->
             .retain(|line| next_action(&cause.next_action) == Some(line.as_str()));
     }
     check
+}
+
+fn specific_advisory_gap(cause: &Cause) -> Option<Decision> {
+    use crate::api::audit::wire::AdvisoryCheckGap;
+    if cause.operation != "advisories" || cause.reason != "source_incomplete" {
+        return None;
+    }
+    let [gap] = cause.witness.get("advisory_gaps")?.as_array()?.as_slice() else {
+        return None;
+    };
+    let gap: AdvisoryCheckGap = serde_json::from_value(gap.clone()).ok()?;
+    let release: Coordinate =
+        serde_json::from_value(cause.witness.get("coordinate")?.clone()).ok()?;
+    Some(Decision {
+        summary: format!("For {}, {}", safe(&release.to_string()), safe(&gap.message)),
+        details: (!gap.next_step.trim().is_empty())
+            .then_some(gap.next_step.as_str())
+            .into_iter()
+            .chain(recovery_action(cause).filter(|&action| action != gap.next_step.trim()))
+            .map(safe)
+            .collect(),
+    })
 }
 
 fn compact_request<'a>(
@@ -590,7 +911,7 @@ fn next_action(action: &str) -> Option<&'static str> {
         "supply_project_input" => {
             Some("Supply the project input identified by the check, then run the audit again.")
         }
-        "retry" => Some("Run the audit again to retry this check."),
+        "retry" => Some(super::super::RETRY_CHECK),
         "retry_after_provider_recovers" => Some("Retry the check after the provider recovers."),
         _ => None,
     }
@@ -672,6 +993,10 @@ fn specific_action(action: &str) -> bool {
         action,
         "none_available" | "review_requirement" | "consider_another_release"
     )
+}
+
+fn recovery_action(cause: &Cause) -> Option<&'static str> {
+    next_action(&cause.next_action).filter(|_| specific_action(&cause.next_action))
 }
 
 fn candidate(path: &PathExplanation, checks: Vec<Decision>) -> Section {
@@ -762,7 +1087,8 @@ pub(in crate::commands::audit) fn actionable_candidates<'a>(
 pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
     data: &Remediation,
     refs: &[usize],
-    version: &str,
+    candidate: &Coordinate,
+    same_input: impl Fn(&str) -> bool,
 ) -> Option<String> {
     let names: BTreeSet<_> = data
         .path_explanations
@@ -771,12 +1097,17 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
         .flat_map(|path| &path.causes)
         .filter(|cause| {
             cause.reason == "added_requirement_limit"
+                && cause.witness.get("coordinate").is_some_and(|c| {
+                    c.get("registry").and_then(Value::as_str) == Some(&candidate.registry)
+                        && c.get("name").and_then(Value::as_str) == Some(&candidate.name)
+                        && c.get("version").and_then(Value::as_str) == Some(&candidate.version)
+                })
                 && cause
                     .witness
-                    .get("coordinate")
-                    .and_then(|c| c.get("version"))
+                    .get("source")
+                    .and_then(|s| s.get("path"))
                     .and_then(Value::as_str)
-                    == Some(version)
+                    .is_some_and(&same_input)
         })
         .filter_map(|cause| cause.witness.get("dependency")?.get("name")?.as_str())
         .map(safe)
@@ -785,9 +1116,126 @@ pub(in crate::commands::audit) fn unchecked_candidate_dependencies(
         format!(
             "GitHits did not finish checking {} for candidate {}.",
             names.into_iter().collect::<Vec<_>>().join(", "),
-            safe(version)
+            safe(&candidate.version)
         )
     })
+}
+
+/// Return the first displayable reason recorded for these findings.
+pub(in crate::commands::audit) fn finding_fix_reason(
+    view: &View,
+    data: &Remediation,
+    refs: &[usize],
+) -> Option<String> {
+    let matches = |indices: &[usize]| indices.iter().any(|i| refs.contains(i));
+    let records = data
+        .recommendations
+        .iter()
+        .filter(|r| refs.iter().any(|i| r.finding_indices.contains(i)));
+    let paths = data
+        .path_explanations
+        .iter()
+        .filter(|path| matches(&path.finding_refs));
+    let blocker = paths.clone().find_map(|path| {
+        path.causes
+            .iter()
+            .filter_map(blocking_request)
+            .find_map(|request| {
+                let changes = path
+                    .changes
+                    .iter()
+                    .map(|change| (&change.coordinate.name, &change.target_version));
+                target(&request, changes).map(|version| exclusion(&request, Some(version)))
+            })
+    });
+    blocker
+        .or_else(|| paths.flat_map(|path| &path.causes).find_map(cause_reason))
+        .or_else(|| {
+            data.scope_causes
+                .iter()
+                .filter(|scope| scope.finding_refs.as_deref().is_some_and(matches))
+                .find_map(|scope| cause_reason(&scope.cause))
+        })
+        .or_else(|| records.clone().find_map(record_reason))
+        .or_else(|| {
+            refs.iter().find_map(|&i| {
+                let applicable = records.clone().filter(|r| r.finding_indices.contains(&i));
+                affected_target_reason(applicable, &view.vulnerabilities[i])
+            })
+        })
+}
+
+fn affected_target_reason<'a>(
+    records: impl Iterator<Item = &'a Record>,
+    finding: &crate::commands::audit::view::Finding,
+) -> Option<String> {
+    let (release, _) = candidate_advisory_ids(records)
+        .into_iter()
+        .find(|(release, ids)| {
+            finding.package_name == format!("{}:{}", release.registry, release.name)
+                && ids.iter().any(|id| {
+                    finding.advisory.as_deref() == Some(id)
+                        || finding.aliases.iter().any(|alias| alias == id)
+                })
+        })?;
+    Some(format!(
+        "The release check confirmed {} {} is still affected.",
+        safe(&release.name),
+        safe(&release.version)
+    ))
+}
+
+fn is_reason(code: &str) -> bool {
+    !matches!(
+        code.trim(),
+        "" | "no_checked_parent_upgrade" | "no_checked_leaf" | "withdrawal_not_observed"
+    )
+}
+
+fn cause_reason(cause: &Cause) -> Option<String> {
+    is_reason(&cause.reason).then(|| explain_check(cause, false).summary)
+}
+
+fn record_reason(record: &Record) -> Option<String> {
+    let causes = record.causes.iter().flatten().find_map(cause_reason);
+    causes
+        .or_else(|| {
+            record
+                .limitations
+                .iter()
+                .find(|code| is_reason(code))
+                .map(|code| {
+                    format!(
+                        "Upgrade search: {}.",
+                        super::super::remediation::explanation(code)
+                    )
+                })
+        })
+        .or_else(|| {
+            record
+                .request_checks
+                .iter()
+                .flatten()
+                .filter(|check| check.result == "blocked")
+                .find_map(|check| {
+                    check
+                        .clauses
+                        .iter()
+                        .find(|clause| clause.request.requested_requirement.is_some())
+                        .map(|clause| super::request_clause(clause, &check.target))
+                })
+        })
+        .or_else(|| {
+            record
+                .project_verification
+                .as_ref()
+                .filter(|v| project_verification::has_details(v))?
+                .scopes
+                .iter()
+                .filter_map(|scope| scope.reason.as_ref())
+                .find(|reason| !reason.message.trim().is_empty())
+                .map(|reason| safe(&reason.message))
+        })
 }
 
 fn target<'a>(
@@ -804,7 +1252,33 @@ fn target<'a>(
 
 fn exclusion(request: &Request, version: Option<&str>) -> String {
     let path = format!(" [{}]", safe(&request.path));
-    let description = request_text(request);
+    let opaque = format!("{} — package ", request.path);
+    let description = if request.owner_role == "unknown"
+        && request
+            .owner
+            .name
+            .strip_prefix(&opaque)
+            .is_some_and(|suffix| {
+                !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            }) {
+        let version = request
+            .owner
+            .version
+            .as_deref()
+            .map_or_else(String::new, |version| {
+                format!(" at version {}", safe(version))
+            });
+        format!(
+            "An unnamed dependency{version} {}{path}",
+            super::request_requirement(
+                request.dependency_name.as_deref(),
+                request.requested_requirement.as_deref(),
+                &request.requirement_status
+            )
+        )
+    } else {
+        request_text(request)
+    };
     let version = safe(version.unwrap_or("this combination"));
     format!(
         "{}, which excludes {version}{path}.",

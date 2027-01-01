@@ -13,10 +13,14 @@ pub(super) mod remediation;
 mod search;
 pub(super) use remediation::{Plan, ReasonDetail};
 pub(super) use search::{
-    Requirement, Section, actionable_candidates, candidate_advisories, compact_sections,
+    Decision, Requirement, Section, actionable_candidates, candidate_advisories,
+    candidate_advisory_ids, compact_sections, failed_joint_check, finding_fix_reason,
     requirement_key, sections as decision_sections, unchecked_candidate_dependencies,
     unresolved_transitive,
 };
+
+/// A recovery action that retries the audit check.
+pub(super) const RETRY_CHECK: &str = "Run the audit again to retry this check.";
 
 pub(super) fn capitalize(mut text: String) -> String {
     if let Some(initial) = text.get_mut(..1) {

@@ -3,10 +3,15 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::{cmp::Reverse, collections::BTreeSet};
 
+use serde_json::Value;
+
 use super::super::{View, list, safe};
 use crate::api::audit::report::FixExplanation;
+use crate::api::audit::wire::Coordinate;
 use crate::catalog::{Owner, Role, classify, sibling_path};
-use crate::commands::audit::presentation::{Requirement, requirement_key};
+use crate::commands::audit::presentation::{
+    RETRY_CHECK, Requirement, requirement_key, unchecked_candidate_dependencies,
+};
 use crate::commands::audit::view::remediation::{Record, Remediation};
 use crate::commands::audit::view::{Finding, INVALID_FIX_EXPLANATIONS};
 use crate::commands::plural;
@@ -14,6 +19,7 @@ use crate::style::Palette;
 
 const PREVIEW_GROUPS: usize = 8;
 const PREVIEW_PACKAGES: usize = 4;
+const RETRY_ACTION: &str = "Run the audit again to retry the check.";
 
 pub(super) struct Group<'a> {
     row: &'a FixExplanation,
@@ -21,39 +27,110 @@ pub(super) struct Group<'a> {
 }
 
 impl Group<'_> {
-    pub(super) fn candidate_version(&self) -> Option<&str> {
+    fn candidate_version(&self) -> Option<&str> {
         self.row.facts.get("candidate")?.get("version")?.as_str()
+    }
+
+    fn candidate(&self) -> Option<Coordinate> {
+        serde_json::from_value(self.row.facts.get("candidate")?.clone()).ok()
+    }
+
+    pub(super) fn unfinished_checks(&self, data: &Remediation) -> Option<String> {
+        let candidate = self.candidate()?;
+        let source = self.row.facts.get("path").and_then(Value::as_str);
+        unchecked_candidate_dependencies(data, &self.row.finding_refs, &candidate, |path| {
+            source.is_none_or(|source| same_requirement_source(path, source))
+                && self
+                    .findings
+                    .iter()
+                    .any(|finding| finding.files.contains(path))
+        })
     }
 
     fn action(&self) -> Option<&str> {
         let step = self.row.next_step.as_deref()?;
         (!step.trim().is_empty()).then_some(step)
     }
+
+    pub(super) fn retry_action(&self) -> Option<&'static str> {
+        matches!(self.action(), Some(RETRY_ACTION | RETRY_CHECK)).then_some(RETRY_CHECK)
+    }
 }
 
 impl<'a> Group<'a> {
     pub(super) fn subject(&self) -> Option<&'a str> {
-        let packages: BTreeSet<_> = self.findings.iter().map(|f| f.package.as_str()).collect();
-        packages
-            .first()
-            .copied()
-            .filter(|_| packages.len() <= PREVIEW_PACKAGES)
+        let packages: BTreeSet<_> = self.packages().collect();
+        if packages.len() > PREVIEW_PACKAGES {
+            return None;
+        }
+        self.named_subject().or_else(|| packages.first().copied())
+    }
+
+    pub(super) fn packages(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.findings.iter().map(|finding| finding.package.as_str())
+    }
+
+    pub(super) fn candidate_subject(&self, records: &[&'a Record]) -> Option<&'a str> {
+        self.subject()?;
+        let candidate = self.candidate()?;
+        let mut subjects = records
+            .iter()
+            .filter(|record| {
+                self.applies_to(record.guidance_subject())
+                    && self
+                        .row
+                        .finding_refs
+                        .iter()
+                        .any(|i| record.finding_indices.contains(i))
+                    && self.requirement(record).is_some()
+                    && record
+                        .changes
+                        .iter()
+                        .any(|change| change.data.matches_target(&candidate))
+            })
+            .map(|record| record.guidance_subject());
+        subjects
+            .next()
+            .filter(|first| subjects.all(|other| other == *first))
+    }
+
+    fn named_subject(&self) -> Option<&'a str> {
+        let package = self.row.facts.get("package")?;
+        let registry = package.get("registry")?.as_str()?;
+        let name = package.get("name")?.as_str()?;
+        let package_name = format!("{registry}:{name}");
+        let mut matches = self
+            .findings
+            .iter()
+            .filter(|finding| finding.package_name == package_name)
+            .map(|finding| finding.package.as_str());
+        matches
+            .next()
+            .filter(|first| matches.all(|other| other == *first))
     }
 
     /// Compare a displayed requirement to native check evidence without changing the message.
     pub(super) fn requirement(&self, record: &Record) -> Option<Requirement> {
         let facts = &self.row.facts;
         let package = facts.get("package")?.get("name")?.as_str()?;
-        let target = self.candidate_version()?;
-        if !record
-            .changes
-            .iter()
-            .any(|c| c.data.name == package && c.data.target_version == target)
-        {
-            return None;
-        }
         let range = facts.get("requirement")?.as_str()?;
         let path = facts.get("path")?.as_str()?;
+        if !record.changes.iter().any(|c| {
+            let change = &c.data;
+            change.name == package
+                && facts
+                    .get("package")
+                    .and_then(|p| p.get("registry"))
+                    .and_then(serde_json::Value::as_str)
+                    .is_none_or(|registry| change.registry == registry)
+                && change
+                    .paths
+                    .iter()
+                    .any(|source| same_requirement_source(source, path))
+                && self.matches_checked_version(&change.target_version)
+        }) {
+            return None;
+        }
         let (owner, version) = match self.row.reason.as_str() {
             "project_requirement_blocks_fix" => ("", ""),
             "dependency_requirement_blocks_fix" => {
@@ -68,11 +145,31 @@ impl<'a> Group<'a> {
         Some(requirement_key(owner, version, package, range, path))
     }
 
+    fn matches_checked_version(&self, version: &str) -> bool {
+        if let Some(target) = self.candidate_version() {
+            return version == target;
+        }
+        let facts = &self.row.facts;
+        let highest = facts.get("fixes").and_then(|fixes| fixes.get("highest"));
+        if let Some(highest) = highest.and_then(Value::as_str) {
+            return version == highest;
+        }
+        // Some checked-attempt explanations retain their exact target only in the message.
+        self.row
+            .message
+            .contains(&format!("which excludes the checked version, {version}."))
+    }
+
     pub(super) fn applies_to(&self, subject: &str) -> bool {
         self.findings
             .iter()
             .any(|finding| finding.package == subject)
     }
+}
+
+fn same_requirement_source(lockfile: &str, source: &str) -> bool {
+    lockfile == source
+        || matches!(classify(std::path::Path::new(lockfile)).map(|file| file.role), Some(Role::Lockfile(Owner::Named(manifest))) if sibling_path(lockfile, manifest) == source)
 }
 
 fn groups(view: &View, include_ignored: bool) -> impl Iterator<Item = Group<'_>> {
@@ -230,11 +327,26 @@ pub(super) struct Preview<'a> {
 }
 
 impl<'a> Preview<'a> {
-    pub(super) fn new(view: &'a View, data: &'a Remediation) -> Self {
+    pub(super) fn new(
+        view: &'a View,
+        data: &'a Remediation,
+        needs_reason: impl Fn(&str) -> bool,
+    ) -> Self {
         let mut groups: Vec<_> = groups(view, false).collect();
         let shown = rank(&mut groups);
-        let omitted = groups.len() - shown;
-        groups.truncate(shown);
+        let mut explained = BTreeSet::new();
+        let mut index = 0;
+        let total = groups.len();
+        groups.retain(|group| {
+            let include = index < shown
+                || group
+                    .packages()
+                    .any(|package| needs_reason(package) && !explained.contains(package));
+            index += 1;
+            explained.extend(group.packages().filter(|_| include));
+            include
+        });
+        let omitted = total - groups.len();
         Self {
             groups,
             omitted,
@@ -305,18 +417,24 @@ impl<'a> Preview<'a> {
     }
 
     fn write_message(&self, group: &Group<'_>, out: &mut dyn Write) -> io::Result<()> {
-        super::line(&self.message(group), "    ", out)?;
-        if let Some(step) = group.action() {
-            let step = self
-                .action_note()
-                .and_then(|note| step.strip_suffix(note))
-                .map_or(step, str::trim_end);
-            let label = group
-                .candidate_version()
-                .map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
-            super::line(&format!("{label}: {}", safe(step)), "    ", out)?;
+        let message = self.message(group);
+        let Some(step) = group.action() else {
+            return super::line(&message, "    ", out);
+        };
+        let step = self
+            .action_note()
+            .and_then(|note| step.strip_suffix(note))
+            .map_or(step, str::trim_end);
+        let version = group
+            .candidate_version()
+            .filter(|_| group.retry_action().is_none());
+        let label = version.map_or_else(|| "action".into(), |v| format!("To try {}", safe(v)));
+        let action = format!("{label}: {}", safe(step));
+        let mut lines = [message, action];
+        if version.is_some() {
+            lines.swap(0, 1);
         }
-        Ok(())
+        super::lines(&lines, "    ", out)
     }
 
     fn message(&self, group: &Group<'_>) -> String {
